@@ -1,0 +1,279 @@
+import * as THREE from 'three';
+import { BaseStreetModule } from '../../core/BaseStreetModule';
+import type { BaseBuilding } from '../../core/BaseBuilding';
+import type { SceneBuildContext } from '../../core/SceneBuildContext';
+import type {
+  AssetRegistrar,
+  CameraPreset,
+  CameraPresetId,
+  StreetAssetMeta,
+  StreetGroupId,
+  WalkerSpawn,
+} from '../../core/types';
+import type { VehicleVariant } from '../../kits/VehicleFactory';
+import { sampleStreet31Centerline } from './centerline';
+import { AlWaslP526Building } from './buildings/AlWaslP526Building';
+import { AlNahdaP531Building } from './buildings/AlNahdaP531Building';
+import { Hassani16Building } from './buildings/Hassani16Building';
+import { AlWaslP557Building } from './buildings/AlWaslP557Building';
+import { AhmadBuildingN2 } from './buildings/AhmadBuildingN2';
+import { Street31WestGreyChromeTowerBuilding } from './buildings/Street31WestGreyChromeTowerBuilding';
+import { Street31WestPeachCurvedBuilding } from './buildings/Street31WestPeachCurvedBuilding';
+import { NovoPharmacyCornerBuilding } from './buildings/NovoPharmacyCornerBuilding';
+
+function createStreet31DeliveryBike(
+  ctx: SceneBuildContext,
+  boxColor: 'blue' | 'orange',
+): THREE.Group {
+  const mats = ctx.mats;
+  const bike = new THREE.Group();
+  const wheelGeo = ctx.geometries.cylinder(0.27, 0.27, 0.12, 12);
+  for (const wz of [0.6, -0.56]) {
+    const w = new THREE.Mesh(wheelGeo, mats.tireRubber);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(0, 0.27, wz);
+    bike.add(w);
+  }
+  const addBox = (
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    shadow = true,
+  ) => {
+    const m = new THREE.Mesh(ctx.geometries.box(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    bike.add(m);
+  };
+  addBox(0.32, 0.44, 1.28, mats.darkSteel, 0, 0.6, 0);
+  addBox(0.66, 0.06, 0.08, mats.chromeTrim, 0, 1.0, 0.46, false);
+  addBox(
+    0.5,
+    0.5,
+    0.5,
+    boxColor === 'blue' ? mats.deliveryBoxBlue : mats.deliveryBoxOrange,
+    0,
+    1.06,
+    -0.5,
+  );
+  return bike;
+}
+
+export class Street31Module extends BaseStreetModule {
+  readonly id: StreetGroupId = 'street31';
+  readonly label = 'Street 31';
+  readonly defaultPresetId: CameraPresetId = 'street31_north';
+
+  readonly buildings: readonly BaseBuilding[] = [
+    new AlWaslP526Building(),
+    new AlNahdaP531Building(),
+    new Hassani16Building(),
+    new AlWaslP557Building(),
+    new AhmadBuildingN2(),
+    new Street31WestGreyChromeTowerBuilding(),
+    new Street31WestPeachCurvedBuilding(),
+    new NovoPharmacyCornerBuilding(),
+  ];
+
+  readonly extraAssets: readonly StreetAssetMeta[] = [
+    {
+      id: 'street31_props_and_vehicles',
+      name: 'Street 31 Vehicles, Bikes & Lamps Pack',
+      godotSlug: 'street31_props_and_vehicles',
+      street: 'street31',
+      category: 'vehicle',
+      summary:
+        'Street 31 contextual curved streetlamps, RTA 241C posts, parked Pajero SUV, silver/maroon sedan row, white corner van, blue-box & orange-box delivery scooters, and corner bollards.',
+      position: { x: 0, y: 0, z: 0 },
+      rotationY: 0,
+      bounds: { x: 32, y: 9.0, z: 150 },
+      focusCamera: { x: -61.5, y: 3.8, z: -26.0 },
+      focusTarget: { x: -55.0, y: 2.2, z: -10.0 },
+    },
+  ];
+
+  readonly cameraPresets: readonly CameraPreset[] = [
+    {
+      id: 'street31_north',
+      street: 'street31',
+      label: '31 St North (P527 & Al Wasl P526)',
+      shortLabel: 'P527 & P526',
+      description:
+        'Entering Street 31 south from Street 24 past Al Nahda Building (P527) arched Mashrabiya screens, porthole windows, Al Wasl P526 terracotta eaves & shade tree, toward Al Nahda Building (P531).',
+      position: { x: -49.5, y: 3.5, z: -74.0 },
+      target: { x: -53.5, y: 7.5, z: -26.0 },
+    },
+    {
+      id: 'street31_west',
+      street: 'street31',
+      label: '31 St West Side (Jabri, Al Wadi & Peach Curved)',
+      shortLabel: 'West Side',
+      description:
+        'Looking across and south along the West side of Street 31 featuring the cool slate-blue chrome-ribbon tower, camel-tan Mohammad Omar Al Jabri Building, terracotta-stone Al Wadi Residence, apricot-peach curved-balcony building, and 5-story Novo Pharmacy corner.',
+      position: { x: -58.5, y: 3.8, z: -30.0 },
+      target: { x: -84.5, y: 10.5, z: 16.0 },
+    },
+    {
+      id: 'street31_mid',
+      street: 'street31',
+      label: '31 St Mid (P531 & Hassani 16)',
+      shortLabel: 'P531 & Hassani',
+      description:
+        'Looking south down Street 31 past Al Nahda Building (P531) vertical glass spine & parked SUVs, salmon-pink Hassani 16 blue-glass balconies, and Al Wasl P557 toward Star Residence ahead.',
+      position: { x: -62.2, y: 3.6, z: -24.0 },
+      target: { x: -63.0, y: 11.0, z: 32.0 },
+    },
+    {
+      id: 'street31_south',
+      street: 'street31',
+      label: '31 St South (P557, Ahmad N2 & Star Res.)',
+      shortLabel: 'P557 & Star Res',
+      description:
+        'Approaching the Street 31 / Street 26 T-junction past Al Wasl P557 (left), stepped cream-peach Ahmad Building N2, Novo Pharmacy corner (right), and Star Residence cream-and-terracotta pointed-arch landmark tower dead ahead.',
+      position: { x: -67.8, y: 3.6, z: 30.0 },
+      target: { x: -68.5, y: 13.0, z: 94.0 },
+    },
+  ];
+
+  getWalkerSpawn(): WalkerSpawn {
+    const spawn = sampleStreet31Centerline(0.28);
+    return { x: spawn.x, y: 0.04, z: spawn.z, yaw: spawn.angleY };
+  }
+
+  containsWalkPoint(x: number, z: number): boolean {
+    return x < -38 && x > -92 && z > -75 && z < 75;
+  }
+
+  buildModularAssets(ctx: SceneBuildContext, registerAsset: AssetRegistrar): void {
+    const mats = ctx.mats;
+    const group = new THREE.Group();
+    group.name = 'Street31VehiclesAndPropsPack';
+
+    // 1. Curved black Dubai streetlamps along West curb of Street 31
+    for (const [idx, t] of [0.18, 0.42, 0.66, 0.86].entries()) {
+      const p = sampleStreet31Centerline(t);
+      const rightX = -p.tangentZ;
+      const rightZ = p.tangentX;
+      const lamp = ctx.furniture.createDubaiStreetlamp();
+      lamp.name = `street31_lamp_${idx + 1}`;
+      lamp.position.set(p.x + rightX * 5.6, 0.16, p.z + rightZ * 5.6);
+      lamp.rotation.y = Math.atan2(-rightX, -rightZ) - Math.PI / 2;
+      group.add(lamp);
+    }
+
+    // 2. Blue RTA Paid Parking "P 241C" posts
+    for (const [t, side] of [
+      [0.33, -5.4],
+      [0.72, -5.4],
+      [0.76, 5.4],
+    ] as [number, number][]) {
+      const p = sampleStreet31Centerline(t);
+      const rightX = -p.tangentZ;
+      const rightZ = p.tangentX;
+      const rta = ctx.furniture.createRtaParkingPost();
+      rta.position.set(p.x + rightX * side, 0.16, p.z + rightZ * side);
+      rta.rotation.y = p.angleY + (side < 0 ? Math.PI : 0);
+      group.add(rta);
+    }
+
+    // 3. Parked Street 31 Vehicles
+    const curbCars: [number, number, VehicleVariant, boolean][] = [
+      [0.25, -3.5, 'sedan_silver', false],
+      [0.30, -3.5, 'suv_white', false],
+      [0.36, -3.5, 'sedan_charcoal', false],
+      [0.44, -3.5, 'suv_white', false],
+      [0.49, -3.5, 'suv_maroon', false],
+      [0.54, -3.5, 'sedan_silver', false],
+      [0.77, -3.4, 'sedan_white', true],
+      [0.28, 3.5, 'sedan_charcoal', false],
+      [0.35, 3.5, 'sedan_silver', false],
+      [0.38, 3.5, 'suv_white', false],
+      [0.63, 3.5, 'sedan_charcoal', false],
+      [0.80, 3.4, 'sedan_white', false],
+    ];
+
+    curbCars.forEach(([t, lateral, variant, facingNorth], idx) => {
+      const p = sampleStreet31Centerline(t);
+      const rightX = -p.tangentZ;
+      const rightZ = p.tangentX;
+      const car = ctx.vehicles.createVehicle(variant);
+      car.name = `street31_car_${idx + 1}`;
+      car.position.set(p.x + rightX * lateral, 0.02, p.z + rightZ * lateral);
+      car.rotation.y = p.angleY + (facingNorth ? Math.PI : 0);
+      group.add(car);
+    });
+
+    // 4. Delivery motorbikes along Street 31 East curb
+    const pBlue = sampleStreet31Centerline(0.41);
+    const blueBike = createStreet31DeliveryBike(ctx, 'blue');
+    blueBike.position.set(
+      pBlue.x - -pBlue.tangentZ * 4.9,
+      0.16,
+      pBlue.z - pBlue.tangentX * 4.9,
+    );
+    blueBike.rotation.y = pBlue.angleY + 0.35;
+    group.add(blueBike);
+
+    const pOrange = sampleStreet31Centerline(0.57);
+    const orangeBike = createStreet31DeliveryBike(ctx, 'orange');
+    orangeBike.position.set(
+      pOrange.x - -pOrange.tangentZ * 4.9,
+      0.16,
+      pOrange.z - pOrange.tangentX * 4.9,
+    );
+    orangeBike.rotation.y = pOrange.angleY - 0.3;
+    group.add(orangeBike);
+
+    // 5. White HiAce delivery van & bollards at Ahmad Building N2 corner apron
+    const ahmadVan = ctx.vehicles.createHiAceVan();
+    ahmadVan.name = 'street31_ahmad_corner_van';
+    ahmadVan.position.set(-57.8, 0.16, 59.8);
+    ahmadVan.rotation.y = Math.PI / 2 - 0.14;
+    group.add(ahmadVan);
+
+    const bollardGeo = ctx.geometries.cylinder(0.06, 0.06, 0.82, 8);
+    for (let i = 0; i < 4; i++) {
+      const bx = -62.2 + i * 1.15;
+      const bz = 58.6 + (3 - i) * 0.45;
+      const bollard = new THREE.Mesh(
+        bollardGeo,
+        i % 2 === 0 ? mats.darkSteel : mats.barrierWhite,
+      );
+      bollard.position.set(bx, 0.56, bz);
+      group.add(bollard);
+    }
+
+    // 6. Inverted triangular Yield sign at Street 31 / Street 26 SW corner
+    const yieldPost = new THREE.Group();
+    yieldPost.name = 'street31_yield_sign';
+    yieldPost.position.set(-75.2, 0.16, 61.2);
+    const yPole = new THREE.Mesh(ctx.geometries.cylinder(0.04, 0.04, 2.5, 8), mats.chromeTrim);
+    yPole.position.y = 1.25;
+    yieldPost.add(yPole);
+    const yBoard = new THREE.Mesh(ctx.geometries.plane(0.86, 0.78), mats.yieldSign);
+    yBoard.position.set(0, 2.38, -0.05);
+    yBoard.rotation.y = Math.PI;
+    yieldPost.add(yBoard);
+    group.add(yieldPost);
+
+    // Orange traffic cone outside Mashrabiya / P527 West corner
+    const pNorth = sampleStreet31Centerline(0.14);
+    const northCone = ctx.furniture.createTrafficCone();
+    northCone.position.set(pNorth.x - -pNorth.tangentZ * 5.2, 0.16, pNorth.z - pNorth.tangentX * 5.2);
+    group.add(northCone);
+
+    // Charcoal SUV crossing Street 26 in front of Star Residence
+    const crossSuv = ctx.vehicles.createVehicle('sedan_charcoal');
+    crossSuv.name = 'street26_star_res_suv';
+    crossSuv.position.set(-64.5, 0.02, 70.6);
+    crossSuv.rotation.y = -Math.PI / 2;
+    group.add(crossSuv);
+
+    registerAsset('street31_props_and_vehicles', group, 'vehicles', true);
+  }
+}

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Package, X } from 'lucide-react';
 import {
-  CAMERA_PRESETS,
-  STREET_ASSETS,
-  type CameraPresetId,
-  type LightingPreset,
-  type StreetGroupId,
-} from './scene/streetData';
-import type { AssetStats } from './scene/streetSceneBuilder';
+  DEFAULT_LANDING_PRESET_ID,
+  DEFAULT_LANDING_STREET_ID,
+  StreetRegistry,
+} from './scene/core/StreetRegistry';
+import type {
+  AssetStats,
+  CameraPresetId,
+  LightingPreset,
+  StreetGroupId,
+} from './scene/core/types';
 import { StreetViewport, type StreetViewportHandle } from './components/StreetViewport';
 import { ControlDock } from './components/ControlDock';
 import { GodotAssetsDrawer } from './components/GodotAssetsDrawer';
@@ -19,8 +22,8 @@ export default function App() {
   const viewportRef = useRef<StreetViewportHandle | null>(null);
 
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
-  const [activeStreet, setActiveStreet] = useState<StreetGroupId>('street2');
-  const [activePreset, setActivePreset] = useState<CameraPresetId>('loop_overview');
+  const [activeStreet, setActiveStreet] = useState<StreetGroupId>(DEFAULT_LANDING_STREET_ID);
+  const [activePreset, setActivePreset] = useState<CameraPresetId>(DEFAULT_LANDING_PRESET_ID);
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('noon');
   const [walkMode, setWalkMode] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -40,7 +43,7 @@ export default function App() {
   const [exportProgressLabel, setExportProgressLabel] = useState('');
 
   const selectedAsset = useMemo(
-    () => STREET_ASSETS.find((a) => a.id === selectedAssetId) ?? null,
+    () => (selectedAssetId ? StreetRegistry.getAsset(selectedAssetId) ?? null : null),
     [selectedAssetId],
   );
 
@@ -62,10 +65,8 @@ export default function App() {
   }, []);
 
   const handleSelectPreset = useCallback((presetId: CameraPresetId) => {
-    const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
-    if (preset) {
-      setActiveStreet(preset.street);
-    }
+    const preset = StreetRegistry.getPreset(presetId);
+    setActiveStreet(preset.street);
     setActivePreset(presetId);
     setWalkMode(false);
     viewportRef.current?.flyToPreset(presetId);
@@ -74,16 +75,7 @@ export default function App() {
   const handleSelectStreet = useCallback((street: StreetGroupId) => {
     setActiveStreet(street);
     setWalkMode(false);
-    const defaultPreset: CameraPresetId =
-      street === 'street19a'
-        ? 'street19a_north'
-        : street === 'street31'
-          ? 'street31_north'
-          : street === 'street24'
-            ? 'street24_damas'
-            : street === 'street2'
-              ? 'loop_overview'
-              : 'aerial';
+    const defaultPreset = StreetRegistry.getStreet(street).defaultPresetId;
     setActivePreset(defaultPreset);
     viewportRef.current?.flyToPreset(defaultPreset);
   }, []);

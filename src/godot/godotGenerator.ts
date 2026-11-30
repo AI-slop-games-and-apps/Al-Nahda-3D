@@ -94,7 +94,7 @@ shape = SubResource("BoxShape3D_bounds")
  * at its world transform, complete with Dubai midday sun, ProceduralSkyMaterial,
  * ACES Filmic environment, and first-person explorer controller.
  */
-export function generateMasterSceneTscn(assets: StreetAssetMeta[]): string {
+export function generateMasterSceneTscn(assets: readonly StreetAssetMeta[]): string {
   const extResources: string[] = [];
   const assetNodes: string[] = [];
 

@@ -10,7 +10,7 @@ import {
   sampleStreetCenterline,
   street24LocalToWorld,
 } from '../scene/streetData';
-import { FILLER_BUILDING_SPECS } from '../scene/fillerBuildings';
+import { FILLER_BUILDING_SPECS } from '../scene/streets/street2/buildings/NeighborhoodFillerBlocksAsset';
 import {
   WALK_SPEED_MPS,
   buildStreetColliders,

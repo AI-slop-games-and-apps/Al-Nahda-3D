@@ -10,13 +10,13 @@ import {
   Package,
   X,
 } from 'lucide-react';
-import {
-  STREET_ASSETS,
-  type AssetCategory,
-  type StreetAssetMeta,
-  type StreetGroupId,
-} from '../scene/streetData';
-import type { AssetStats } from '../scene/streetSceneBuilder';
+import { StreetRegistry } from '../scene/core/StreetRegistry';
+import type {
+  AssetCategory,
+  AssetStats,
+  StreetAssetMeta,
+  StreetGroupId,
+} from '../scene/core/types';
 import {
   generateAssetSceneTscn,
   generateExplorerGdScript,
@@ -72,25 +72,34 @@ export function GodotAssetsDrawer({
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const allAssets = StreetRegistry.getAllAssets();
+  const streetFilters = useMemo(
+    () => [
+      { id: 'all' as const, label: `All (${allAssets.length})` },
+      ...StreetRegistry.getStreets().map((s) => ({ id: s.id, label: s.label })),
+    ],
+    [allAssets.length],
+  );
+
   const filteredAssets = useMemo(() => {
-    return STREET_ASSETS.filter((a) => {
+    return allAssets.filter((a) => {
       if (streetFilter !== 'all' && a.street !== streetFilter) return false;
       if (category !== 'all' && a.category !== category) return false;
       return true;
     });
-  }, [streetFilter, category]);
+  }, [allAssets, streetFilter, category]);
 
   const selectedAsset: StreetAssetMeta = useMemo(() => {
     return (
-      STREET_ASSETS.find((a) => a.id === selectedAssetId) ??
-      STREET_ASSETS[0]
+      (selectedAssetId ? StreetRegistry.getAsset(selectedAssetId) : undefined) ??
+      allAssets[0]
     );
-  }, [selectedAssetId]);
+  }, [allAssets, selectedAssetId]);
 
   const activeCodeContent = useMemo(() => {
     switch (codeFile) {
       case 'master_tscn':
-        return generateMasterSceneTscn(STREET_ASSETS);
+        return generateMasterSceneTscn(allAssets);
       case 'explorer_gd':
         return generateExplorerGdScript();
       case 'project_godot':
@@ -98,7 +107,7 @@ export function GodotAssetsDrawer({
       case 'selected_tscn':
         return generateAssetSceneTscn(selectedAsset);
     }
-  }, [codeFile, selectedAsset]);
+  }, [allAssets, codeFile, selectedAsset]);
 
   if (!open) return null;
 
@@ -131,7 +140,7 @@ export function GodotAssetsDrawer({
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-white truncate">Godot 4 Assets</h2>
           <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
-            {STREET_ASSETS.length} modules · {totalMeshes.toLocaleString()} meshes ·{' '}
+            {allAssets.length} modules · {totalMeshes.toLocaleString()} meshes ·{' '}
             {totalTriangles.toLocaleString()} tris
           </p>
         </div>
@@ -181,16 +190,7 @@ export function GodotAssetsDrawer({
           {/* Street & Category Filter Bar */}
           <div className="px-5 py-2.5 border-b border-white/10 space-y-2">
             <div className="flex items-center gap-1 overflow-x-auto">
-              {(
-                [
-                  { id: 'all', label: `All (${STREET_ASSETS.length})` },
-                  { id: 'street19a', label: '19A St' },
-                  { id: 'street31', label: 'Street 31' },
-                  { id: 'street24', label: 'Street 24' },
-                  { id: 'street2', label: 'Street 2' },
-                  { id: 'street1', label: 'Street 1' },
-                ] as const
-              ).map((st) => (
+              {streetFilters.map((st) => (
                 <button
                   key={st.id}
                   type="button"

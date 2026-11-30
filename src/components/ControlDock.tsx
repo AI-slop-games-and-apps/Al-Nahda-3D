@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronUp, Footprints, Orbit, Sun, Sunset, Moon } from 'lucide-react';
-import {
-  CAMERA_PRESETS,
-  type CameraPresetId,
-  type LightingPreset,
-  type StreetGroupId,
-} from '../scene/streetData';
+import { StreetRegistry } from '../scene/core/StreetRegistry';
+import type {
+  CameraPresetId,
+  LightingPreset,
+  StreetGroupId,
+} from '../scene/core/types';
 
 interface ControlDockProps {
   activeStreet: StreetGroupId;
@@ -33,7 +33,8 @@ export function ControlDock({
   onToggleWalkMode,
   onToggleCollapsed,
 }: ControlDockProps) {
-  const streetPresets = CAMERA_PRESETS.filter((p) => p.street === activeStreet);
+  const streets = StreetRegistry.getStreets();
+  const streetPresets = StreetRegistry.getPresetsForStreet(activeStreet);
 
   return (
     <div
@@ -63,66 +64,21 @@ export function ControlDock({
             role="group"
             aria-label="Street segment"
           >
-            <button
-              type="button"
-              onClick={() => onSelectStreet('street19a')}
-              aria-pressed={activeStreet === 'street19a'}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                activeStreet === 'street19a'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              19A St
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectStreet('street31')}
-              aria-pressed={activeStreet === 'street31'}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                activeStreet === 'street31'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Street 31
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectStreet('street24')}
-              aria-pressed={activeStreet === 'street24'}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                activeStreet === 'street24'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Street 24
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectStreet('street2')}
-              aria-pressed={activeStreet === 'street2'}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                activeStreet === 'street2'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Street 2
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectStreet('street1')}
-              aria-pressed={activeStreet === 'street1'}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                activeStreet === 'street1'
-                  ? 'bg-slate-700 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Street 1
-            </button>
+            {streets.map((street) => (
+              <button
+                key={street.id}
+                type="button"
+                onClick={() => onSelectStreet(street.id)}
+                aria-pressed={activeStreet === street.id}
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  activeStreet === street.id
+                    ? 'bg-slate-700 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {street.label}
+              </button>
+            ))}
           </div>
 
           <div className="hidden xl:block h-5 w-px bg-white/15 shrink-0" aria-hidden="true" />

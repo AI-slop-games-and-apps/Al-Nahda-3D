@@ -3,21 +3,24 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  CAMERA_PRESETS,
-  STREET_ASSETS,
-  type CameraPresetId,
-  type LightingPreset,
-  type StreetGroupId,
-  type Vec3,
-} from '../scene/streetData';
-import { createProceduralTextures } from '../scene/textures';
-import { createStreetMaterials } from '../scene/materials';
+  DEFAULT_LANDING_PRESET_ID,
+  DEFAULT_LANDING_STREET_ID,
+  StreetRegistry,
+} from '../scene/core/StreetRegistry';
+import type {
+  AssetStats,
+  CameraPresetId,
+  LightingPreset,
+  StreetGroupId,
+  Vec3,
+} from '../scene/core/types';
+import { createBaseTextures } from '../scene/materials/BaseTextureLibrary';
+import { createBaseMaterialPalette } from '../scene/materials/BaseMaterialPalette';
 import {
   buildAlNahdaStreetScene,
-  type AssetStats,
   type BuiltStreetScene,
-} from '../scene/streetSceneBuilder';
-import { applyCharacterPose } from '../scene/characterBuilder';
+} from '../scene/core/StreetSceneOrchestrator';
+import { applyCharacterPose } from '../scene/character/CharacterRigBuilder';
 import {
   buildStreetColliders,
   computeCharacterPose,
@@ -25,7 +28,7 @@ import {
   createInitialCharacterState,
   stepCharacterController,
   type CharacterState,
-} from '../scene/characterController';
+} from '../scene/character/CharacterController';
 import {
   downloadFullStreetGlb,
   downloadGodot4ProjectZip,
@@ -184,13 +187,13 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       ref,
       () => ({
         flyToPreset: (presetId: CameraPresetId) => {
-          const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
-          if (preset && sceneApiRef.current) {
+          const preset = StreetRegistry.getPreset(presetId);
+          if (sceneApiRef.current) {
             sceneApiRef.current.flyTo(preset.position, preset.target);
           }
         },
         focusAsset: (assetId: string) => {
-          const meta = STREET_ASSETS.find((a) => a.id === assetId);
+          const meta = StreetRegistry.getAsset(assetId);
           if (meta && sceneApiRef.current) {
             sceneApiRef.current.flyTo(meta.focusCamera, meta.focusTarget);
           }
@@ -199,7 +202,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           sceneApiRef.current?.enterWalkMode(street);
         },
         exportAssetGlb: async (assetId: string) => {
-          const meta = STREET_ASSETS.find((a) => a.id === assetId);
+          const meta = StreetRegistry.getAsset(assetId);
           const obj = sceneApiRef.current?.built.assetObjects.get(assetId);
           if (!meta || !obj) return;
           await downloadSingleAssetGlb(meta, obj);
@@ -276,8 +279,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const skyDome = new THREE.Mesh(skyGeo, skyMat);
       scene.add(skyDome);
 
-      // Camera starts on elevated aerial three-quarter view framing the full Al Nahda 2 street
-      const initialPreset = CAMERA_PRESETS[0];
+      // Camera starts on elevated overview framing the full Al Nahda 2 loop
+      const initialPreset = StreetRegistry.getPreset(DEFAULT_LANDING_PRESET_ID);
       const camera = new THREE.PerspectiveCamera(
         52,
         (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
@@ -333,10 +336,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       rimLight.position.set(-70, 35, -75);
       scene.add(rimLight);
 
-      // Build textures, materials, and complete Al Nahda 2 street scene
-      const textures = createProceduralTextures(renderer.capabilities.getMaxAnisotropy());
-      const mats = createStreetMaterials(textures);
-      const built = buildAlNahdaStreetScene(mats);
+      // Build shared textures, base material palette, and complete OOP Al Nahda 2 street scene
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      const textures = createBaseTextures(maxAniso);
+      const mats = createBaseMaterialPalette(textures);
+      const built = buildAlNahdaStreetScene(mats, maxAniso);
       scene.add(built.root);
 
       // Selection highlight box helper (invisible until user clicks an asset)
@@ -388,7 +392,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       // Character locomotion state & building AABB colliders
       const streetColliders = buildStreetColliders();
-      let charState: CharacterState = createInitialCharacterState('street2');
+      let charState: CharacterState = createInitialCharacterState(DEFAULT_LANDING_STREET_ID);
 
       function syncCharacterTransform() {
         built.characterRig.root.position.set(charState.x, charState.y, charState.z);
@@ -558,7 +562,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           hemiLight.groundColor.setHex(cfg.hemiGround);
           hemiLight.intensity = cfg.hemiIntensity;
           renderer.toneMappingExposure = cfg.exposure;
-          mats.setNightMode(cfg.isNight);
+          built.setNightMode(cfg.isNight);
           requestRender();
         },
         highlightAsset: (assetId: string | null) => {
@@ -589,12 +593,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
         enterWalkMode: (street: StreetGroupId) => {
           // Place character cleanly on the active street corridor when entering Walk Mode
-          const isNearActiveStreet =
-            (street === 'street19a' && charState.x < -94 && charState.z > -102 && charState.z < 305) ||
-            (street === 'street31' && charState.x < -38 && charState.x >= -94 && charState.z > -82 && charState.z < 72) ||
-            (street === 'street24' && charState.z < -70) ||
-            (street === 'street1' && charState.x >= -38 && charState.x < 24 && charState.z >= -70) ||
-            (street === 'street2' && charState.x >= 24);
+          const streetModule = StreetRegistry.getStreet(street);
+          const isNearActiveStreet = streetModule.containsWalkPoint(charState.x, charState.z);
           if (!isNearActiveStreet) {
             charState = createInitialCharacterState(street);
             syncCharacterTransform();

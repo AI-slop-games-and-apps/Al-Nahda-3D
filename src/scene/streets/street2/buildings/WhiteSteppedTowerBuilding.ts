@@ -1,0 +1,93 @@
+import * as THREE from 'three';
+import { BaseBuilding } from '../../../core/BaseBuilding';
+import type { SceneBuildContext } from '../../../core/SceneBuildContext';
+import type { StreetAssetMeta } from '../../../core/types';
+
+/**
+ * White Stepped Substation Tower — Street 2 North Avenue (west of Al Noor Building 2).
+ * 3-tier wedding-cake stepped off-white composite tile panel grid tower with
+ * central charcoal-grey recessed balcony channel, rooftop drum, and white louvered substation.
+ */
+export class WhiteSteppedTowerBuilding extends BaseBuilding {
+  readonly meta: StreetAssetMeta = {
+    id: 'white_stepped_tower',
+    name: 'White Stepped Substation Tower',
+    godotSlug: 'white_stepped_tower',
+    street: 'street2',
+    category: 'building',
+    summary:
+      '13-story crisp white gridded residential tower with curved silver balconies, white louvered electrical substation, and barrier ramp.',
+    position: { x: 42, y: 0, z: -76 },
+    rotationY: -0.26,
+    bounds: { x: 22, y: 42, z: 18 },
+    focusCamera: { x: 36, y: 10, z: -48 },
+    focusTarget: { x: 42, y: 14, z: -74 },
+  };
+
+  protected build(group: THREE.Group, ctx: SceneBuildContext): void {
+    const mats = ctx.materials;
+    const w = 21.4;
+    const d = 17.6;
+    const podiumH = 4.6;
+
+    // Ground-floor dark under-podium car parking core + perimeter columns
+    this.addBox(ctx, group, w - 1.2, podiumH, d - 1.0, mats.trioDarkGranite, 0.5, podiumH / 2, -0.4);
+    for (const px of [-9.8, -1.8, 3.6, 9.8]) {
+      this.addBox(ctx, group, 1.1, podiumH, 1.1, mats.alNoorWhiteCladding, px, podiumH / 2, d / 2 - 0.55);
+    }
+
+    // Projecting rectangular white electrical substation box on front-left
+    this.addBox(ctx, group, 10.8, 4.4, 5.4, mats.alNoorWhiteCladding, -5.2, 2.2, d / 2 + 1.8);
+    for (const lx of [-8.8, -5.4, -2.0]) {
+      this.addBox(ctx, group, 2.3, 2.9, 0.2, mats.louverDoor, lx, 1.8, d / 2 + 4.54, false);
+    }
+
+    // Right-side sloped concrete parking ramp & barrier gate
+    this.addBox(ctx, group, 4.8, 0.35, 7.6, mats.compoundWallConcrete, 8.6, 0.18, d / 2 + 2.2);
+    this.addBox(ctx, group, 0.35, 1.15, 0.35, mats.barrierRed, 3.0, 0.58, d / 2 + 1.2);
+    this.addBox(ctx, group, 4.6, 0.09, 0.09, mats.barrierWhite, 5.4, 0.98, d / 2 + 1.2, false);
+
+    // 3-tier wedding-cake stepped off-white panel-grid tower
+    const tiers = [
+      { y0: podiumH, floors: 4, tw: 21.4, td: 17.2 },
+      { y0: podiumH + 11.6, floors: 4, tw: 19.8, td: 16.0 },
+      { y0: podiumH + 23.2, floors: 4, tw: 17.6, td: 14.6 },
+    ];
+
+    for (const tier of tiers) {
+      const th = tier.floors * 2.9;
+      const midY = tier.y0 + th / 2;
+      const fz = tier.td / 2 - 0.3;
+
+      this.addBox(ctx, group, tier.tw, th, tier.td, mats.alNoorTileGrid, 0, midY, -0.3);
+      this.addBox(ctx, group, tier.tw + 0.45, 0.38, tier.td + 0.45, mats.alNoorWhiteCladding, 0, tier.y0 + th, -0.3);
+      this.addBox(ctx, group, 5.4, th - 0.1, 0.48, mats.trioAluminum, 0, midY, fz - 0.06, false);
+
+      for (let f = 0; f < tier.floors; f++) {
+        const y = tier.y0 + f * 2.9 + 1.45;
+        this.addBox(ctx, group, 5.2, 0.24, 0.95, mats.alNoorSlateBand, 0, y - 1.15, fz + 0.25, false);
+        this.addBox(ctx, group, 5.1, 0.85, 0.1, mats.darkIronLattice, 0, y - 0.62, fz + 0.66, false);
+        this.addBox(ctx, group, 4.2, 1.55, 0.2, mats.trioBlueGlass, 0, y + 0.1, fz + 0.08, false);
+
+        const outerX = tier.tw / 2 - 1.9;
+        const innerX = 4.6;
+        for (const wx of [-outerX, -innerX, innerX, outerX]) {
+          this.addBox(ctx, group, 1.55, 1.45, 0.2, mats.trioBlueGlass, wx, y + 0.05, fz + 0.06, false);
+          this.addBox(ctx, group, 1.55, 1.45, 0.2, mats.trioBlueGlass, wx, y + 0.05, -tier.td / 2 - 0.36, false);
+        }
+
+        for (const sx of [-1, 1]) {
+          for (const sz of [-4.2, -1.0, 2.2, 5.0]) {
+            this.addBox(ctx, group, 0.2, 1.35, 1.75, mats.trioBlueGlass, sx * (tier.tw / 2 + 0.05), y + 0.05, sz, false);
+          }
+        }
+      }
+    }
+
+    // Rooftop mechanical crown & circular penthouse drum
+    const roofY = podiumH + 34.8;
+    this.addBox(ctx, group, 18.0, 0.9, 15.0, mats.alNoorWhiteCladding, 0, roofY + 0.45, -0.3);
+    this.addCylinder(ctx, group, 4.6, 4.6, 2.8, mats.alNoorTileGrid, -1.2, roofY + 2.2, -1.0, 20);
+    this.addBox(ctx, group, 7.2, 2.9, 6.4, mats.alNoorWhiteCladding, 3.2, roofY + 2.25, -1.2);
+  }
+}

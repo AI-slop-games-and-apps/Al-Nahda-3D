@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {
+  DEFAULT_LANDING_PRESET_ID,
+  DEFAULT_LANDING_STREET_ID,
+  StreetRegistry,
+} from './StreetRegistry';
+import { GeometryPool } from './GeometryPool';
+import {
+  buildStreetColliders,
+  isPositionBlocked,
+} from '../character/CharacterController';
+
+test('StreetRegistry registers all 5 Dubai streets in display order with 47 unique assets', () => {
+  const streets = StreetRegistry.getStreets();
+  assert.deepEqual(
+    streets.map((s) => s.id),
+    ['street19a', 'street31', 'street24', 'street2', 'street1'],
+  );
+
+  const assets = StreetRegistry.getAllAssets();
+  assert.equal(assets.length, 47);
+
+  const ids = new Set<string>();
+  const slugs = new Set<string>();
+  const streetIds = new Set(streets.map((s) => s.id));
+
+  for (const asset of assets) {
+    assert.ok(!ids.has(asset.id), `Duplicate asset id: ${asset.id}`);
+    assert.ok(!slugs.has(asset.godotSlug), `Duplicate godotSlug: ${asset.godotSlug}`);
+    assert.ok(streetIds.has(asset.street), `Unknown street for asset ${asset.id}: ${asset.street}`);
+    assert.ok(
+      asset.bounds.x > 0 && asset.bounds.y > 0 && asset.bounds.z > 0,
+      `Non-positive bounds on asset ${asset.id}`,
+    );
+    ids.add(asset.id);
+    slugs.add(asset.godotSlug);
+  }
+
+  // Default landing street & preset resolve cleanly
+  const defaultStreet = StreetRegistry.getStreet(DEFAULT_LANDING_STREET_ID);
+  assert.equal(defaultStreet.id, 'street2');
+  const defaultPreset = StreetRegistry.getPreset(DEFAULT_LANDING_PRESET_ID);
+  assert.equal(defaultPreset.street, 'street2');
+
+  // Every street's defaultPresetId resolves and belongs to that street
+  for (const street of streets) {
+    const preset = StreetRegistry.getPreset(street.defaultPresetId);
+    assert.equal(preset.street, street.id);
+    assert.ok(street.cameraPresets.length > 0);
+    for (const p of street.cameraPresets) {
+      assert.equal(p.street, street.id);
+    }
+  }
+});
+
+test('Every registered street walker spawn is unobstructed and inside its own walk zone', () => {
+  const colliders = buildStreetColliders();
+  assert.ok(colliders.length >= 30);
+
+  for (const street of StreetRegistry.getStreets()) {
+    const spawn = street.getWalkerSpawn();
+    assert.equal(
+      isPositionBlocked(spawn.x, spawn.z, colliders),
+      false,
+      `Walker spawn for ${street.id} at (${spawn.x}, ${spawn.z}) is blocked by a building collider`,
+    );
+    assert.equal(
+      street.containsWalkPoint(spawn.x, spawn.z),
+      true,
+      `Street ${street.id}.containsWalkPoint() must return true for its own spawn point`,
+    );
+  }
+});
+
+test('GeometryPool deduplicates identical primitive buffers losslessly and disposes cleanly', () => {
+  const pool = new GeometryPool();
+
+  const b1 = pool.box(2, 3, 4);
+  const b2 = pool.box(2, 3, 4);
+  const b3 = pool.box(2, 3, 5);
+  assert.strictEqual(b1, b2, 'Identical box dimensions must share one BufferGeometry instance');
+  assert.notStrictEqual(b1, b3, 'Different box dimensions must allocate distinct BufferGeometries');
+
+  const c1 = pool.cylinder(0.5, 0.5, 2, 12);
+  const c2 = pool.cylinder(0.5, 0.5, 2, 12);
+  assert.strictEqual(c1, c2);
+
+  const p1 = pool.plane(4, 1.5);
+  const p2 = pool.plane(4, 1.5);
+  assert.strictEqual(p1, p2);
+
+  const uniqueGeo = pool.trackUnique(new THREE.BufferGeometry());
+  assert.ok(uniqueGeo instanceof THREE.BufferGeometry);
+
+  const beforeDispose = pool.getStats();
+  assert.equal(beforeDispose.pooledCount, 4);
+  assert.equal(beforeDispose.reuseHits, 3);
+  assert.equal(beforeDispose.uniqueCount, 1);
+
+  pool.dispose();
+  const afterDispose = pool.getStats();
+  assert.equal(afterDispose.pooledCount, 0);
+  assert.equal(afterDispose.reuseHits, 0);
+  assert.equal(afterDispose.uniqueCount, 0);
+});
