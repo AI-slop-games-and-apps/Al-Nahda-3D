@@ -87,7 +87,111 @@ export class Street24NorthCornerTowerBuilding extends BaseBuilding {
     this.addBox(ctx, group, w + 0.6, 1.2, d + 0.6, mats.alNoorWhiteCladding, 0, h + 0.6, 0);
     this.addBox(ctx, group, w - 3.0, 2.2, d - 3.6, mats.alNoorSlateBand, 0, h + 2.0, -1.0);
 
-    // Corner roadwork red-and-white Jersey barriers + cream-yellow Dubai taxi
+    // North (-z) Roundabout-Facing Facade: full-height cobalt glass spine + stacked balconies (Capture26)
+    this.addBox(ctx, group, 2.55, h - 5.2, 0.36, mats.alNoorCobaltGlass, -spineX, 4.6 + (h - 5.2) / 2, -fz - 0.08, false);
+    for (let f = 0; f < 12; f++) {
+      const y = 6.2 + f * 2.95;
+      for (const [bx, bw] of [
+        [-4.2, 7.6],
+        [5.8, 4.4],
+      ]) {
+        this.addBox(ctx, group, bw - 0.7, 1.85, 0.22, mats.trioBlueGlass, bx, y + 0.05, -fz - 0.04, false);
+        this.addBox(ctx, group, bw + 0.2, 0.34, 1.15, mats.alNoorWhiteCladding, bx, y - 1.18, -fz - 0.48);
+        this.addBox(ctx, group, bw + 0.05, 0.92, 0.12, mats.darkIronLattice, bx, y - 0.62, -fz - 1.0, false);
+      }
+    }
+
+    // Wrap-around NAQAA AL MADINA HYPERMARKET corner entrance + OPEN 24 HOURS Pharmacy banner (Capture26, 23, 24)
+    const cornerAlMadinaMat = ctx.signage.getOrCreate('corner_naqaa_al_madina_sign', {
+      width: 768,
+      height: 160,
+      emissiveColor: 0xf0fff4,
+      dayEmissiveIntensity: 0.14,
+      nightEmissiveIntensity: 0.9,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#15803d';
+        c.fillRect(0, 0, cw, 16);
+        c.fillRect(0, ch - 18, cw, 18);
+        c.fillStyle = '#dc2626';
+        c.font = '900 46px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('NAQAA AL MADINA', cw / 2, 56);
+        c.fillStyle = '#15803d';
+        c.font = '800 32px sans-serif';
+        c.fillText('HYPERMARKET  •  نقاء المدينة', cw / 2, 110);
+      },
+    });
+    const open24PharmacyMat = ctx.signage.getOrCreate('corner_open_24_pharmacy_banner', {
+      width: 256,
+      height: 512,
+      emissiveColor: 0xe0e7ff,
+      dayEmissiveIntensity: 0.14,
+      nightEmissiveIntensity: 0.88,
+      draw: (c, cw, ch) => {
+        const grad = c.createLinearGradient(0, 0, 0, ch);
+        grad.addColorStop(0, '#1e3a8a');
+        grad.addColorStop(0.65, '#3b82f6');
+        grad.addColorStop(1, '#db2777');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 8;
+        c.strokeRect(8, 8, cw - 16, ch - 16);
+        c.fillStyle = '#ffffff';
+        c.font = '900 54px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('OPEN', cw / 2, 105);
+        c.fillStyle = '#fde047';
+        c.font = '900 84px sans-serif';
+        c.fillText('24', cw / 2, 205);
+        c.fillStyle = '#ffffff';
+        c.font = '800 40px sans-serif';
+        c.fillText('HOURS', cw / 2, 285);
+        c.font = '800 32px sans-serif';
+        c.fillText('PHARMACY', cw / 2, 375);
+        c.font = '700 30px serif';
+        c.fillText('صيدلية ٢٤ ساعة', cw / 2, 435);
+      },
+    });
+
+    // North (-z) roundabout corner fascia
+    this.addBox(ctx, group, w + 0.4, 1.75, 0.4, mats.alNoorWhiteCladding, 0, 4.1, -fz - 0.18);
+    this.addPlane(ctx, group, 15.8, 1.55, cornerAlMadinaMat, 0, 4.1, -fz - 0.42, Math.PI);
+    this.addBox(ctx, group, 13.8, 2.9, 0.24, mats.palmInteriorGlow, 0, 1.65, -fz - 0.08, false);
+
+    // West (-x) 19A St facade: wrap-around Al Madina sign + ivory ventilated parking podium + Open 24 Hours banner (Capture23 & 24)
+    this.addBox(ctx, group, 0.35, 1.75, 8.2, mats.alNoorWhiteCladding, -hw - 0.16, 4.1, -4.4);
+    this.addPlane(ctx, group, 7.8, 1.55, cornerAlMadinaMat, -hw - 0.38, 4.1, -4.4, -Math.PI / 2);
+    this.addBox(ctx, group, 0.22, 2.9, 6.8, mats.palmInteriorGlow, -hw - 0.08, 1.65, -4.4, false);
+
+    // Ventilated bronze-grille parking wall on south half of West (-x) flank
+    this.addBox(ctx, group, 0.28, 3.8, 7.8, mats.damasIvoryStucco, -hw - 0.14, 2.0, 4.2);
+    for (const gz of [1.8, 4.2, 6.6]) {
+      this.addBox(ctx, group, 0.36, 1.35, 1.9, mats.podiumMeshGrille, -hw - 0.18, 2.25, gz, false);
+    }
+    // Vertical "OPEN 24 HOURS Pharmacy" banner hanging on West (-x) corner pier
+    this.addPlane(ctx, group, 1.65, 3.5, open24PharmacyMat, -hw - 0.32, 6.8, -6.2, -Math.PI / 2);
+
+    // Red-and-white roundabout roadwork Jersey barriers along the North (-z) roundabout curve (Capture26)
+    for (let i = 0; i < 6; i++) {
+      this.addBox(
+        ctx,
+        group,
+        1.65,
+        0.9,
+        0.7,
+        i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
+        -7.2 + i * 1.85,
+        0.45,
+        -fz - 2.6,
+      );
+    }
+
+    // Corner roadwork red-and-white Jersey barriers + cream-yellow Dubai taxi (South Street 24 side)
     for (let i = 0; i < 5; i++) {
       this.addBox(
         ctx,

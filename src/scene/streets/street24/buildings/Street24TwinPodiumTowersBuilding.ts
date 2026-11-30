@@ -153,6 +153,11 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
           this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, htd + 0.35);
           this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, htd + 1.02, false);
           this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, htd - 0.58, false);
+
+          // Mirror balconies onto North (-z) Amman St facade (Capture28)
+          this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.35);
+          this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, -htd - 1.02, false);
+          this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, -htd + 0.58, false);
         }
 
         const bowSlab = new THREE.Mesh(bowSlabGeo, mats.damasIvoryStucco);
@@ -164,6 +169,19 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
         t.add(bowRail);
 
         this.addBox(ctx, t, 5.8, 1.75, 0.2, mats.damasWindowGreen, 0, y + 0.18, htd - 0.52, false);
+
+        // North (-z) curved center balcony facing Amman St
+        const northBowSlab = new THREE.Mesh(bowSlabGeo, mats.damasIvoryStucco);
+        northBowSlab.rotation.y = Math.PI;
+        northBowSlab.position.set(0, y - 1.15, -htd + 1.45);
+        t.add(northBowSlab);
+
+        const northBowRail = new THREE.Mesh(bowRailGeo, mats.darkIronLattice);
+        northBowRail.rotation.y = Math.PI;
+        northBowRail.position.set(0, y - 0.48, -htd + 1.45);
+        t.add(northBowRail);
+
+        this.addBox(ctx, t, 5.8, 1.75, 0.2, mats.damasWindowGreen, 0, y + 0.18, -htd + 0.52, false);
 
         for (const sx of [-1, 1]) {
           const fx = sx * htw;
@@ -187,6 +205,12 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
       southCrown.position.set(0, roofY + 0.4, htd - 0.1);
       t.add(southCrown);
 
+      const northCrown = new THREE.Mesh(southCrownGeo, mats.damasIvoryStucco);
+      northCrown.rotation.x = Math.PI / 2;
+      northCrown.scale.set(1.0, 1.0, 0.62);
+      northCrown.position.set(0, roofY + 0.4, -htd + 0.1);
+      t.add(northCrown);
+
       const sideCrown = new THREE.Mesh(sideCrownGeo, mats.damasIvoryStucco);
       sideCrown.rotation.z = Math.PI / 2;
       sideCrown.rotation.x = Math.PI / 2;
@@ -204,6 +228,131 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
     const towerWest = buildSingleCreamTower(1);
     towerWest.position.set(-12.2, 0, -0.4);
     group.add(towerWest);
+
+    // North (-z) Amman St Retail Podium (Capture28):
+    // East (+x / Viewer Left) -> Vasanta Bhavan | Alam Hawa Beauty Centre | LIFE Pharmacy | Naqaa Al Madina Hypermarket (-x / Viewer Right)
+    const vasantaMat = ctx.signage.getOrCreate('twin_vasanta_bhavan_sign', {
+      width: 640,
+      height: 160,
+      emissiveColor: 0xffebb8,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.85,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#5c2d16';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#f59e0b';
+        c.lineWidth = 6;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#fde68a';
+        c.font = '900 48px serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('Vasanta Bhavan', cw / 2, 56);
+        c.fillStyle = '#fef3c7';
+        c.font = '700 28px sans-serif';
+        c.fillText('VEGETARIAN RESTAURANT  •  فاسانتا بافان', cw / 2, 112);
+      },
+    });
+    const alamHawaMat = ctx.signage.getOrCreate('twin_alam_hawa_sign', {
+      width: 512,
+      height: 160,
+      emissiveColor: 0xffd1d9,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.85,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#9f1239';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#fda4af';
+        c.lineWidth = 5;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#ffffff';
+        c.font = '900 40px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('ALAM HAWA', cw / 2, 56);
+        c.fillStyle = '#ffe4e6';
+        c.font = '700 26px sans-serif';
+        c.fillText('BEAUTY CENTRE  مركز عالم حواء', cw / 2, 110);
+      },
+    });
+    const lifePharmacyMat = ctx.signage.getOrCreate('twin_life_pharmacy_sign', {
+      width: 640,
+      height: 160,
+      emissiveColor: 0xe9d5ff,
+      dayEmissiveIntensity: 0.14,
+      nightEmissiveIntensity: 0.9,
+      draw: (c, cw, ch) => {
+        const grad = c.createLinearGradient(0, 0, cw, 0);
+        grad.addColorStop(0, '#4c1d95');
+        grad.addColorStop(1, '#312e81');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, cw, ch);
+        // Red LIFE star badge
+        c.fillStyle = '#ef4444';
+        c.beginPath();
+        c.arc(82, ch / 2, 42, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#ffffff';
+        c.font = '900 44px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('★', 82, ch / 2 + 2);
+
+        c.textAlign = 'left';
+        c.font = '900 62px sans-serif';
+        c.fillText('LIFE', 144, 62);
+        c.fillStyle = '#e0e7ff';
+        c.font = '700 30px sans-serif';
+        c.fillText('PHARMACY  صيدلية لايف', 144, 116);
+      },
+    });
+    const naqaaAlMadinaMat = ctx.signage.getOrCreate('twin_naqaa_al_madina_sign', {
+      width: 768,
+      height: 160,
+      emissiveColor: 0xf8fff8,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.88,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#15803d';
+        c.fillRect(0, ch - 18, cw, 18);
+        c.fillStyle = '#dc2626';
+        c.font = '900 46px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('NAQAA AL MADINA', cw / 2 - 40, 52);
+        c.fillStyle = '#15803d';
+        c.font = '800 32px sans-serif';
+        c.fillText('HYPERMARKET  •  نقاء المدينة هايبرماركت', cw / 2 - 40, 108);
+        // Blue Wall Street Exchange sub-panel on far right
+        c.fillStyle = '#1d4ed8';
+        c.fillRect(cw - 148, 12, 136, ch - 36);
+        c.fillStyle = '#ffffff';
+        c.font = '800 22px sans-serif';
+        c.fillText('WALL ST.', cw - 80, 58);
+        c.fillText('EXCHANGE', cw - 80, 94);
+      },
+    });
+
+    const northPodZ = -podFrontZ - 0.12;
+    this.addBox(ctx, group, podW + 0.4, 1.85, 0.35, mats.trioDarkGranite, 0, 4.35, northPodZ);
+
+    // Vasanta Bhavan (+x East / Viewer Left)
+    this.addPlane(ctx, group, 11.4, 1.55, vasantaMat, 16.5, 4.35, northPodZ - 0.22, Math.PI);
+    this.addBox(ctx, group, 10.6, 3.1, 0.24, mats.palmInteriorGlow, 16.5, 1.75, northPodZ + 0.12, false);
+
+    // Alam Hawa Beauty Centre (Center-East)
+    this.addPlane(ctx, group, 8.8, 1.55, alamHawaMat, 5.6, 4.35, northPodZ - 0.22, Math.PI);
+    this.addBox(ctx, group, 8.2, 3.1, 0.24, mats.palmInteriorGlow, 5.6, 1.75, northPodZ + 0.12, false);
+
+    // LIFE Pharmacy (Center-West)
+    this.addPlane(ctx, group, 10.4, 1.55, lifePharmacyMat, -5.2, 4.35, northPodZ - 0.22, Math.PI);
+    this.addBox(ctx, group, 9.8, 3.1, 0.24, mats.palmInteriorGlow, -5.2, 1.75, northPodZ + 0.12, false);
+
+    // Naqaa Al Madina Hypermarket + Wall Street Exchange (Far West / Viewer Right -x)
+    this.addPlane(ctx, group, 12.2, 1.55, naqaaAlMadinaMat, -16.8, 4.35, northPodZ - 0.22, Math.PI);
+    this.addBox(ctx, group, 11.4, 3.1, 0.24, mats.palmInteriorGlow, -16.8, 1.75, northPodZ + 0.12, false);
 
     // C. East open sandy parking lot + red-white roadside metal railings & vehicles
     const lot = new THREE.Group();

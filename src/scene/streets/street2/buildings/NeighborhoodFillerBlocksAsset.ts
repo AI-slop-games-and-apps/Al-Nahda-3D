@@ -25,7 +25,8 @@ export type FillerFacadeStyle =
   | 'star_residence_arch'
   | 'west_taupe_oval_tower'
   | 'jabri_camel_tower'
-  | 'al_wadi_residence';
+  | 'al_wadi_residence'
+  | 'al_gurg_healthhub';
 
 export interface FillerBuildingSpec {
   id: string;
@@ -57,6 +58,7 @@ export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
     height: 42,
     rotationY: -0.42,
     tone: 'alabaster',
+    facadeStyle: 'al_gurg_healthhub',
   },
 
   // ================= SOUTH OF 26 ST — FRONT ROW BEHIND CARMEL, MOSQUE, PALM VALLEY & TRIO 2 =================
@@ -1058,6 +1060,81 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
         }
       }
 
+      return group;
+    }
+
+    if (spec.facadeStyle === 'al_gurg_healthhub') {
+      // Al Gurg 212 Building (HealthHub Clinic & Grand Outlet — Capture33 left)
+      const podH = 5.4;
+      const towerH = h - podH;
+      this.addBox(ctx, group, w + 0.8, podH, d + 0.8, mats.alNoorWhiteCladding, 0, podH / 2, 0);
+      this.addBox(ctx, group, w, towerH, d, mats.damasIvoryStucco, 0, podH + towerH / 2, 0);
+      this.addBox(ctx, group, w + 0.6, 1.1, d + 0.6, mats.alNoorWhiteCladding, 0, h + 0.55, 0);
+
+      // Tall vertical blue-glass stairwell slot & cantilevered glass balconies on North (-z) Amman St face
+      this.addBox(ctx, group, 3.0, towerH - 0.8, 0.36, mats.alNoorCobaltGlass, -4.2, podH + towerH / 2, -hd - 0.1, false);
+      for (let f = 0; f < 10; f++) {
+        const y = podH + 1.9 + f * 3.35;
+        for (const bx of [-11.4, 3.2, 11.4]) {
+          this.addBox(ctx, group, 6.2, 0.34, 1.25, mats.alNoorWhiteCladding, bx, y - 1.1, -hd - 0.48);
+          this.addBox(ctx, group, 6.0, 0.94, 0.14, mats.trioBlueGlass, bx, y - 0.5, -hd - 1.04, false);
+          this.addBox(ctx, group, 5.2, 1.85, 0.22, mats.trioBlueGlass, bx, y + 0.16, -hd - 0.04, false);
+        }
+        for (const bz of [-6.0, 0, 6.0]) {
+          this.addBox(ctx, group, 0.24, 1.65, 3.8, mats.trioBlueGlass, -hw - 0.08, y + 0.1, bz, false);
+          this.addBox(ctx, group, 0.24, 1.65, 3.8, mats.trioBlueGlass, hw + 0.08, y + 0.1, bz, false);
+        }
+      }
+
+      // Amman St (-z) Podium: crisp white HealthHub Clinic (+x) & dark charcoal Grand Outlet (-x)
+      const healthHubMat = ctx.signage.getOrCreate('algurg_healthhub_clinic_sign', {
+        width: 640,
+        height: 160,
+        emissiveColor: 0xe0f2fe,
+        dayEmissiveIntensity: 0.12,
+        nightEmissiveIntensity: 0.85,
+        draw: (c, cw, ch) => {
+          c.fillStyle = '#ffffff';
+          c.fillRect(0, 0, cw, ch);
+          c.fillStyle = '#0284c7';
+          c.fillRect(0, ch - 18, cw, 18);
+          c.fillStyle = '#0369a1';
+          c.font = '900 50px sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('HealthHub Clinic', cw / 2, 58);
+          c.fillStyle = '#0f766e';
+          c.font = '700 30px serif';
+          c.fillText('عيادة هيلث هب  •  AL FUTTAIM', cw / 2, 112);
+        },
+      });
+      const grandOutletMat = ctx.signage.getOrCreate('algurg_grand_outlet_sign', {
+        width: 512,
+        height: 160,
+        emissiveColor: 0xffe4e6,
+        dayEmissiveIntensity: 0.12,
+        nightEmissiveIntensity: 0.85,
+        draw: (c, cw, ch) => {
+          c.fillStyle = '#18181b';
+          c.fillRect(0, 0, cw, ch);
+          c.fillStyle = '#ef4444';
+          c.fillRect(0, 0, cw, 14);
+          c.fillStyle = '#ffffff';
+          c.font = '900 48px sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('GRAND OUTLET', cw / 2, 60);
+          c.fillStyle = '#fda4af';
+          c.font = '700 28px serif';
+          c.fillText('جراند أوتليت', cw / 2, 114);
+        },
+      });
+
+      this.addPlane(ctx, group, 14.5, 1.75, healthHubMat, 6.2, 4.2, -hd - 0.45, Math.PI);
+      this.addBox(ctx, group, 13.8, 2.95, 0.24, mats.palmInteriorGlow, 6.2, 1.65, -hd - 0.34, false);
+
+      this.addPlane(ctx, group, 12.2, 1.75, grandOutletMat, -9.2, 4.2, -hd - 0.45, Math.PI);
+      this.addBox(ctx, group, 11.4, 2.95, 0.24, mats.trioDarkGranite, -9.2, 1.65, -hd - 0.34, false);
       return group;
     }
 

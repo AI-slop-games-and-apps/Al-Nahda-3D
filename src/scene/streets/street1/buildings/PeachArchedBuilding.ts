@@ -140,5 +140,107 @@ export class PeachArchedBuilding extends BaseBuilding {
     // Stepped rooftop cornice & cream mechanical stair penthouse
     this.addBox(ctx, group, 30.8, 1.1, 16.8, mats.peachSalmonStucco, 2.0, 20.9, 0);
     this.addBox(ctx, group, 10.5, 3.2, 8.5, mats.damasIvoryStucco, 2.5, 22.8, -1.0);
+
+    // North (-z) Amman St Facade: Sundos Al-Nahda Building (Capture31 & Capture29)
+    for (const px of [-12.2, -4.8, 2.4, 9.6, 16.4]) {
+      this.addBox(ctx, group, 1.2, 20.8, 1.0, mats.peachSalmonStucco, px, 10.4, -8.1);
+    }
+    for (const bx of [-8.5, -1.2, 6.0, 13.0]) {
+      for (let f = 0; f < 4; f++) {
+        const y = 6.2 + f * 3.45;
+        this.addBox(ctx, group, 5.4, 0.34, 1.15, mats.damasIvoryStucco, bx, y - 1.15, -8.35);
+        this.addBox(ctx, group, 5.1, 0.96, 0.14, mats.peachGreenScreen, bx, y - 0.52, -8.88, false);
+        this.addBox(ctx, group, 4.4, 1.95, 0.24, mats.damasWindowGreen, bx, y + 0.18, -8.04, false);
+      }
+    }
+
+    // Upper Sundos Al-Nahda fascia sign
+    const sundosTitleMat = ctx.signage.getOrCreate('sundos_al_nahda_title_sign', {
+      width: 640,
+      height: 128,
+      emissiveColor: 0xfff5e6,
+      dayEmissiveIntensity: 0.08,
+      nightEmissiveIntensity: 0.72,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#e7c6b3';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#7c2d12';
+        c.lineWidth = 4;
+        c.strokeRect(4, 4, cw - 8, ch - 8);
+        c.fillStyle = '#431407';
+        c.font = '800 38px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('SUNDOS AL-NAHDA  •  سندس النهضة', cw / 2, ch / 2);
+      },
+    });
+    this.addPlane(ctx, group, 11.5, 1.35, sundosTitleMat, 2.4, 19.3, -8.55, Math.PI);
+
+    // Ground-floor Amman St shops (East +x to West -x): Mobile & Computer -> Lens & Frames -> Nice Burger
+    const mobileCompMat = ctx.signage.getOrCreate('sundos_mobile_comp_sign', {
+      width: 512,
+      height: 128,
+      emissiveColor: 0xe0f2fe,
+      dayEmissiveIntensity: 0.1,
+      nightEmissiveIntensity: 0.8,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#1e3a8a';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#ffffff';
+        c.font = '800 36px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('MOBILE & COMPUTER', cw / 2, 64);
+      },
+    });
+    const lensFramesMat = ctx.signage.getOrCreate('sundos_lens_frames_sign', {
+      width: 512,
+      height: 128,
+      emissiveColor: 0xccfbf1,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.84,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#0f766e';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#ffffff';
+        c.font = '900 40px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('Lens & Frames', cw / 2, 48);
+        c.font = '700 28px serif';
+        c.fillText('لينس أند فريمز للبصريات', cw / 2, 94);
+      },
+    });
+    const niceBurgerMat = ctx.signage.getOrCreate('sundos_nice_burger_sign', {
+      width: 512,
+      height: 128,
+      emissiveColor: 0xfef08a,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.88,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#18181b';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#facc15';
+        c.lineWidth = 6;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#facc15';
+        c.font = '900 46px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('NICE BURGER', cw / 2, 48);
+        c.fillStyle = '#ffffff';
+        c.font = '700 28px serif';
+        c.fillText('نايس برغر', cw / 2, 94);
+      },
+    });
+
+    this.addPlane(ctx, group, 7.2, 1.35, mobileCompMat, 12.6, 3.65, -8.12, Math.PI);
+    this.addBox(ctx, group, 6.6, 2.75, 0.22, mats.palmInteriorGlow, 12.6, 1.5, -8.02, false);
+
+    this.addPlane(ctx, group, 7.8, 1.35, lensFramesMat, 4.2, 3.65, -8.12, Math.PI);
+    this.addBox(ctx, group, 7.2, 2.75, 0.22, mats.palmInteriorGlow, 4.2, 1.5, -8.02, false);
+
+    this.addPlane(ctx, group, 9.2, 1.45, niceBurgerMat, -6.2, 3.65, -8.12, Math.PI);
+    this.addBox(ctx, group, 8.6, 2.75, 0.22, mats.palmInteriorGlow, -6.2, 1.5, -8.02, false);
   }
 }

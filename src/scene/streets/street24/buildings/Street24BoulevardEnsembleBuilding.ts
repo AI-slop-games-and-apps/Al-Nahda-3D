@@ -29,7 +29,6 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
 
   override getColliders(): BuildingCollider[] {
     const blocks: { id: string; u: number; v: number; w: number; d: number }[] = [
-      { id: 'street24_al_madina_nw_block', u: -188, v: -22, w: 24, d: 18 },
       { id: 'street24_19a_west_block', u: -188, v: 22, w: 26, d: 18 },
     ];
     return blocks.map((blk) => {
@@ -113,26 +112,7 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
       group.add(bgTower);
     }
 
-    // B. Across 19A St NW (local x = -36, z = -22): 6-story Al Madina perforated block
-    const alMadina = new THREE.Group();
-    alMadina.position.set(-36, 0, -22);
-    this.addBox(ctx, alMadina, 24, 21.5, 18, mats.fillerAlabaster, 0, 10.75, 0);
-    this.addBox(ctx, alMadina, 24.6, 0.9, 18.6, mats.fillerSandstone, 0, 21.85, 0);
-    this.addBox(ctx, alMadina, 24.4, 3.4, 18.4, mats.compoundWallConcrete, 0, 1.7, 0);
-    for (let row = 0; row < 4; row++) {
-      const wy = 6.2 + row * 3.6;
-      for (const wz of [-6.0, -2.8, 0.4, 3.6, 6.4]) {
-        this.addBox(ctx, alMadina, 0.24, 1.25, 1.25, mats.trioDarkGranite, 12.06, wy, wz, false);
-      }
-      for (const wx of [-8.8, -5.2, -1.6, 2.0, 5.6, 9.0]) {
-        this.addBox(ctx, alMadina, 1.25, 1.25, 0.24, mats.trioDarkGranite, wx, wy, 9.06, false);
-      }
-    }
-    this.addBox(ctx, alMadina, 0.18, 1.6, 4.2, mats.deliveryBoxGreen, 12.12, 13.5, -1.0, false);
-    this.addBox(ctx, alMadina, 0.18, 1.6, 2.2, mats.barrierRed, 12.12, 13.5, 2.4, false);
-    group.add(alMadina);
-
-    // Corner street tree on West edge of Al Madina block
+    // B. Corner street tree & sandy apron south of Tiger Tower along 19A St West edge
     const nwTree = ctx.furniture.createParkTree(1.45);
     nwTree.position.set(-48.5, 0.16, -9.5);
     group.add(nwTree);

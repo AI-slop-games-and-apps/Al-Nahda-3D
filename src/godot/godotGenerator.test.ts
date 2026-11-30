@@ -121,7 +121,7 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 47);
+  assert.equal(STREET_ASSETS.length, 49);
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street1'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street2'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street24'));
@@ -132,6 +132,8 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   assert.ok(!STREET_ASSETS.some((a) => a.id === 'al_noor_east_ochre_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street24_twin_podium_towers'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street24_north_corner_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'tiger_tower_kerala_castle'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'nesto_hypermarket_al_nahda_2'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_al_wasl_p526'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_al_nahda_p531'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_hassani_16'));

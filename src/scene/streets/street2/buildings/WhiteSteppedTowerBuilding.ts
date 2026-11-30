@@ -84,10 +84,74 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
       }
     }
 
-    // Rooftop mechanical crown & circular penthouse drum
+    // Rooftop mechanical crown, circular penthouse drum & dramatic sloped triangular Amman St spire (Capture31 & Capture29)
     const roofY = podiumH + 34.8;
     this.addBox(ctx, group, 18.0, 0.9, 15.0, mats.alNoorWhiteCladding, 0, roofY + 0.45, -0.3);
     this.addCylinder(ctx, group, 4.6, 4.6, 2.8, mats.alNoorTileGrid, -1.2, roofY + 2.2, -1.0, 20);
     this.addBox(ctx, group, 7.2, 2.9, 6.4, mats.alNoorWhiteCladding, 3.2, roofY + 2.25, -1.2);
+
+    // Signature sloped triangular rooftop spire facing Amman St (Capture31 center tower)
+    const spireShape = new THREE.Shape();
+    spireShape.moveTo(-7.8, 0);
+    spireShape.lineTo(7.8, 0);
+    spireShape.lineTo(-4.8, 7.8);
+    spireShape.closePath();
+    const spireGeo = ctx.geometries.trackUnique(
+      new THREE.ExtrudeGeometry(spireShape, { depth: 1.4, bevelEnabled: false }),
+    );
+    const spireMesh = new THREE.Mesh(spireGeo, mats.alNoorWhiteCladding);
+    spireMesh.position.set(0, roofY + 0.8, -7.8);
+    spireMesh.castShadow = true;
+    group.add(spireMesh);
+
+    // Cobalt-blue horizontal architectural spandrel bands & lower curved blue-glass bay on North (-z) Amman St face
+    for (let b = 0; b < 11; b++) {
+      const by = podiumH + 2.2 + b * 3.0;
+      const bw = b < 4 ? 21.5 : b < 8 ? 19.9 : 17.7;
+      const bz = b < 4 ? -8.98 : b < 8 ? -8.38 : -7.68;
+      this.addBox(ctx, group, bw, 0.72, 0.22, mats.alNoorCobaltGlass, 0, by, bz, false);
+    }
+
+    // Lower curved reflective blue-glass bay on North (-z) & West (-x) corner (Capture31 & Capture29)
+    const northGlassCurveGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(3.8, 3.8, 12.6, 18, 1, false, Math.PI * 0.55, Math.PI * 0.9),
+    );
+    const northGlassCurve = new THREE.Mesh(northGlassCurveGeo, mats.alNoorCobaltGlass);
+    northGlassCurve.position.set(-4.2, podiumH + 6.4, -7.6);
+    group.add(northGlassCurve);
+
+    const westGlassCurveGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(3.4, 3.4, 24.0, 18, 1, false, Math.PI, Math.PI),
+    );
+    const westGlassCurve = new THREE.Mesh(westGlassCurveGeo, mats.alNoorCobaltGlass);
+    westGlassCurve.position.set(-10.1, podiumH + 12.2, -0.8);
+    group.add(westGlassCurve);
+
+    // Ground-floor Amman St (-z) storefront: bright green PAK SARGODHA RESTAURANT (Capture31)
+    const pakSargodhaMat = ctx.signage.getOrCreate('white_stepped_pak_sargodha_sign', {
+      width: 768,
+      height: 160,
+      emissiveColor: 0xd9ffe5,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.86,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#15803d';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 6;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#fef08a';
+        c.font = '700 42px serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('مطعم باك سارجودها', cw / 2, 48);
+        c.fillStyle = '#ffffff';
+        c.font = '900 44px sans-serif';
+        c.fillText('PAK SARGODHA RESTAURANT', cw / 2, 108);
+      },
+    });
+    this.addBox(ctx, group, 14.4, 1.55, 0.4, mats.trioDarkGranite, 1.2, 3.85, -d / 2 - 0.15);
+    this.addPlane(ctx, group, 14.0, 1.4, pakSargodhaMat, 1.2, 3.85, -d / 2 - 0.38, Math.PI);
+    this.addBox(ctx, group, 13.4, 2.75, 0.24, mats.palmInteriorGlow, 1.2, 1.55, -d / 2 - 0.12, false);
   }
 }

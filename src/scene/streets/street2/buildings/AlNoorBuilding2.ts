@@ -110,17 +110,25 @@ export class AlNoorBuilding2 extends BaseBuilding {
 
     this.addBox(ctx, group, tw, towerH, td, mats.alNoorTileGrid, txOff, podiumH + towerH / 2, -0.3);
 
-    // Stepped-back pale-grey West residential wing
+    // Stepped-back pale-grey West residential wing (both Street 24 +z and Amman St -z faces)
     const westWing = new THREE.Group();
     westWing.position.set(-10.8, 0, -2.6);
     this.addBox(ctx, westWing, 9.2, towerH - 0.8, 14.2, mats.alNoorSlateBand, 0, podiumH + (towerH - 0.8) / 2, 0);
     for (let i = 0; i < 10; i++) {
       const wy = podiumH + 1.4 + i * 3.15;
+      // Street 24 (+z) face
       this.addBox(ctx, westWing, 3.4, 0.22, 1.1, mats.alNoorWhiteCladding, -1.6, wy - 0.85, 7.35, false);
       this.addBox(ctx, westWing, 3.4, 0.75, 0.14, mats.alNoorTealBand, -1.6, wy - 0.38, 7.86, false);
       this.addBox(ctx, westWing, 2.8, 1.65, 0.2, mats.trioDarkGranite, -1.6, wy + 0.15, 7.05, false);
       for (const wx of [1.4, 3.2]) {
         this.addBox(ctx, westWing, 1.15, 1.25, 0.2, mats.trioBlueGlass, wx, wy + 0.1, 7.12, false);
+      }
+      // Amman St (-z) face (Capture30 & Capture31 right of main Al Noor 2 body)
+      this.addBox(ctx, westWing, 3.8, 0.24, 1.1, mats.alNoorWhiteCladding, -1.4, wy - 0.85, -7.35, false);
+      this.addBox(ctx, westWing, 3.8, 0.78, 0.14, mats.alNoorTealBand, -1.4, wy - 0.38, -7.86, false);
+      this.addBox(ctx, westWing, 3.0, 1.65, 0.22, mats.trioDarkGranite, -1.4, wy + 0.15, -7.05, false);
+      for (const wx of [1.6, 3.4]) {
+        this.addBox(ctx, westWing, 1.25, 1.35, 0.22, mats.trioBlueGlass, wx, wy + 0.1, -7.12, false);
       }
     }
     group.add(westWing);
@@ -198,5 +206,114 @@ export class AlNoorBuilding2 extends BaseBuilding {
     // Stepped warm-ivory rooftop parapet & penthouse
     this.addBox(ctx, group, tw + 0.5, 1.35, td + 0.5, mats.alNoorTileGrid, txOff, podiumH + towerH + 0.65, -0.3);
     this.addBox(ctx, group, 15, 2.4, 10, mats.alNoorSlateBand, txOff, podiumH + towerH + 2.25, -1.2);
+
+    // North (-z) Amman St Facade: stacked curved petrol-teal balconies + corner blue-glass drum (Capture30 & Capture31)
+    const northZ = -0.3 - td / 2;
+    const northCurvedSlabGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(2.22, 2.22, 0.24, 16, 1, false, Math.PI * 0.62, Math.PI * 0.76),
+    );
+    const northCurvedTealGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(2.15, 2.15, 0.88, 16, 1, false, Math.PI * 0.62, Math.PI * 0.76),
+    );
+    for (let i = 0; i < floors; i++) {
+      const y = podiumH + 0.9 + i * fH;
+      for (let colIdx = 0; colIdx < balcCols.length; colIdx++) {
+        const bx = balcCols[colIdx];
+        if (colIdx === 2 && i >= 8) continue;
+        this.addBox(ctx, group, 4.3, 2.15, 0.24, mats.trioDarkGranite, bx, y + 1.1, northZ + 0.02, false);
+        const slab = new THREE.Mesh(northCurvedSlabGeo, mats.alNoorWhiteCladding);
+        slab.position.set(bx, y + 0.06, northZ + 0.75);
+        group.add(slab);
+        const rail = new THREE.Mesh(northCurvedTealGeo, mats.alNoorTealBand);
+        rail.position.set(bx, y + 0.56, northZ + 0.75);
+        group.add(rail);
+      }
+    }
+    const northDrumGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(2.55, 2.55, drumH, 20, 1, false, Math.PI * 0.55, Math.PI * 0.9),
+    );
+    const northDrum = new THREE.Mesh(northDrumGeo, mats.alNoorConservatoryGlass);
+    northDrum.position.set(balcCols[2], drumY, northZ + 0.65);
+    group.add(northDrum);
+
+    // North (-z) Amman St Ground-Floor Retail Strip (East +x to West -x):
+    // Chinchaus Restaurant (red) -> Al Noor Building 2 -> Sama Al Khaleej -> Noor Al Mandi (gold/brown) -> Royal Smoking
+    const chinchausMat = ctx.signage.getOrCreate('alnoor_chinchaus_sign', {
+      width: 512,
+      height: 128,
+      emissiveColor: 0xffd6d6,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.86,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#b91c1c';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 4;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#ffffff';
+        c.font = '900 42px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('CHINCHAUS', cw / 2, 48);
+        c.fillStyle = '#fde047';
+        c.font = '700 28px sans-serif';
+        c.fillText('RESTAURANT  مطعم تشينشاوس', cw / 2, 92);
+      },
+    });
+    const noorAlMandiMat = ctx.signage.getOrCreate('alnoor_noor_al_mandi_sign', {
+      width: 640,
+      height: 128,
+      emissiveColor: 0xffe8b6,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.86,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#451a03';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#f59e0b';
+        c.lineWidth = 5;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#fcd34d';
+        c.font = '700 36px serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('مطعم نور المندي', cw / 2, 44);
+        c.fillStyle = '#fef3c7';
+        c.font = '900 34px sans-serif';
+        c.fillText('NOOR AL MANDI RESTAURANT', cw / 2, 92);
+      },
+    });
+    const royalSmokingMat = ctx.signage.getOrCreate('alnoor_royal_smoking_sign', {
+      width: 384,
+      height: 128,
+      emissiveColor: 0xfff0c4,
+      dayEmissiveIntensity: 0.1,
+      nightEmissiveIntensity: 0.82,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#18181b';
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#eab308';
+        c.lineWidth = 5;
+        c.strokeRect(6, 6, cw - 12, ch - 12);
+        c.fillStyle = '#facc15';
+        c.font = '900 36px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('ROYAL SMOKING', cw / 2, 64);
+      },
+    });
+
+    const northPodZ = -d / 2 - 0.08;
+    // Chinchaus Restaurant (+x East / Viewer Left)
+    this.addPlane(ctx, group, 7.6, 1.45, chinchausMat, 10.6, 4.35, northPodZ - 0.05, Math.PI);
+    this.addBox(ctx, group, 7.0, 3.0, 0.22, mats.palmInteriorGlow, 10.6, 1.75, northPodZ + 0.06, false);
+    // Center Al Noor Building 2 Amman St canopy
+    this.addPlane(ctx, group, 5.2, 1.05, alNoorSignEnMat, 3.4, 4.35, northPodZ - 0.05, Math.PI);
+    this.addBox(ctx, group, 4.6, 3.0, 0.22, mats.alNoorCobaltGlass, 3.4, 1.75, northPodZ + 0.06, false);
+    // Noor Al Mandi Restaurant (Center-West)
+    this.addPlane(ctx, group, 8.6, 1.45, noorAlMandiMat, -4.0, 4.35, northPodZ - 0.05, Math.PI);
+    this.addBox(ctx, group, 8.0, 3.0, 0.22, mats.palmInteriorGlow, -4.0, 1.75, northPodZ + 0.06, false);
+    // Royal Smoking (Far West / Viewer Right -x)
+    this.addPlane(ctx, group, 5.4, 1.45, royalSmokingMat, -11.6, 4.35, northPodZ - 0.05, Math.PI);
+    this.addBox(ctx, group, 4.8, 3.0, 0.22, mats.trioDarkGranite, -11.6, 1.75, northPodZ + 0.06, false);
   }
 }

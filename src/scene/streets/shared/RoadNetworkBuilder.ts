@@ -195,22 +195,85 @@ export function buildRoadNetwork(ctx: SceneBuildContext): THREE.Group {
   street24Group.add(makeBox(50, 0.16, 4.2, mats.brickSidewalk, -70, 0.08, 8.6, false, true));
   street24Group.add(makeBox(44, 0.16, 4.4, mats.brickSidewalk, -128, 0.08, 8.7, false, true));
 
-  // 19A St North Stub perpendicular to Street 24 at u = -160
-  street24Group.add(makeBox(22.0, 0.032, 84, mats.asphalt, -160, 0.006, -42, false, true));
-  street24Group.add(makeBox(2.8, 0.18, 76, mats.brickSidewalk, -160, 0.09, -46, false, true));
-  street24Group.add(makeBox(4.0, 0.16, 76, mats.brickSidewalk, -173, 0.08, -46, false, true));
+  // 19A St North Stub perpendicular to Street 24 at u = -160 connecting into the 19A St / Amman St Roundabout
+  street24Group.add(makeBox(22.0, 0.032, 92, mats.asphalt, -160, 0.006, -46, false, true));
+  street24Group.add(makeBox(2.8, 0.18, 28, mats.brickSidewalk, -160, 0.09, -16, false, true));
+  street24Group.add(makeBox(4.0, 0.16, 30, mats.brickSidewalk, -173, 0.08, -17, false, true));
   for (let i = -2; i <= 2; i++) {
     street24Group.add(makeBox(2.4, 0.015, 0.55, mats.roadMarkingWhite, -148.2, 0.026, i * 1.9, false, false));
   }
-  group.add(street24Group);
 
-  // Real Amman St (D97) multi-lane arterial running along the north edge
-  const ammanGroup = new THREE.Group();
-  ammanGroup.position.set(66, 0, -108);
-  ammanGroup.rotation.y = -0.26;
-  ammanGroup.add(makeBox(360, 0.03, 18.0, mats.asphalt, 0, 0.005, 0, false, true));
-  ammanGroup.add(makeBox(356, 0.16, 2.2, mats.brickSidewalk, 0, 0.08, 0, false, true));
-  group.add(ammanGroup);
+  // 19A St / Amman St Roundabout (centered at u = -160, v = -48, Capture26 & Capture34)
+  const rbU = -160;
+  const rbV = -48;
+  const rbOuterMesh = new THREE.Mesh(ctx.geometries.cylinder(19.5, 19.5, 0.04, 36), mats.asphalt);
+  rbOuterMesh.position.set(rbU, 0.012, rbV);
+  rbOuterMesh.receiveShadow = true;
+  street24Group.add(rbOuterMesh);
+
+  // White dashed circular lane markings inside roundabout
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const dash = makeBox(2.2, 0.016, 0.24, mats.roadMarkingWhite, rbU + Math.cos(a) * 13.6, 0.034, rbV + Math.sin(a) * 13.6, false, false);
+    dash.rotation.y = -a + Math.PI / 2;
+    street24Group.add(dash);
+  }
+
+  // Raised circular central island with interlocking brick apron, lush grass/mulch mound, tree & multi-arm black lamp
+  const rbCurb = new THREE.Mesh(ctx.geometries.cylinder(8.6, 8.9, 0.24, 32), mats.brickSidewalk);
+  rbCurb.position.set(rbU, 0.12, rbV);
+  rbCurb.receiveShadow = true;
+  street24Group.add(rbCurb);
+
+  const rbLawn = new THREE.Mesh(ctx.geometries.cylinder(7.4, 7.6, 0.34, 28), mats.parkEpdmGreen);
+  rbLawn.position.set(rbU, 0.19, rbV);
+  rbLawn.receiveShadow = true;
+  street24Group.add(rbLawn);
+
+  const rbTree = ctx.furniture.createParkTree(1.85);
+  rbTree.position.set(rbU - 1.4, 0.28, rbV + 0.8);
+  street24Group.add(rbTree);
+
+  const rbBush = ctx.furniture.createParkTree(1.05);
+  rbBush.position.set(rbU + 2.6, 0.26, rbV - 1.8);
+  street24Group.add(rbBush);
+
+  // Quad-arm black roundabout lighting mast in central island (Capture26 & Capture27)
+  street24Group.add(makeBox(0.32, 11.4, 0.32, mats.darkSteel, rbU + 0.4, 5.8, rbV - 0.4, true, false));
+  for (let armIdx = 0; armIdx < 4; armIdx++) {
+    const angle = (armIdx * Math.PI) / 2 + Math.PI / 4;
+    const armGroup = new THREE.Group();
+    armGroup.position.set(rbU + 0.4, 11.2, rbV - 0.4);
+    armGroup.rotation.y = angle;
+    armGroup.add(makeBox(2.2, 0.12, 0.12, mats.darkSteel, 1.1, 0.0, 0, false, false));
+    armGroup.add(makeBox(0.58, 0.16, 0.34, mats.lampEmissive, 2.15, 0.08, 0, false, false));
+    street24Group.add(armGroup);
+  }
+
+  // Real Amman St (D97) multi-lane dual carriageway running parallel along the north edge (v = -56, u = -310..+180)
+  street24Group.add(makeBox(490, 0.032, 20.0, mats.asphalt, -65, 0.008, -56, false, true));
+  // Central median split cleanly around the 19A St Roundabout
+  street24Group.add(makeBox(304, 0.18, 2.4, mats.brickSidewalk, 12, 0.09, -56, false, true));
+  street24Group.add(makeBox(126, 0.18, 2.4, mats.brickSidewalk, -246, 0.09, -56, false, true));
+  // South interlocking brick promenade sidewalk & dusty sandy frontage apron along Amman St buildings (Capture25, 28, 30, 31)
+  street24Group.add(makeBox(314, 0.16, 3.6, mats.brickSidewalk, 16, 0.08, -44.2, false, true));
+  street24Group.add(makeBox(132, 0.16, 3.6, mats.brickSidewalk, -244, 0.08, -44.2, false, true));
+  street24Group.add(makeBox(460, 0.06, 14.0, mats.gravelYard, -62, 0.03, -36.0, false, true));
+  // White lane dashes & zebra edge markings along Amman St (Capture25 foreground!)
+  for (let u = -296; u <= 168; u += 10) {
+    if (Math.abs(u - rbU) < 22) continue;
+    street24Group.add(makeBox(4.2, 0.015, 0.22, mats.roadMarkingWhite, u, 0.028, -50.8, false, false));
+    street24Group.add(makeBox(4.2, 0.015, 0.22, mats.roadMarkingWhite, u, 0.028, -61.2, false, false));
+  }
+  for (let u = -265; u <= -195; u += 2.2) {
+    const stripe = makeBox(0.75, 0.016, 2.6, mats.roadMarkingWhite, u, 0.029, -47.2, false, false);
+    stripe.rotation.y = 0.28;
+    street24Group.add(stripe);
+  }
+  // Yellow continuous shoulder line along Amman St south curb
+  street24Group.add(makeBox(480, 0.015, 0.24, mats.roadMarkingYellow, -65, 0.028, -46.1, false, false));
+
+  group.add(street24Group);
 
   // Street 2 East Street Curved Avenue
   const eastRoad = new THREE.Mesh(
