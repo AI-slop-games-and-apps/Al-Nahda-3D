@@ -29,7 +29,10 @@ export type CameraPresetId =
   | 'street19a_north'
   | 'street19a_mid'
   | 'street19a_nahda_gardens'
-  | 'street19a_al_madina';
+  | 'street19a_al_madina'
+  | 'street19a_chickys_parkview'
+  | 'street19a_redwing_yellow'
+  | 'street19a_nawaes_32st';
 
 export interface Vec3 {
   x: number;
@@ -779,11 +782,11 @@ export const STREET_ASSETS: StreetAssetMeta[] = [
     category: 'building',
     summary:
       '14-story cool slate-blue/periwinkle residential tower on the West side of Street 31 south of the open sandy parking lot featuring a solid cool-grey compound wall, full-height reflective blue-glass ribbon, vertical cylindrical chrome pole, and chrome-banded bowed balconies.',
-    position: { x: -82.5, y: 0, z: -11.5 },
+    position: { x: -82.5, y: 0, z: -13.2 },
     rotationY: -0.09,
-    bounds: { x: 22.0, y: 43, z: 14.4 },
+    bounds: { x: 22.0, y: 43, z: 14.2 },
     focusCamera: { x: -57.5, y: 4.5, z: -26.0 },
-    focusTarget: { x: -82.5, y: 15.0, z: -11.5 },
+    focusTarget: { x: -82.5, y: 15.0, z: -13.2 },
   },
   {
     id: 'street31_west_peach_curved_building',
@@ -792,26 +795,26 @@ export const STREET_ASSETS: StreetAssetMeta[] = [
     street: 'street31',
     category: 'building',
     summary:
-      '4-story warm apricot-peach residential block between Al Wadi Residence and Novo Pharmacy featuring sweeping curved white-slab balconies with emerald glass balustrades & potted greenery, stepped NE white-columned balconies, and 3 open ground parking cutouts.',
-    position: { x: -86.7, y: 0, z: 35.0 },
+      '4-story warm apricot-peach residential block between Al Wadi Residence and Wasl Building featuring a symmetrical 19A St facade with central sweeping curved white-slab emerald-glass balconies, semicircular white arched pediment with peach keystone, circular medallion window flanks, and open white colonnade.',
+    position: { x: -86.7, y: 0, z: 34.2 },
     rotationY: -0.04,
-    bounds: { x: 19.8, y: 15.5, z: 14.2 },
-    focusCamera: { x: -65.0, y: 3.8, z: 22.0 },
-    focusTarget: { x: -86.5, y: 7.2, z: 35.0 },
+    bounds: { x: 19.8, y: 16.5, z: 15.6 },
+    focusCamera: { x: -112.0, y: 4.2, z: 36.0 },
+    focusTarget: { x: -87.0, y: 7.5, z: 34.2 },
   },
   {
     id: 'street31_novo_pharmacy_corner',
-    name: 'Novo Pharmacy / Nahda Sahara Corner',
+    name: 'Wasl Building (Nahda Gardens & Novo Pharmacy)',
     godotSlug: 'street31_novo_pharmacy_corner',
     street: 'street31',
     category: 'building',
     summary:
-      '5-story warm cream-beige residential-retail block at the NW corner of Street 31 & Street 26 featuring a north flat parking podium with open car cutout & boom-gate garage, stepped stone pilaster, bowed & rectangular relief-panel balconies, white louvered doors, and plum-and-navy novo · NAHDA SAHARA PHARMACY signage.',
-    position: { x: -87.2, y: 0, z: 51.0 },
+      '5-story cream-beige corner block spanning Street 31 to 19A St north of Street 26, featuring a symmetrical central arched-pediment balcony portal on 19A St, curved quarter-cylinder SW upper corner with gridded blue-glass bands above the protruding 90-degree Nahda Gardens Restaurant podium & pergola, and Novo Pharmacy on Street 31.',
+    position: { x: -87.2, y: 0, z: 51.6 },
     rotationY: -0.02,
-    bounds: { x: 19.2, y: 19.2, z: 18.0 },
-    focusCamera: { x: -66.5, y: 3.6, z: 62.0 },
-    focusTarget: { x: -84.5, y: 6.5, z: 51.0 },
+    bounds: { x: 19.6, y: 19.8, z: 17.4 },
+    focusCamera: { x: -108.5, y: 3.8, z: 62.0 },
+    focusTarget: { x: -91.0, y: 7.0, z: 52.5 },
   },
   {
     id: 'street31_props_and_vehicles',
@@ -831,31 +834,101 @@ export const STREET_ASSETS: StreetAssetMeta[] = [
   // ===================== 19A ST DIVIDED BOULEVARD (SMART CUT -> AL MADAR 4 -> BLUE BLDG -> NAHDA GARDENS -> AL MADINA -> TERRACOTTA) =====================
   {
     id: 'street19a_al_madina_block',
-    name: '15 19A St (Al Madina Supermarket / Al Zwad)',
+    name: '15 19A St (Nawaes Al Madina Supermarket)',
     godotSlug: 'street19a_al_madina_block',
     street: 'street19a',
     category: 'building',
     summary:
-      '5-story warm butter-yellow residential-retail block at 15 19A St immediately south of Street 26 featuring projecting cream pilasters, recessed teal windows, inset balconies, rooftop telecom masts & UAE flag, purple-and-white AL MADINA supermarket fascia, produce displays, and white safety bollards.',
-    position: { x: -90.5, y: 0, z: 95.5 },
+      '5-story warm cream-sand residential-retail corner block at 15 19A St & Street 26 with an iconic 45-degree chamfered NW corner, wrap-around charcoal-slate NAWAES AL MADINA supermarket fascia, central projecting blue-window bay flanked by twin vertical slit shafts & 3 curved horizontal ribs, recessed frosted-glass balconies, and Street 26 / Community 241 sign.',
+    position: { x: -90.4, y: 0, z: 92.2 },
     rotationY: 0,
-    bounds: { x: 16.0, y: 19.5, z: 25.0 },
-    focusCamera: { x: -107.0, y: 3.6, z: 66.0 },
-    focusTarget: { x: -90.5, y: 7.5, z: 95.5 },
+    bounds: { x: 16.4, y: 19.5, z: 24.6 },
+    focusCamera: { x: -104.5, y: 3.4, z: 73.5 },
+    focusTarget: { x: -94.0, y: 5.5, z: 85.0 },
   },
   {
     id: 'street19a_terracotta_tower',
-    name: '19A St South Terracotta High-Rise',
+    name: 'Al Manara Residence & Chicky’s Grill Hut',
     godotSlug: 'street19a_terracotta_tower',
     street: 'street19a',
     category: 'building',
     summary:
-      '12-story warm apricot-terracotta residential tower standing south of Al Madina Supermarket along 19A St with a central vertical recessed balcony slot, gridded bronze windows, and stepped cream parapet crown.',
-    position: { x: -90.0, y: 0, z: 125.0 },
+      '12-story salmon-rose & cream residential tower at 19A St & Street 25 with a wide 45-degree chamfered SW corner facing the intersection (cantilevered emerald-glass balconies, AL MANARA RESIDENCE podium, STOP sign & RTA solar meter) plus Chicky’s Grill Hut red storefront along 19A St.',
+    position: { x: -90.0, y: 0, z: 124.5 },
     rotationY: 0,
-    bounds: { x: 18.0, y: 38.5, z: 20.0 },
-    focusCamera: { x: -108.0, y: 5.0, z: 92.0 },
-    focusTarget: { x: -90.0, y: 16.0, z: 125.0 },
+    bounds: { x: 18.0, y: 38.5, z: 27.6 },
+    focusCamera: { x: -116.5, y: 4.5, z: 122.0 },
+    focusTarget: { x: -92.0, y: 11.0, z: 124.5 },
+  },
+  {
+    id: 'street19a_park_view_building',
+    name: 'Park View Restaurant & Shaded Parking Lot',
+    godotSlug: 'street19a_park_view_building',
+    street: 'street19a',
+    category: 'building',
+    summary:
+      '5-story crisp white & sandy-tan corner building at 19A St & Street 25 with a wide 45-degree chamfered NW corner facing the intersection (ornate mini-balcony stacks, brick-red Park View Restaurant fascia, 45-degree angled shaded dining pergola & Street 25 sign), terracotta corner turret, and adjacent white-walled shaded parking courtyard.',
+    position: { x: -90.0, y: 0, z: 160.1 },
+    rotationY: 0,
+    bounds: { x: 17.4, y: 18.5, z: 15.2 },
+    focusCamera: { x: -115.5, y: 4.0, z: 154.0 },
+    focusTarget: { x: -91.0, y: 7.0, z: 162.0 },
+  },
+  {
+    id: 'street19a_cream_curved_building',
+    name: '19A St Cream Curved-Balcony Building',
+    godotSlug: 'street19a_cream_curved_building',
+    street: 'street19a',
+    category: 'building',
+    summary:
+      '5-story warm cream-ivory apartment block south of the shaded parking courtyard featuring central sweeping bowed balconies with dark horizontal steel bar railings, symmetrical square recessed windows, central ground garage portal, and south white service annex.',
+    position: { x: -90.0, y: 0, z: 191.5 },
+    rotationY: 0,
+    bounds: { x: 17.5, y: 18.5, z: 21.6 },
+    focusCamera: { x: -116.0, y: 4.0, z: 192.0 },
+    focusTarget: { x: -91.0, y: 7.5, z: 191.5 },
+  },
+  {
+    id: 'street19a_red_wing_building',
+    name: '19A St Coral-Red Wing Modern Building',
+    godotSlug: 'street19a_red_wing_building',
+    street: 'street19a',
+    category: 'building',
+    summary:
+      '5-story modern silver-white apartment block framed by outward-flaring coral-red vertical side wings, twin continuous cobalt-blue reflective glass curtain strips, glass-railed recessed balconies, gently arched roof hood, TO LET 050 186 2100 portal banner, and boom garage.',
+    position: { x: -90.0, y: 0, z: 217.5 },
+    rotationY: 0,
+    bounds: { x: 17.5, y: 19.5, z: 18.4 },
+    focusCamera: { x: -116.5, y: 4.2, z: 217.5 },
+    focusTarget: { x: -91.0, y: 8.0, z: 217.5 },
+  },
+  {
+    id: 'street19a_yellow_arabesque_building',
+    name: '19A St Butter-Yellow Star-Pediment Building',
+    godotSlug: 'street19a_yellow_arabesque_building',
+    street: 'street19a',
+    category: 'building',
+    summary:
+      '5-story warm butter-yellow stucco apartment building with projecting square X-lattice balcony stacks, top-floor timber pergola slats, recessed central double-balcony bay, stepped classical rooftop pediment with embossed 8-pointed Islamic star medallion, and boom-gated ground bays.',
+    position: { x: -90.0, y: 0, z: 240.0 },
+    rotationY: 0,
+    bounds: { x: 17.5, y: 20.0, z: 19.0 },
+    focusCamera: { x: -116.5, y: 4.2, z: 240.0 },
+    focusTarget: { x: -91.0, y: 8.0, z: 240.0 },
+  },
+  {
+    id: 'street19a_nawaes_market_tower',
+    name: '304 19A St (Nawaes Market Corner Tower)',
+    godotSlug: 'street19a_nawaes_market_tower',
+    street: 'street19a',
+    category: 'building',
+    summary:
+      '13-story gleaming white curved-balcony landmark tower at 19A St & 32 Street with wrap-around charcoal NAWAES MARKET / نواعس ماركت supermarket podium, rounded emerald-glass corner balconies, twin vertical green-glass window strips, tubular rooftop crowns, and across-32-St curved blue-glass backdrop.',
+    position: { x: -90.0, y: 0, z: 263.5 },
+    rotationY: 0,
+    bounds: { x: 18.4, y: 42.0, z: 21.6 },
+    focusCamera: { x: -120.5, y: 5.0, z: 274.0 },
+    focusTarget: { x: -90.0, y: 14.5, z: 264.0 },
   },
   {
     id: 'street19a_west_boulevard_blocks',
@@ -1107,7 +1180,7 @@ export const CAMERA_PRESETS: CameraPreset[] = [
     id: 'street19a_north',
     street: 'street19a',
     label: '19A St North (Smart Cut, Al Madar 4 & Lot)',
-    shortLabel: 'Smart Cut & Madar 4',
+    shortLabel: 'Smart Cut',
     description:
       'Driving south on 19A St past Smart Cut Gents Saloon, the North driveway portal gate, Al Madar 4 (#7) with pyramidal cornice bosses & 3-fin wall, and the wide open gravel parking lot framing P526 & Hilly Tower.',
     position: { x: -101.5, y: 3.5, z: -74.0 },
@@ -1116,31 +1189,61 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'street19a_mid',
     street: 'street19a',
-    label: '19A St Mid (Open Gravel Lot, Blue Bldg & Al Wadi)',
-    shortLabel: 'Open Lot & Blue Bldg',
+    label: '19A St Mid (Blue Bldg, Jabri & Al Wadi Roundabout)',
+    shortLabel: 'Blue Bldg',
     description:
-      'Looking across the wide open gravel parking lot between Al Madar 4 and Rashid Al Bha Blue Building (framing P526 & Hilly Tower across Street 31) and south past Jabri and Al Wadi Residence.',
-    position: { x: -105.0, y: 3.6, z: -29.0 },
-    target: { x: -86.0, y: 9.5, z: -16.0 },
+      'Sweeping 19A St boulevard view from the landscaped roundabout showing Rashid Al Bhakit Blue Building, the asymmetric ochre-gold & dark-glass Jabri Tower, slim vertical glass-spine Al Wadi Residence, and the 4-story Peach Curved Building.',
+    position: { x: -124.5, y: 4.5, z: 16.0 },
+    target: { x: -86.0, y: 12.5, z: 8.0 },
   },
   {
     id: 'street19a_nahda_gardens',
     street: 'street19a',
     label: '19A St Curve (Peach Curved & Nahda Gardens)',
-    shortLabel: 'Peach & Nahda Grdns',
+    shortLabel: 'Nahda Gardens',
     description:
-      'Sweeping around the 19A St divided boulevard curve past the Apricot-Peach curved emerald-glass balconies, brick plaza potted plants, white Land Cruiser, and Nahda Gardens Restaurant corner.',
-    position: { x: -107.0, y: 3.6, z: 18.0 },
-    target: { x: -100.5, y: 7.5, z: 78.0 },
+      'Looking across 19A St at the symmetrical 4-story Peach Curved Building and Wasl Building P519 (central arched pediment, rounded SW upper corner, protruding Nahda Gardens 24H podium, outdoor pergola, and red STOP sign).',
+    position: { x: -118.5, y: 4.2, z: 52.0 },
+    target: { x: -90.0, y: 7.5, z: 48.0 },
   },
   {
     id: 'street19a_al_madina',
     street: 'street19a',
-    label: '15 19A St (Nahda Gardens, Al Madina & Blvd)',
-    shortLabel: '15 19A & Al Madina',
+    label: '15 19A St (Al Madina & Chicky’s)',
+    shortLabel: 'Al Madina',
     description:
-      'Looking south past Nahda Gardens Restaurant outdoor pergola & STOP sign across Street 26 toward butter-yellow Al Madina Supermarket (15 19A St), the 12-story terracotta tower, landscaped median, and West boulevard blocks.',
-    position: { x: -108.5, y: 3.6, z: 54.0 },
-    target: { x: -105.0, y: 8.5, z: 126.0 },
+      'Facing Nawaes Al Madina Supermarket at 19A St & Street 26 looking south toward Al Manara Residence and Chicky’s Grill Hut Restaurant.',
+    position: { x: -124.5, y: 6.2, z: 100.0 },
+    target: { x: -91.0, y: 9.2, z: 109.0 },
+  },
+  {
+    id: 'street19a_chickys_parkview',
+    street: 'street19a',
+    label: '19A St (Al Manara, Street 25 & Park View)',
+    shortLabel: 'Park View',
+    description:
+      'Looking across 19A St into the symmetrical 45-degree chamfered Street 25 gateway framed by Chicky’s Grill Hut, Al Manara Residence SW chamfered balconies, Park View Restaurant NW chamfered facade & angled dining pergola, and Street 25 sign.',
+    position: { x: -128.0, y: 6.2, z: 145.5 },
+    target: { x: -89.0, y: 8.5, z: 145.5 },
+  },
+  {
+    id: 'street19a_redwing_yellow',
+    street: 'street19a',
+    label: '19A St (Cream Curved, Red-Wing & Yellow)',
+    shortLabel: 'Red-Wing',
+    description:
+      'Mid-south 19A St stretch showcasing the 5-story Cream Curved-Balcony building, zebra crosswalk, Coral-Red flared-wing cobalt-glass building, and Butter-Yellow star-pediment residence.',
+    position: { x: -132.0, y: 9.5, z: 224.0 },
+    target: { x: -90.0, y: 10.0, z: 224.0 },
+  },
+  {
+    id: 'street19a_nawaes_32st',
+    street: 'street19a',
+    label: '304 19A St (Nawaes Market & 32 Street)',
+    shortLabel: 'Nawaes / 32 St',
+    description:
+      'Approaching the sweeping 19A St / 32 Street junction framed by the 13-story white curved-balcony Nawaes Market tower, butter-yellow neighbor, and modern blue-glass tower across 32 Street.',
+    position: { x: -126.5, y: 9.2, z: 274.0 },
+    target: { x: -89.0, y: 13.5, z: 274.0 },
   },
 ];

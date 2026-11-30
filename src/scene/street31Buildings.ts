@@ -630,8 +630,8 @@ export function buildNovoPharmacyCorner(mats: StreetMaterialLibrary): THREE.Grou
       group.add(makeBox(1.45, 1.48, 0.22, mats.damasWindowGreen, wx, y + 0.18, -hd - 0.05, false));
     }
 
-    // South (+Z) elevation overlooking Street 26
-    for (const wx of [-5.8, -1.8, 2.2, 6.0]) {
+    // South (+Z) elevation overlooking Street 26 (skip SW bays on floor 1 covered by panoramic glazing)
+    for (const wx of f === 0 ? [2.2, 6.0] : [-5.8, -1.8, 2.2, 6.0]) {
       group.add(makeBox(2.05, 1.55, 0.22, mats.damasWindowGreen, wx, y + 0.18, fz + 0.05, false));
     }
 
@@ -642,110 +642,223 @@ export function buildNovoPharmacyCorner(mats: StreetMaterialLibrary): THREE.Grou
   // Stepped rooftop parapet cornice
   group.add(makeBox(w + 0.64, 0.92, d + 0.64, mats.damasIvoryStucco, 0, h + 0.46, 0));
 
-  // === 19A ST WEST (-X) & SW CORNER: NAHDA GARDENS RESTAURANT 24H (Photos 19-24-22, 19-24-31, 19-24-40, 19-25-22!) ===
+  // === 19A ST WEST (-X) & SW CORNER: WASL BUILDING P519 (NAHDA GARDENS RESTAURANT 24H) ===
   const wfx = -hw;
-  // Stepped vertical stone pilaster & subtle arched parapet crown on West face
-  group.add(makeBox(0.75, h - 3.6, 1.35, mats.fillerLimestone, wfx - 0.18, 4.0 + (h - 3.6) / 2, -1.4));
-  group.add(makeBox(0.86, 1.15, 2.4, mats.damasIvoryStucco, wfx - 0.22, h + 0.55, -1.4));
 
-  // Rounded cream-beige cylindrical SW corner drum with 4 floors of curved blue-green horizontal window bands (Photo 19-25-22!)
-  const swDrumX = wfx + 1.8;
-  const swDrumZ = fz - 1.8;
-  const swDrum = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.35, h - 3.8, 20), mats.damasIvoryStucco);
-  swDrum.position.set(swDrumX, 4.0 + (h - 3.8) / 2, swDrumZ);
-  swDrum.castShadow = true;
-  group.add(swDrum);
-  const swDrumCrown = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.55, 0.95, 20), mats.fillerLimestone);
-  swDrumCrown.position.set(swDrumX, h + 0.48, swDrumZ);
-  group.add(swDrumCrown);
+  // Low single-story cream projecting parking wing extension on North-West flank
+  group.add(makeBox(4.2, 4.0, 2.2, mats.damasIvoryStucco, wfx + 2.1, 2.0, -hd - 0.9));
+  group.add(makeBox(1.8, 1.4, 0.25, mats.trioDarkGranite, wfx - 0.02, 2.6, -hd - 0.9, false));
 
-  // Dark recessed West garage portal on NW flank + dark glazed restaurant storefront wrapping West & SW corner
-  group.add(makeBox(1.5, 3.05, 3.8, mats.trioDarkGranite, wfx + 0.65, 1.55, -6.2, false));
-  group.add(makeBox(0.26, 2.95, 11.2, mats.trioDarkGranite, wfx - 0.04, 1.55, 3.4, false));
+  // Dark recessed West garage portal on North-West flank with striped boom barrier
+  group.add(makeBox(1.6, 3.05, 3.4, mats.trioDarkGranite, wfx + 0.65, 1.55, -5.6, false));
+  group.add(makeBoomGateZ(mats, wfx - 0.15, 1.05, -5.6, 3.0));
 
-  // Crisp red-and-white "Nahda Gardens RESTAURANT · 24 HOURS OPEN · مطعم حدائق النهدة" corner fascia signs (Photo 19-25-22!)
-  const ngWestSign = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 1.38), mats.nahdaGardensSign);
-  ngWestSign.rotation.y = -Math.PI / 2;
-  ngWestSign.position.set(wfx - 0.2, 3.52, 3.4);
-  group.add(ngWestSign);
-  group.add(makeBox(0.18, 1.48, 11.0, mats.alNoorWhiteCladding, wfx - 0.08, 3.52, 3.4, false));
-
-  const ngSouthSign = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 1.38), mats.nahdaGardensSign);
-  ngSouthSign.position.set(-4.6, 3.52, fz + 0.2);
-  group.add(ngSouthSign);
-  group.add(makeBox(8.2, 1.48, 0.18, mats.alNoorWhiteCladding, -4.6, 3.52, fz + 0.08, false));
-
-  // West (-X) upper 4 floors: recessed relief balconies + bowed balconies + curved SW corner drum glass bands
-  const wBowGeo = new THREE.CylinderGeometry(2.25, 2.25, 0.92, 16, 1, false, Math.PI, Math.PI);
+  // North-West smooth ivory wing: 2 vertical columns of crisp square blue-green windows across all 4 upper floors + 5 parapet frieze recesses
   for (let f = 0; f < 4; f++) {
     const y = 5.65 + f * 3.08;
-    // Curved blue-green reflective window ribbon wrapping the SW cylindrical drum
-    const drumGlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.41, 3.41, 1.48, 20, 1, true, Math.PI * 0.95, Math.PI * 0.72),
-      mats.trioBlueGlass,
-    );
-    drumGlass.position.set(swDrumX, y + 0.16, swDrumZ);
-    group.add(drumGlass);
-
-    // West recessed rectangular balcony with embossed square reliefs (Photo 19-24-22!)
-    group.add(makeBox(0.95, 0.94, 3.45, mats.damasIvoryStucco, wfx - 0.35, y - 0.62, -4.4));
-    for (let r = 0; r < 3; r++) {
-      group.add(
-        makeBox(0.12, 0.44, 0.55, mats.fillerLimestone, wfx - 0.84, y - 0.62, -5.5 + r * 1.1, false),
-      );
+    for (const wz of [-7.1, -4.6]) {
+      group.add(makeBox(0.22, 1.52, 1.38, mats.trioBlueGlass, wfx - 0.04, y + 0.18, wz, false));
+      group.add(makeBox(0.26, 0.1, 1.5, mats.fillerLimestone, wfx - 0.06, y - 0.6, wz, false));
     }
-    group.add(makeBox(0.08, 0.08, 3.45, mats.alNoorWhiteCladding, wfx - 0.84, y - 0.04, -4.4, false));
-    group.add(makeBox(0.2, 1.75, 2.65, mats.alGurgWindowBrown, wfx - 0.04, y + 0.22, -4.4, false));
-
-    // West bowed balcony overlooking 19A St
-    const wBow = new THREE.Mesh(wBowGeo, mats.damasIvoryStucco);
-    wBow.position.set(wfx + 0.62, y - 0.62, 2.2);
-    wBow.castShadow = true;
-    group.add(wBow);
-    group.add(makeBox(0.22, 1.78, 3.1, mats.alGurgWindowBrown, wfx - 0.04, y + 0.24, 2.2, false));
+  }
+  for (let r = 0; r < 5; r++) {
+    group.add(makeBox(0.14, 0.42, 0.56, mats.fillerLimestone, wfx - 0.06, h - 0.45, -7.8 + r * 1.15, false));
   }
 
-  // Shaded Outdoor Dining Pergola on the SW Brick Terrace (dark steel frame + overflowing green planter boxes — Photo 19-24-40 & 19-25-22!)
+  // GRAND CENTRAL SYMMETRICAL PORTAL (z = -2.8..+2.8): twin full-height pilasters, 4 stacked curved white-railed balconies & arched roof pediment!
+  for (const pz of [-2.75, 2.75]) {
+    group.add(makeBox(0.95, h - 3.6, 1.05, mats.damasIvoryStucco, wfx - 0.35, 4.0 + (h - 3.6) / 2, pz));
+    group.add(makeBox(1.06, 0.24, 1.18, mats.fillerLimestone, wfx - 0.38, h + 0.55, pz, false));
+  }
+  // Curved ogee/semicircular arched cream roof pediment crowning the central 19A St portal
+  const centerPedShape = new THREE.Shape();
+  centerPedShape.moveTo(-3.2, 0);
+  centerPedShape.lineTo(3.2, 0);
+  centerPedShape.lineTo(3.2, 0.65);
+  centerPedShape.quadraticCurveTo(0, 2.55, -3.2, 0.65);
+  centerPedShape.closePath();
+  const centerPedGeo = new THREE.ExtrudeGeometry(centerPedShape, { depth: 0.95, bevelEnabled: false });
+  centerPedGeo.rotateY(-Math.PI / 2);
+  const centerPed = new THREE.Mesh(centerPedGeo, mats.damasIvoryStucco);
+  centerPed.position.set(wfx + 0.1, h + 0.45, 0);
+  centerPed.castShadow = true;
+  group.add(centerPed);
+
+  // 4 stacked gently-bowed white-railed balconies inside the central portal
+  const cBowSlabGeo = new THREE.CylinderGeometry(2.35, 2.35, 0.34, 14, 1, false, Math.PI, Math.PI);
+  const cBowParapetGeo = new THREE.CylinderGeometry(2.32, 2.32, 0.88, 14, 1, true, Math.PI, Math.PI);
+  const cBowRailGeo = new THREE.TorusGeometry(2.33, 0.04, 8, 16, Math.PI);
+  for (let f = 0; f < 4; f++) {
+    const y = 5.65 + f * 3.08;
+    const cSlab = new THREE.Mesh(cBowSlabGeo, mats.damasIvoryStucco);
+    cSlab.position.set(wfx + 1.4, y - 1.18, 0);
+    cSlab.castShadow = true;
+    group.add(cSlab);
+    const cParapet = new THREE.Mesh(cBowParapetGeo, mats.alNoorWhiteCladding);
+    cParapet.position.set(wfx + 1.4, y - 0.62, 0);
+    group.add(cParapet);
+    const cRail = new THREE.Mesh(cBowRailGeo, mats.alNoorWhiteCladding);
+    cRail.rotation.x = Math.PI / 2;
+    cRail.rotation.z = Math.PI / 2;
+    cRail.position.set(wfx + 1.4, y - 0.06, 0);
+    group.add(cRail);
+    group.add(makeBox(0.24, 1.85, 4.1, mats.trioBlueGlass, wfx - 0.04, y + 0.18, 0, false));
+    group.add(makeBox(0.28, 0.1, 4.15, mats.alNoorWhiteCladding, wfx - 0.08, y + 0.18, 0, false));
+  }
+
+  // Crisp 90-degree protruding single-story SW corner retail podium (Nahda Gardens Restaurant wrapping 19A St & Street 26!)
+  const podW = 10.6;
+  const podD = 11.8;
+  const podLeftX = wfx - 1.15;
+  const podSouthZ = fz + 0.85;
+  const podCenterX = podLeftX + podW / 2;
+  const podCenterZ = podSouthZ - podD / 2;
+  group.add(makeBox(podW, 4.25, podD, mats.fillerLimestone, podCenterX, 2.125, podCenterZ));
+  // Subtle dark-steel parapet cap along top of protruding corner retail podium
+  group.add(makeBox(podW + 0.22, 0.16, podD + 0.22, mats.palmBlackSteel, podCenterX, 4.28, podCenterZ, false));
+  // Signature dark-crimson vertical left framing pier flanking Nahda Gardens West entry
+  group.add(makeBox(0.52, 4.25, 1.35, mats.barrierRed, podLeftX + 0.08, 2.125, podCenterZ - podD / 2 + 0.68));
+
+  // Dark glazed 24H restaurant storefront with dark-tinted glass, vertical mullions & red-gold banner strip
+  group.add(makeBox(0.24, 2.85, podD - 1.8, mats.trioDarkGranite, podLeftX - 0.04, 1.48, podCenterZ + 0.5, false));
+  group.add(makeBox(0.12, 2.35, podD - 2.3, mats.alGurgWindowBrown, podLeftX - 0.12, 1.38, podCenterZ + 0.5, false));
+  group.add(makeBox(0.16, 0.34, podD - 2.0, mats.barrierRed, podLeftX - 0.14, 2.66, podCenterZ + 0.5, false));
+  group.add(makeBox(0.15, 0.52, podD - 2.4, mats.palmInteriorGlow, podLeftX - 0.14, 0.62, podCenterZ + 0.5, false));
+  for (let mz = -3.8; mz <= 4.6; mz += 2.1) {
+    group.add(makeBox(0.18, 2.52, 0.1, mats.palmBlackSteel, podLeftX - 0.15, 1.36, podCenterZ + mz, false));
+  }
+  // South (Street 26) glazed restaurant return storefront
+  group.add(makeBox(podW - 1.2, 2.85, 0.24, mats.trioDarkGranite, podCenterX - 0.1, 1.48, podSouthZ + 0.04, false));
+  group.add(makeBox(podW - 1.8, 2.35, 0.12, mats.alGurgWindowBrown, podCenterX - 0.1, 1.38, podSouthZ + 0.12, false));
+  group.add(makeBox(podW - 2.0, 0.52, 0.15, mats.palmInteriorGlow, podCenterX - 0.1, 0.62, podSouthZ + 0.14, false));
+  for (let mx = -3.4; mx <= 3.4; mx += 2.25) {
+    group.add(makeBox(0.1, 2.52, 0.18, mats.palmBlackSteel, podCenterX - 0.1 + mx, 1.36, podSouthZ + 0.15, false));
+  }
+
+  // Corrugated charcoal & dark-crimson "Nahda Gardens RESTAURANT LLC · 24 HOURS OPEN" West (19A St) fascia
+  const ngWestSign = new THREE.Mesh(new THREE.PlaneGeometry(podD + 0.1, 1.44), mats.nahdaGardensSign);
+  ngWestSign.rotation.y = -Math.PI / 2;
+  ngWestSign.position.set(podLeftX - 0.2, 3.56, podCenterZ);
+  group.add(ngWestSign);
+  group.add(makeBox(0.22, 1.52, podD + 0.24, mats.palmBlackSteel, podLeftX - 0.08, 3.56, podCenterZ, false));
+
+  // Matching Street 26 South corner return fascia with yellow circular NGR cutlery logo & Arabic title
+  const ngSouthSign = new THREE.Mesh(new THREE.PlaneGeometry(podW + 0.1, 1.44), mats.nahdaGardensCornerSign);
+  ngSouthSign.position.set(podCenterX, 3.56, podSouthZ + 0.2);
+  group.add(ngSouthSign);
+  group.add(makeBox(podW + 0.24, 1.52, 0.22, mats.palmBlackSteel, podCenterX, 3.56, podSouthZ + 0.08, false));
+
+  // SMOOTH QUARTER-CYLINDER ROUNDED SW UPPER CORNER TOWER (floors 2..5 directly above the crisp 90-deg retail podium!)
+  // Quarter-cylinder spanning SW quadrant (-X to +Z: thetaStart = -PI/2, thetaLength = PI/2)
+  const swDrumCx = wfx + 2.35;
+  const swDrumCz = fz - 2.35;
+  const swDrumR = 3.1;
+  const swDrumBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(swDrumR, swDrumR, h - 4.2, 18, 1, false, -Math.PI / 2, Math.PI / 2),
+    mats.damasIvoryStucco,
+  );
+  swDrumBody.position.set(swDrumCx, 4.2 + (h - 4.2) / 2, swDrumCz);
+  swDrumBody.castShadow = true;
+  group.add(swDrumBody);
+  // Curved parapet cap on rounded SW corner
+  const swDrumCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(swDrumR + 0.18, swDrumR + 0.18, 0.88, 18, 1, false, -Math.PI / 2, Math.PI / 2),
+    mats.damasIvoryStucco,
+  );
+  swDrumCap.position.set(swDrumCx, h + 0.44, swDrumCz);
+  group.add(swDrumCap);
+
+  // 4 stacked curved horizontal blue-glass gridded ribbon window bands around the rounded SW corner drum!
+  const swGlassBandGeo = new THREE.CylinderGeometry(swDrumR + 0.06, swDrumR + 0.06, 1.82, 18, 1, true, -Math.PI / 2 + 0.06, Math.PI / 2 - 0.12);
+  const swBandTrimGeo = new THREE.CylinderGeometry(swDrumR + 0.1, swDrumR + 0.1, 0.14, 18, 1, true, -Math.PI / 2, Math.PI / 2);
+  for (let f = 0; f < 4; f++) {
+    const y = 5.7 + f * 3.08;
+    const bandH = f === 0 ? 2.25 : 1.82;
+    const bandGeo =
+      f === 0
+        ? new THREE.CylinderGeometry(swDrumR + 0.06, swDrumR + 0.06, bandH, 18, 1, true, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.1)
+        : swGlassBandGeo;
+    const glassBand = new THREE.Mesh(bandGeo, mats.trioBlueGlass);
+    glassBand.position.set(swDrumCx, y + 0.1, swDrumCz);
+    group.add(glassBand);
+
+    for (const dy of [-bandH / 2, bandH / 2]) {
+      const trim = new THREE.Mesh(swBandTrimGeo, mats.alNoorWhiteCladding);
+      trim.position.set(swDrumCx, y + 0.1 + dy, swDrumCz);
+      group.add(trim);
+    }
+    // Crisp white vertical mullions distributed along the curved corner glazing
+    for (let m = 0; m <= 5; m++) {
+      const ang = -Math.PI / 2 + 0.08 + (m / 5) * (Math.PI / 2 - 0.16);
+      const mull = makeBox(0.09, bandH + 0.06, 0.09, mats.alNoorWhiteCladding, swDrumCx + Math.sin(ang) * (swDrumR + 0.09), y + 0.1, swDrumCz + Math.cos(ang) * (swDrumR + 0.09), false);
+      group.add(mull);
+    }
+
+    // Recessed rectangular side balcony immediately north of the curved corner (z = 4.5)
+    group.add(makeBox(0.75, 0.88, 2.2, mats.damasIvoryStucco, wfx - 0.25, y - 0.62, 4.4));
+    group.add(makeBox(0.08, 0.08, 2.2, mats.alNoorWhiteCladding, wfx - 0.64, y - 0.06, 4.4, false));
+    group.add(makeBox(0.22, 1.72, 1.9, mats.trioBlueGlass, wfx - 0.04, y + 0.18, 4.4, false));
+  }
+
+  // Black-Steel Slatted Outdoor Dining Pergola hugging the West Nahda Gardens frontage
   const pergola = new THREE.Group();
-  pergola.position.set(wfx - 2.35, 0.18, 4.4);
-  // Dark steel corner & mid posts
-  for (const px of [-1.7, 1.7]) {
-    for (const pz of [-4.6, 0, 4.6]) {
-      pergola.add(makeBox(0.12, 2.95, 0.12, mats.palmBlackSteel, px, 1.48, pz));
+  pergola.position.set(podLeftX - 1.55, 0.16, podCenterZ - 0.4);
+  for (const px of [-1.45, 1.45]) {
+    for (const pz of [-4.0, 0, 4.0]) {
+      pergola.add(makeBox(0.11, 2.85, 0.11, mats.palmBlackSteel, px, 1.425, pz));
     }
   }
-  // Pergola roof beams & slatted canopy shade
-  pergola.add(makeBox(3.7, 0.14, 9.6, mats.palmBlackSteel, 0, 2.96, 0));
-  for (let s = -4.2; s <= 4.2; s += 0.85) {
-    pergola.add(makeBox(3.5, 0.06, 0.14, mats.palmTeakWood, 0, 3.04, s, false));
+  // Louvered dark-steel overhang frame + horizontal shade slats
+  pergola.add(makeBox(3.15, 0.14, 8.35, mats.palmBlackSteel, 0, 2.88, 0));
+  for (let s = -3.7; s <= 3.7; s += 0.62) {
+    pergola.add(makeBox(2.98, 0.05, 0.12, mats.darkSteel, 0, 2.95, s, false));
   }
-  // Wooden planter troughs along the outer 19A St edge overflowing with lush green shrubs
-  for (let bz = -3.8; bz <= 3.8; bz += 1.9) {
-    pergola.add(makeBox(0.58, 0.62, 1.68, mats.palmTeakWood, -1.72, 0.31, bz));
+  // Terracotta planter troughs along the outer 19A St edge overflowing with dense green hedges
+  for (let bz = -3.1; bz <= 3.1; bz += 1.55) {
+    pergola.add(makeBox(0.56, 0.56, 1.42, mats.starResTerracotta, -1.5, 0.28, bz));
     const shrub = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.46, 0),
-      bz % 2 === 0 ? mats.treeFoliage : mats.treeFoliageLight,
+      new THREE.DodecahedronGeometry(0.44, 0),
+      Math.round(bz) % 2 === 0 ? mats.treeFoliage : mats.treeFoliageLight,
     );
-    shrub.scale.set(0.95, 0.78, 1.45);
-    shrub.position.set(-1.72, 0.84, bz);
+    shrub.scale.set(0.95, 0.85, 1.38);
+    shrub.position.set(-1.5, 0.82, bz);
     pergola.add(shrub);
   }
+  // White outdoor AC condenser unit tucked along left/north planter edge
+  pergola.add(makeBox(0.52, 0.92, 0.98, mats.alNoorWhiteCladding, -1.65, 0.58, -2.5));
+  pergola.add(makeBox(0.06, 0.62, 0.72, mats.darkSteel, -1.92, 0.6, -2.5, false));
+  // Parked black commuter bicycle with yellow rear crate leaning outside the planters
+  const bikeGroup = new THREE.Group();
+  bikeGroup.position.set(-1.96, 0, 1.4);
+  for (const wz of [-0.52, 0.52]) {
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 14), mats.tireRubber);
+    wheel.rotation.y = Math.PI / 2;
+    wheel.position.set(0, 0.34, wz);
+    bikeGroup.add(wheel);
+  }
+  bikeGroup.add(makeBox(0.06, 0.06, 1.05, mats.darkSteel, 0, 0.62, 0, false));
+  bikeGroup.add(makeBox(0.36, 0.34, 0.42, mats.deliveryBoxYellow, 0, 0.86, -0.45));
+  pergola.add(bikeGroup);
+  // Dark green street waste bin right beside the pergola corner
+  const trashBin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.88, 10), mats.treeFoliage);
+  trashBin.position.set(-1.55, 0.44, 3.9);
+  pergola.add(trashBin);
   // Outdoor café tables beneath pergola
-  for (const tz of [-2.4, 0.6, 3.2]) {
+  for (const tz of [-2.0, 0.4, 2.6]) {
     pergola.add(makeBox(0.85, 0.06, 0.85, mats.palmTeakWood, 0.15, 0.76, tz, false));
     pergola.add(makeBox(0.1, 0.74, 0.1, mats.palmBlackSteel, 0.15, 0.37, tz, false));
   }
   group.add(pergola);
 
-  // Red Octagonal Bilingual "قف / STOP" Sign on SW Corner Apron (exact match to Photo 19-25-22!)
+  // Red Octagonal Bilingual "قف / STOP" Sign on SW Corner Apron (facing SW toward 19A St traffic)
   const stopPost = new THREE.Group();
-  stopPost.position.set(wfx - 3.9, 0.18, fz + 1.8);
+  stopPost.position.set(podLeftX - 2.95, 0.16, podSouthZ + 0.95);
   const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.55, 8), mats.chromeTrim);
   sPole.position.y = 1.28;
   stopPost.add(sPole);
   const sBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.84), mats.stopSign);
-  sBoard.position.set(0, 2.42, -0.04);
-  sBoard.rotation.y = Math.PI * 0.78; // Angled toward 19A St & Street 26 junction so drivers clearly read قف / STOP!
+  sBoard.position.set(-0.045, 2.42, 0.045);
+  sBoard.rotation.y = -Math.PI * 0.25;
   stopPost.add(sBoard);
   group.add(stopPost);
 
@@ -845,67 +958,81 @@ export function buildStreet31WestGreyChromeTower(mats: StreetMaterialLibrary): T
     }
   }
 
-  // Crisp cool-white/grey North perimeter compound wall bordering the wide open gravel parking lot (Photos 20-04-27 & 20-04-22 right edge!)
-  group.add(makeBox(w + 1.8, 2.55, 0.45, mats.alNoorWhiteCladding, 0, 1.28, -hd - 1.6));
-  group.add(makeBox(w + 2.0, 0.22, 0.6, mats.alNoorSlateBand, 0, 2.62, -hd - 1.6));
+  // Periwinkle-blue North compound wall bordering the wide open gravel parking lot + South sloping garage ramp wall
+  group.add(makeBox(w + 1.8, 2.65, 0.45, mats.westSlateBlueStucco, 0, 1.32, -hd - 1.6));
+  group.add(makeBox(w + 2.0, 0.18, 0.58, mats.alNoorWhiteCladding, 0, 2.72, -hd - 1.6, false));
+  // South sloping underground parking garage driveway ramp wall separating Blue Building & Jabri Tower
+  group.add(makeBox(w * 0.72, 2.1, 0.35, mats.westSlateBlueStucco, -1.8, 1.05, hd + 2.4));
+  group.add(makeBox(w * 0.72, 0.16, 2.2, mats.asphalt, -1.8, 0.12, hd + 1.15, false, true));
 
   // Rooftop slate-blue crown with twin chrome accent ribbons
   group.add(makeBox(w + 0.6, 1.0, d + 0.6, mats.westSlateBlueStucco, 0, h + 0.5, 0));
   group.add(makeBox(w + 0.74, 0.18, d + 0.74, mats.chromeTrim, 0, h + 0.95, 0, false));
   group.add(makeBox(w * 0.48, 2.2, d * 0.45, mats.alNoorSlateBand, -1.2, h + 1.9, 0));
 
-  // === 19A ST WEST (-X) MAIN ENTRANCE OF RASHID AL BHA BLUE BUILDING (Photos 19-23-29 & 19-23-32!) ===
+  // === 19A ST WEST (-X) FRONT ELEVATION OF RASHID AL BHAKIT BLUE BUILDING (White Front + Twin Royal-Blue Glass Strips + 2-Story Mirror-Chrome Podium!) ===
   const wfx = -hw;
-  // Stepped dark residential entrance stairs with twin brushed-silver handrails + white louvered doors
-  group.add(makeBox(1.4, 3.2, 4.4, mats.trioDarkGranite, wfx + 0.5, 1.6, 0.4, false));
-  for (let st = 0; st < 3; st++) {
-    group.add(makeBox(0.55 + st * 0.32, 0.16, 3.8, mats.alNoorSlateBand, wfx - 0.55 - st * 0.16, 0.1 + (2 - st) * 0.16, 0.4, false));
-  }
-  for (const hz of [-1.4, 2.2]) {
-    group.add(makeBox(1.3, 0.06, 0.06, mats.chromeTrim, wfx - 0.7, 1.05, hz, false));
-    group.add(makeBox(0.06, 0.95, 0.06, mats.chromeTrim, wfx - 1.3, 0.55, hz, false));
-  }
-  group.add(makeBox(0.22, 2.5, 2.8, mats.louverDoor, wfx - 0.18, 1.4, 4.8, false));
+  // Crisp WHITE architectural front cladding wrapping the 19A St West facade & returning 2.6m around NW/SW corners
+  group.add(makeBox(2.6, h - 4.0, d + 0.28, mats.alNoorWhiteCladding, wfx + 1.2, 4.0 + (h - 4.0) / 2, 0));
+  // Stepped crisp white classical-modern rooftop pediment cornice framing the 19A St skyline
+  group.add(makeBox(1.8, 1.85, d + 0.8, mats.alNoorWhiteCladding, wfx + 0.6, h + 0.92, 0));
 
-  // 2-story projecting chrome-striped blue-glass NW corner bay (Photo 19-23-29!)
-  group.add(makeBox(1.85, 6.4, 4.4, mats.alNoorCobaltGlass, wfx - 0.75, 5.4, -4.4));
-  for (const cy of [3.2, 4.4, 5.6, 6.8, 8.0]) {
-    group.add(makeBox(1.94, 0.14, 4.52, mats.chromeTrim, wfx - 0.76, cy, -4.4, false));
+  // Ground stone entrance plinth with wide dark stairs, twin brushed-chrome handrails & left white double louvered utility doors
+  group.add(makeBox(0.42, 4.1, d + 0.48, mats.fillerLimestone, wfx - 0.12, 2.05, 0));
+  group.add(makeBox(1.6, 3.25, 4.4, mats.trioDarkGranite, wfx + 0.5, 1.65, 0, false));
+  for (let st = 0; st < 4; st++) {
+    group.add(makeBox(0.55 + st * 0.28, 0.16, 4.1, mats.alNoorSlateBand, wfx - 0.45 - st * 0.16, 0.08 + (3 - st) * 0.15, 0, false));
+  }
+  for (const hz of [-1.85, 1.85]) {
+    group.add(makeBox(1.3, 0.06, 0.06, mats.chromeTrim, wfx - 0.75, 1.05, hz, false));
+    group.add(makeBox(0.06, 0.95, 0.06, mats.chromeTrim, wfx - 1.35, 0.55, hz, false));
+  }
+  // White louvered utility doors on left (North) ground flank + small blue utility bins
+  group.add(makeBox(0.22, 2.55, 2.5, mats.louverDoor, wfx - 0.28, 1.42, -4.6, false));
+  for (const binZ of [-8.2, -7.5]) {
+    group.add(makeBox(0.55, 0.85, 0.55, mats.alNoorCobaltGlass, wfx - 0.55, 0.44, binZ, false));
   }
 
-  // Signature full-height vertical brushed-chrome architectural cylinder with 3 gleaming chrome rings above West entrance (Photo 19-23-32!)
+  // SIGNATURE 2-STORY MIRROR-CHROME BANDED GLASS PODIUM (floors 2 & 3: y = 4.1..10.6m)
+  group.add(makeBox(1.25, 6.2, d + 0.75, mats.alNoorCobaltGlass, wfx - 0.42, 7.25, 0));
+  for (const cy of [4.25, 7.25, 10.35]) {
+    group.add(makeBox(1.48, 0.74, d + 1.05, mats.chromeTrim, wfx - 0.48, cy, 0, false));
+  }
+  // Centered vertical brushed-chrome cylinder + 3 gleaming collars spanning ONLY the 2-story podium right above the front entrance!
   const wChromeCyl = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.46, h - 5.4, 14),
+    new THREE.CylinderGeometry(0.32, 0.32, 6.6, 14),
     mats.chromeTrim,
   );
-  wChromeCyl.position.set(wfx - 0.38, 4.8 + (h - 5.4) / 2, 0.4);
+  wChromeCyl.position.set(wfx - 1.12, 7.45, 0);
   group.add(wChromeCyl);
-  for (const ringY of [10.5, 21.5, 32.5]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.09, 8, 16), mats.chromeTrim);
+  for (const ringY of [5.6, 7.25, 8.9]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.08, 8, 16), mats.chromeTrim);
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(wfx - 0.38, ringY, 0.4);
+    ring.position.set(wfx - 1.12, ringY, 0);
     group.add(ring);
   }
 
-  // Stacked West (-X) bowed chrome-banded balconies overlooking 19A St
-  const wBowSlabGeo = new THREE.CylinderGeometry(2.05, 2.05, 0.34, 14, 1, false, Math.PI, Math.PI);
-  const wBowGlassGeo = new THREE.CylinderGeometry(2.0, 2.0, 0.9, 14, 1, true, Math.PI, Math.PI);
-  const wBowChromeGeo = new THREE.CylinderGeometry(2.09, 2.09, 0.14, 14, 1, false, Math.PI, Math.PI);
-  for (let f = 0; f < 12; f++) {
-    const y = 5.9 + f * 3.02;
-    for (const bz of [-4.4, 4.2]) {
-      if (f < 2 && bz < 0) continue; // Occupied by 2-story chrome-striped corner bay
-      const slab = new THREE.Mesh(wBowSlabGeo, mats.alNoorSlateBand);
-      slab.position.set(wfx + 0.7, y - 1.18, bz);
-      group.add(slab);
-      const rail = new THREE.Mesh(wBowGlassGeo, mats.trioBlueGlass);
-      rail.position.set(wfx + 0.7, y - 0.56, bz);
-      group.add(rail);
-      const topBand = new THREE.Mesh(wBowChromeGeo, mats.chromeTrim);
-      topBand.position.set(wfx + 0.7, y - 0.08, bz);
-      group.add(topBand);
-      group.add(makeBox(0.22, 1.75, 2.4, mats.alNoorCobaltGlass, wfx - 0.05, y + 0.1, bz, false));
+  // TWIN FULL-HEIGHT VERTICAL REFLECTIVE ROYAL-BLUE GLASS CURTAIN-WALL STRIPS flanking the center (z = -4.25, +4.25)
+  for (const gz of [-4.25, 4.25]) {
+    group.add(makeBox(0.38, h - 10.2, 2.75, mats.alNoorCobaltGlass, wfx - 0.14, 10.5 + (h - 10.2) / 2, gz, false));
+    for (let f = 0; f < 10; f++) {
+      group.add(makeBox(0.44, 0.12, 2.82, mats.alNoorWhiteCladding, wfx - 0.18, 12.0 + f * 3.02, gz, false));
     }
+  }
+
+  // CENTRAL RECESSED CURVED ROYAL-BLUE BALCONY BAY rising floors 4..13 between the twin blue-glass strips
+  const cBlueSlabGeo = new THREE.CylinderGeometry(2.2, 2.2, 0.34, 14, 1, false, Math.PI, Math.PI);
+  const cBlueRailGeo = new THREE.CylinderGeometry(2.18, 2.18, 0.86, 14, 1, true, Math.PI, Math.PI);
+  for (let f = 2; f < 12; f++) {
+    const y = 5.9 + f * 3.02;
+    const slab = new THREE.Mesh(cBlueSlabGeo, mats.alNoorWhiteCladding);
+    slab.position.set(wfx + 1.35, y - 1.18, 0);
+    slab.castShadow = true;
+    group.add(slab);
+    const blueRail = new THREE.Mesh(cBlueRailGeo, mats.alNoorCobaltGlass);
+    blueRail.position.set(wfx + 1.35, y - 0.58, 0);
+    group.add(blueRail);
+    group.add(makeBox(0.24, 1.85, 3.6, mats.trioDarkGranite, wfx - 0.04, y + 0.12, 0, false));
   }
 
   return group;
@@ -925,7 +1052,7 @@ export function buildStreet31WestPeachCurved(mats: StreetMaterialLibrary): THREE
 
   const w = 19.6;
   const h = 14.6;
-  const d = 14.0;
+  const d = 15.6;
   const hw = w / 2;
   const hd = d / 2;
   const fx = hw; // East face overlooking Street 31!
@@ -1051,59 +1178,105 @@ export function buildStreet31WestPeachCurved(mats: StreetMaterialLibrary): THREE
     }
   }
 
-  // === 19A ST WEST (-X) FACADE OF APRICOT-PEACH CURVED BUILDING (Photos 19-24-00, 19-24-15, 19-24-19!) ===
+  // === 19A ST WEST (-X) SYMMETRICAL FACADE OF 4-STORY APRICOT-PEACH CURVED BUILDING ===
   const wfx = -hw;
-  // Open white-columned ground entrance portico along the wide 19A St brick plaza
-  group.add(makeBox(2.2, 3.6, 9.6, mats.trioDarkGranite, wfx + 0.9, 1.8, 1.2, false));
-  for (const cz of [-5.8, -2.2, 1.2, 4.6, 6.6]) {
-    const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 3.85, 12), mats.alNoorWhiteCladding);
-    pCol.position.set(wfx - 0.65, 1.92, cz);
-    pCol.castShadow = true;
-    group.add(pCol);
-  }
-  group.add(makeBox(1.6, 0.34, 13.4, mats.alNoorWhiteCladding, wfx - 0.5, 3.88, 0.4, false));
 
-  // North-West stepped corner balconies with white cylindrical columns & emerald glass railings
-  for (let f = 0; f < 3; f++) {
-    const y = 5.45 + f * 3.1;
-    group.add(makeBox(2.4, 0.46, 4.6, mats.apricotPeachStucco, wfx - 0.45, y - 1.22, -4.7));
-    const col = new THREE.Mesh(colGeo, mats.alNoorWhiteCladding);
-    col.position.set(wfx - 1.25, y + 0.1, -6.55);
-    col.castShadow = true;
-    group.add(col);
-    group.add(makeBox(0.1, 0.92, 4.45, mats.emeraldBalconyGlass, wfx - 1.58, y - 0.54, -4.7, false));
-    group.add(makeBox(0.12, 0.08, 4.5, mats.chromeTrim, wfx - 1.58, y - 0.06, -4.7, false));
-    group.add(makeBox(2.25, 0.92, 0.1, mats.emeraldBalconyGlass, wfx - 0.48, y - 0.54, -6.95, false));
-    group.add(makeBox(0.22, 1.82, 3.2, mats.damasWindowGreen, wfx - 0.04, y + 0.18, -4.5, false));
+  // Ground floor: open white square colonnade pillars, recessed central glazed lobby, right underground garage portal with boom gate, & crisp white cornice beam
+  group.add(makeBox(2.2, 3.65, 6.2, mats.trioDarkGranite, wfx + 0.9, 1.82, 0, false));
+  group.add(makeBox(0.18, 2.95, 4.4, mats.carGlass, wfx + 0.05, 1.65, 0, false));
+  // Right (South) underground parking entry portal with striped red-white boom barrier
+  group.add(makeBox(2.0, 3.3, 3.4, mats.trioDarkGranite, wfx + 0.85, 1.65, 4.6, false));
+  group.add(makeBoomGateZ(mats, wfx - 0.1, 1.05, 4.6, 2.9));
+  // Left (North) open undercroft parking bay
+  group.add(makeBox(2.0, 3.3, 3.2, mats.trioDarkGranite, wfx + 0.85, 1.65, -4.6, false));
+  // Crisp white square ground colonnade pillars across the 19A St frontage
+  for (const cz of [-7.45, -5.85, -3.05, 3.05, 5.85, 7.45]) {
+    group.add(makeBox(0.56, 3.9, 0.56, mats.alNoorWhiteCladding, wfx - 0.35, 1.95, cz));
   }
+  group.add(makeBox(1.5, 0.38, d + 0.6, mats.alNoorWhiteCladding, wfx - 0.32, 3.92, 0, false));
 
-  // South-West sweeping curved white-slab balconies with emerald glass railings & curved white crown (iconic hero view of Photo 19-24-15!)
-  const wCurveSlabGeo = new THREE.CylinderGeometry(3.2, 3.2, 0.56, 18, 1, false, Math.PI, Math.PI);
-  const wCurveGlassGeo = new THREE.CylinderGeometry(3.12, 3.12, 0.94, 18, 1, true, Math.PI, Math.PI);
-  const wCurveRailGeo = new THREE.TorusGeometry(3.14, 0.045, 8, 20, Math.PI);
+  // CENTER HERO: Sweeping convex curved white-slab balconies with emerald-green glass railings (centered at z = 0!)
+  const wCurveSlabGeo = new THREE.CylinderGeometry(3.35, 3.35, 0.52, 20, 1, false, Math.PI, Math.PI);
+  const wCurveGlassGeo = new THREE.CylinderGeometry(3.26, 3.26, 0.92, 20, 1, true, Math.PI, Math.PI);
+  const wCurveRailGeo = new THREE.TorusGeometry(3.28, 0.045, 8, 22, Math.PI);
   for (let f = 0; f < 3; f++) {
     const y = 5.45 + f * 3.1;
     const slab = new THREE.Mesh(wCurveSlabGeo, mats.alNoorWhiteCladding);
-    slab.position.set(wfx + 1.15, y - 1.22, curvedZ);
+    slab.position.set(wfx + 1.45, y - 1.22, 0);
     slab.castShadow = true;
     group.add(slab);
     const glass = new THREE.Mesh(wCurveGlassGeo, mats.emeraldBalconyGlass);
-    glass.position.set(wfx + 1.15, y - 0.48, curvedZ);
+    glass.position.set(wfx + 1.45, y - 0.5, 0);
     group.add(glass);
     const rail = new THREE.Mesh(wCurveRailGeo, mats.chromeTrim);
     rail.rotation.x = Math.PI / 2;
     rail.rotation.z = Math.PI / 2;
-    rail.position.set(wfx + 1.15, y + 0.0, curvedZ);
+    rail.position.set(wfx + 1.45, y - 0.02, 0);
     group.add(rail);
-    group.add(makeBox(0.22, 1.85, 4.4, mats.damasWindowGreen, wfx - 0.04, y + 0.18, curvedZ, false));
+    group.add(makeBox(0.22, 1.85, 5.0, mats.damasWindowGreen, wfx - 0.04, y + 0.18, 0, false));
   }
-  const wCrown = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.25, 3.25, 0.85, 18, 1, false, Math.PI, Math.PI),
-    mats.alNoorWhiteCladding,
-  );
-  wCrown.position.set(wfx + 1.15, h + 0.25, curvedZ);
-  wCrown.castShadow = true;
-  group.add(wCrown);
+  // Twin tall white cylindrical classical columns framing the top curved balcony under the arched crown!
+  for (const cz of [-2.9, 2.9]) {
+    const topCol = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 3.15, 12), mats.alNoorWhiteCladding);
+    topCol.position.set(wfx - 0.45, h - 1.55, cz);
+    topCol.castShadow = true;
+    group.add(topCol);
+  }
+  // ICONIC SEMICIRCULAR WHITE ARCHED ROOF PEDIMENT WITH CENTRAL PEACH-APRICOT KEYSTONE!
+  const peachArchShape = new THREE.Shape();
+  peachArchShape.moveTo(-3.45, 0);
+  peachArchShape.lineTo(3.45, 0);
+  peachArchShape.lineTo(3.45, 0.45);
+  peachArchShape.absarc(0, 0.45, 3.45, 0, Math.PI, false);
+  peachArchShape.closePath();
+  const peachArchGeo = new THREE.ExtrudeGeometry(peachArchShape, { depth: 1.05, bevelEnabled: false });
+  peachArchGeo.rotateY(-Math.PI / 2);
+  const peachArch = new THREE.Mesh(peachArchGeo, mats.alNoorWhiteCladding);
+  peachArch.position.set(wfx + 0.25, h - 0.1, 0);
+  peachArch.castShadow = true;
+  group.add(peachArch);
+  // Central peach-apricot vertical keystone block crowning the white arch
+  group.add(makeBox(1.18, 0.95, 0.56, mats.apricotPeachStucco, wfx - 0.28, h + 3.55, 0));
+
+  // SYMMETRICAL INNER FLANKS (z = -4.65, +4.65): White-framed vertical window columns with embossed circular peach medallions & floor-4 arched lunette windows!
+  for (const fzPos of [-4.65, 4.65]) {
+    // Crisp white vertical framing surround spanning floors 2..3
+    group.add(makeBox(0.24, 6.2, 1.85, mats.alNoorWhiteCladding, wfx - 0.06, 7.25, fzPos, false));
+    // Square green-tinted windows on floors 2 & 3
+    for (const wy of [5.65, 8.75]) {
+      group.add(makeBox(0.26, 1.55, 1.38, mats.damasWindowGreen, wfx - 0.12, wy, fzPos, false));
+    }
+    // Embossed circular peach medallion plaque between floors 2 & 3
+    group.add(makeBox(0.28, 1.1, 1.48, mats.damasIvoryStucco, wfx - 0.12, 7.2, fzPos, false));
+    const med = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 14), mats.apricotPeachStucco);
+    med.rotation.z = Math.PI / 2;
+    med.position.set(wfx - 0.26, 7.2, fzPos);
+    group.add(med);
+    // Floor 4 white-framed semicircular arched window
+    group.add(makeBox(0.26, 1.45, 1.68, mats.alNoorWhiteCladding, wfx - 0.06, 11.85, fzPos, false));
+    group.add(makeBox(0.28, 1.15, 1.25, mats.damasWindowGreen, wfx - 0.12, 11.75, fzPos, false));
+    const archTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.84, 0.84, 0.26, 14, 1, false, 0, Math.PI),
+      mats.alNoorWhiteCladding,
+    );
+    archTop.rotation.z = Math.PI / 2;
+    archTop.position.set(wfx - 0.06, 12.55, fzPos);
+    group.add(archTop);
+  }
+
+  // SYMMETRICAL OUTER WINGS (z = -6.7, +6.7): Recessed corner balconies with tall white square corner piers & emerald-green glass balustrades
+  for (const side of [-1, 1]) {
+    const oz = side * 6.75;
+    // Tall crisp white square outer corner pier spanning floors 2..4
+    group.add(makeBox(0.62, h - 3.9, 0.62, mats.alNoorWhiteCladding, wfx - 0.42, 3.9 + (h - 3.9) / 2, side * 7.55));
+    for (let f = 0; f < 3; f++) {
+      const y = 5.45 + f * 3.1;
+      group.add(makeBox(1.35, 0.34, 2.05, mats.alNoorWhiteCladding, wfx - 0.38, y - 1.22, oz));
+      group.add(makeBox(0.1, 0.88, 1.95, mats.emeraldBalconyGlass, wfx - 0.96, y - 0.56, oz, false));
+      group.add(makeBox(0.12, 0.06, 1.98, mats.chromeTrim, wfx - 0.96, y - 0.08, oz, false));
+      group.add(makeBox(0.22, 1.75, 1.75, mats.damasWindowGreen, wfx - 0.04, y + 0.16, oz, false));
+    }
+  }
 
   return group;
 }

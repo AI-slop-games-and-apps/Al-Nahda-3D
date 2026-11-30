@@ -72,10 +72,22 @@ export interface ProceduralTextureSet {
 
   // 19A St Divided Boulevard signage & landmarks
   nahdaGardensSignMap: THREE.CanvasTexture;
+  nahdaGardensCornerSignMap: THREE.CanvasTexture;
   alMadinaSupermarketSignMap: THREE.CanvasTexture;
+  alMadinaArabicSignMap: THREE.CanvasTexture;
+  street26CommunitySignMap: THREE.CanvasTexture;
   stopSignMap: THREE.CanvasTexture;
   speed60SignMap: THREE.CanvasTexture;
   boulevardBillboardMap: THREE.CanvasTexture;
+
+  // 19A St South extension (Al Manara / Chicky's -> Park View -> Red-Wing -> Nawaes Market / 32 St)
+  chickysGrillSignMap: THREE.CanvasTexture;
+  alManaraSignMap: THREE.CanvasTexture;
+  street25CommunitySignMap: THREE.CanvasTexture;
+  parkViewNorthSignMap: THREE.CanvasTexture;
+  parkViewWestSignMap: THREE.CanvasTexture;
+  redWingToLetSignMap: THREE.CanvasTexture;
+  nawaesMarketSignMap: THREE.CanvasTexture;
 
   dispose: () => void;
 }
@@ -1306,58 +1318,158 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   ysCtx.stroke();
   const yieldSignMap = track(finalizeTexture(ysC, true, aniso, 1, 1, true));
 
-  // 57. "Nahda Gardens RESTAURANT · 24 HOURS OPEN · مطعم حدائق النهدة" Corner Fascia (Photo 19-25-22!)
+  // 57. "Nahda Gardens RESTAURANT LLC · 24 HOURS OPEN" Corrugated Charcoal & Crimson Fascia
   const [ngC, ngCtx] = makeCanvas(512, 128);
-  ngCtx.fillStyle = '#edece6';
+  ngCtx.fillStyle = '#5a5c60';
   ngCtx.fillRect(0, 0, 512, 128);
-  // Crisp crimson-red top & bottom framing accent stripes
-  ngCtx.fillStyle = '#991b1b';
+  // Horizontal corrugated metallic louver slats
+  for (let sy = 16; sy < 112; sy += 8) {
+    ngCtx.fillStyle = sy % 16 === 0 ? '#696c72' : '#4a4c50';
+    ngCtx.fillRect(0, sy, 512, 4);
+  }
+  // Bold dark burgundy-crimson top & bottom framing borders + thin silver inner rule
+  ngCtx.fillStyle = '#7f1d1d';
   ngCtx.fillRect(0, 0, 512, 16);
   ngCtx.fillRect(0, 112, 512, 16);
-  // Left bold crimson "24 HOURS OPEN" badge
-  ngCtx.fillStyle = '#b91c1c';
-  ngCtx.fillRect(8, 20, 102, 88);
-  ngCtx.fillStyle = '#fde047';
-  ngCtx.font = '900 36px sans-serif';
-  ngCtx.textAlign = 'center';
-  ngCtx.fillText('24', 59, 56);
-  ngCtx.fillStyle = '#ffffff';
-  ngCtx.font = '800 13px sans-serif';
-  ngCtx.fillText('HOURS OPEN', 59, 88);
-  // Center English brand title in deep crimson + bold dark subtitle
-  ngCtx.fillStyle = '#991b1b';
-  ngCtx.font = '900 40px sans-serif';
+  ngCtx.fillStyle = '#d1d5db';
+  ngCtx.fillRect(0, 16, 512, 2);
+  ngCtx.fillRect(0, 110, 512, 2);
+  // Center bold glowing white "Nahda Gardens" + warm gold-yellow "RESTAURANT LLC"
+  ngCtx.fillStyle = '#1f2937';
+  ngCtx.font = '900 44px sans-serif';
   ngCtx.textAlign = 'left';
-  ngCtx.fillText('Nahda Gardens', 120, 62);
-  ngCtx.fillStyle = '#0f172a';
-  ngCtx.font = '900 20px sans-serif';
-  ngCtx.fillText('RESTAURANT  ·  مطعم حدائق النهدة', 122, 98);
+  ngCtx.fillText('Nahda Gardens', 26, 66);
+  ngCtx.fillStyle = '#ffffff';
+  ngCtx.fillText('Nahda Gardens', 24, 64);
+  ngCtx.fillStyle = '#fde047';
+  ngCtx.font = '900 24px sans-serif';
+  ngCtx.fillText('RESTAURANT', 76, 98);
+  ngCtx.fillStyle = '#e5e7eb';
+  ngCtx.font = '700 12px sans-serif';
+  ngCtx.fillText('L.L.C', 248, 98);
+  // Right bold yellow "24" + crisp white "HOURS OPEN"
+  ngCtx.fillStyle = '#fde047';
+  ngCtx.font = '900 48px sans-serif';
+  ngCtx.textAlign = 'center';
+  ngCtx.fillText('24', 432, 64);
+  ngCtx.fillStyle = '#ffffff';
+  ngCtx.font = '800 17px sans-serif';
+  ngCtx.fillText('HOURS', 432, 86);
+  ngCtx.fillText('OPEN', 432, 105);
   const nahdaGardensSignMap = track(finalizeTexture(ngC, true, aniso, 1, 1, true));
 
-  // 58. "AL MADINA supermarket · أسواق المدينة سوبرماركت" Purple-and-White Fascia (15 19A St — Photos 19-24-40 & 19-24-51!)
+  // 57b. Nahda Gardens Street 26 Corner Return Fascia (Yellow Circular NGR Cutlery Logo + Arabic)
+  const [ngCornerC, ngCornerCtx] = makeCanvas(512, 128);
+  ngCornerCtx.fillStyle = '#5a5c60';
+  ngCornerCtx.fillRect(0, 0, 512, 128);
+  for (let sy = 16; sy < 112; sy += 8) {
+    ngCornerCtx.fillStyle = sy % 16 === 0 ? '#696c72' : '#4a4c50';
+    ngCornerCtx.fillRect(0, sy, 512, 4);
+  }
+  ngCornerCtx.fillStyle = '#7f1d1d';
+  ngCornerCtx.fillRect(0, 0, 512, 16);
+  ngCornerCtx.fillRect(0, 112, 512, 16);
+  ngCornerCtx.fillStyle = '#d1d5db';
+  ngCornerCtx.fillRect(0, 16, 512, 2);
+  ngCornerCtx.fillRect(0, 110, 512, 2);
+  // Signature yellow circular NGR emblem with dark cutlery silhouette
+  ngCornerCtx.fillStyle = '#facc15';
+  ngCornerCtx.beginPath();
+  ngCornerCtx.arc(82, 64, 42, 0, Math.PI * 2);
+  ngCornerCtx.fill();
+  ngCornerCtx.lineWidth = 4;
+  ngCornerCtx.strokeStyle = '#7f1d1d';
+  ngCornerCtx.stroke();
+  ngCornerCtx.fillStyle = '#7f1d1d';
+  ngCornerCtx.font = '900 18px sans-serif';
+  ngCornerCtx.textAlign = 'center';
+  ngCornerCtx.fillText('N', 62, 50);
+  ngCornerCtx.fillText('G', 62, 70);
+  ngCornerCtx.fillText('R', 62, 90);
+  // Fork & knife silhouette inside right half of emblem
+  ngCornerCtx.fillRect(82, 38, 6, 52);
+  ngCornerCtx.fillRect(96, 38, 10, 30);
+  ngCornerCtx.fillRect(98, 68, 6, 22);
+  // Arabic & English subtitle on right
+  ngCornerCtx.fillStyle = '#ffffff';
+  ngCornerCtx.font = '900 34px sans-serif';
+  ngCornerCtx.textAlign = 'left';
+  ngCornerCtx.fillText('مطعم حدائق النهدة', 152, 62);
+  ngCornerCtx.fillStyle = '#fde047';
+  ngCornerCtx.font = '800 22px sans-serif';
+  ngCornerCtx.fillText('RESTAURANT · 24 HOURS', 152, 98);
+  const nahdaGardensCornerSignMap = track(finalizeTexture(ngCornerC, true, aniso, 1, 1, true));
+
+  // 58. "NAWAES AL MADINA supermarket" Charcoal-Slate Modern Fascia (45-deg Chamfered Corner)
   const [amC, amCtx] = makeCanvas(512, 128);
-  amCtx.fillStyle = '#2d1c4d';
+  amCtx.fillStyle = '#333a42';
   amCtx.fillRect(0, 0, 512, 128);
-  amCtx.fillStyle = '#6d28d9';
-  amCtx.fillRect(0, 0, 512, 16);
-  amCtx.fillStyle = '#eab308';
-  amCtx.fillRect(0, 112, 512, 16);
-  amCtx.fillStyle = '#ffffff';
-  amCtx.font = '900 42px sans-serif';
-  amCtx.textAlign = 'center';
-  amCtx.fillText('AL MADINA', 175, 64);
-  amCtx.fillStyle = '#fde047';
-  amCtx.font = '700 22px sans-serif';
-  amCtx.fillText('SUPERMARKET  ·  15 19A St', 175, 98);
-  amCtx.fillStyle = '#f8fafc';
-  amCtx.font = '800 30px sans-serif';
-  amCtx.fillText('أسواق المدينة', 410, 62);
+  // Subtle metallic top & bottom framing edge
   amCtx.fillStyle = '#cbd5e1';
-  amCtx.font = '700 20px sans-serif';
-  amCtx.fillText('سوبرماركت', 410, 96);
+  amCtx.fillRect(0, 0, 512, 5);
+  amCtx.fillStyle = '#1f2429';
+  amCtx.fillRect(0, 122, 512, 6);
+  // Top small "NAWAES" + huge crisp white "AL MADINA" + italic "supermarket"
+  amCtx.fillStyle = '#e2e8f0';
+  amCtx.font = '700 15px sans-serif';
+  amCtx.textAlign = 'left';
+  amCtx.fillText('NAWAES', 22, 34);
+  amCtx.fillStyle = '#ffffff';
+  amCtx.font = '900 40px sans-serif';
+  amCtx.fillText('AL MADINA', 20, 84);
+  amCtx.fillStyle = '#e2e8f0';
+  amCtx.font = 'italic 600 22px sans-serif';
+  amCtx.fillText('supermarket', 252, 82);
+  // Subtle light circular badge on right edge
+  amCtx.fillStyle = '#d4d8df';
+  amCtx.beginPath();
+  amCtx.arc(468, 64, 30, 0, Math.PI * 2);
+  amCtx.fill();
   const alMadinaSupermarketSignMap = track(finalizeTexture(amC, true, aniso, 1, 1, true));
 
-  // 59. Dubai Red Octagonal Bilingual "قف / STOP" Sign (Nahda Gardens Corner — Photo 19-25-22!)
+  // 58b. "نواعس المدينة سوبرماركت · NAWAES AL MADINA supermarket" Street 26 Wing Fascia
+  const [amArC, amArCtx] = makeCanvas(512, 128);
+  amArCtx.fillStyle = '#333a42';
+  amArCtx.fillRect(0, 0, 512, 128);
+  amArCtx.fillStyle = '#cbd5e1';
+  amArCtx.fillRect(0, 0, 512, 5);
+  amArCtx.fillStyle = '#1f2429';
+  amArCtx.fillRect(0, 122, 512, 6);
+  amArCtx.fillStyle = '#f8fafc';
+  amArCtx.font = '800 34px sans-serif';
+  amArCtx.textAlign = 'center';
+  amArCtx.fillText('نواعس المدينة سوبرماركت', 256, 56);
+  amArCtx.fillStyle = '#e2e8f0';
+  amArCtx.font = '700 24px sans-serif';
+  amArCtx.fillText('NAWAES AL MADINA supermarket', 256, 98);
+  const alMadinaArabicSignMap = track(finalizeTexture(amArC, true, aniso, 1, 1, true));
+
+  // 58c. Dubai Bilingual White Street Sign ("شارع 26 Street | المنطقة 241 COMMUNITY")
+  const [s26C, s26Ctx] = makeCanvas(256, 96);
+  s26Ctx.fillStyle = '#f8fafc';
+  s26Ctx.fillRect(0, 0, 256, 96);
+  s26Ctx.lineWidth = 6;
+  s26Ctx.strokeStyle = '#0f172a';
+  s26Ctx.strokeRect(4, 4, 248, 88);
+  s26Ctx.fillStyle = '#0f172a';
+  s26Ctx.fillRect(156, 6, 4, 84);
+  s26Ctx.font = '700 22px sans-serif';
+  s26Ctx.textAlign = 'left';
+  s26Ctx.fillText('شارع', 16, 38);
+  s26Ctx.font = '700 18px sans-serif';
+  s26Ctx.fillText('Street', 16, 72);
+  s26Ctx.font = '900 44px sans-serif';
+  s26Ctx.textAlign = 'center';
+  s26Ctx.fillText('26', 118, 66);
+  s26Ctx.font = '700 16px sans-serif';
+  s26Ctx.fillText('المنطقة', 206, 30);
+  s26Ctx.font = '700 12px sans-serif';
+  s26Ctx.fillText('COMMUNITY', 206, 48);
+  s26Ctx.font = '900 28px sans-serif';
+  s26Ctx.fillText('241', 206, 80);
+  const street26CommunitySignMap = track(finalizeTexture(s26C, true, aniso, 1, 1, true));
+
+  // 59. Dubai Red Octagonal Bilingual "قف / STOP" Sign
   const [stC, stCtx] = makeCanvas(128, 128);
   stCtx.clearRect(0, 0, 128, 128);
   const rOct = 58;
@@ -1428,6 +1540,190 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   bbCtx.fillText('19A ST · DUBAI', 96, 234);
   const boulevardBillboardMap = track(finalizeTexture(bbC, true, aniso, 1, 1, true));
 
+  // 62. Chicky's Grill Hut Restaurant Red Fascia (Al Manara Residence ground floor on 19A St)
+  const [chkC, chkCtx] = makeCanvas(768, 128);
+  chkCtx.fillStyle = '#d92626';
+  chkCtx.fillRect(0, 0, 768, 128);
+  chkCtx.fillStyle = '#ffffff';
+  chkCtx.fillRect(0, 0, 768, 8);
+  chkCtx.fillRect(0, 120, 768, 8);
+  chkCtx.font = '900 38px sans-serif';
+  chkCtx.textAlign = 'left';
+  chkCtx.fillText('Chickys', 20, 74);
+  chkCtx.font = '700 18px sans-serif';
+  chkCtx.fillText('Grill Hut Restaurant', 178, 72);
+  // Central dark oval emblem
+  chkCtx.fillStyle = '#18181b';
+  chkCtx.beginPath();
+  chkCtx.ellipse(416, 64, 46, 38, 0, 0, Math.PI * 2);
+  chkCtx.fill();
+  chkCtx.strokeStyle = '#facc15';
+  chkCtx.lineWidth = 4;
+  chkCtx.stroke();
+  chkCtx.fillStyle = '#fef08a';
+  chkCtx.font = '800 17px sans-serif';
+  chkCtx.textAlign = 'center';
+  chkCtx.fillText('CHICKYS', 416, 70);
+  // Arabic lettering on right
+  chkCtx.fillStyle = '#ffffff';
+  chkCtx.font = '900 30px sans-serif';
+  chkCtx.textAlign = 'right';
+  chkCtx.fillText('مطعم تشيكيز جريل هوت', 750, 74);
+  const chickysGrillSignMap = track(finalizeTexture(chkC, true, aniso, 1, 1, true));
+
+  // 63. Al Manara Residence Stone Entrance Podium Sign (45-deg SW chamfered facade)
+  const [amnC, amnCtx] = makeCanvas(512, 96);
+  amnCtx.fillStyle = '#e6d3b1';
+  amnCtx.fillRect(0, 0, 512, 96);
+  amnCtx.strokeStyle = '#c5ae87';
+  amnCtx.lineWidth = 4;
+  amnCtx.strokeRect(4, 4, 504, 88);
+  amnCtx.fillStyle = '#4f4338';
+  amnCtx.font = '800 24px sans-serif';
+  amnCtx.textAlign = 'left';
+  amnCtx.fillText('AL MANARA RESIDENCE', 20, 58);
+  amnCtx.font = '800 26px serif';
+  amnCtx.textAlign = 'right';
+  amnCtx.fillText('المنارة ريزيدنس', 492, 58);
+  const alManaraSignMap = track(finalizeTexture(amnC, true, aniso, 1, 1, true));
+
+  // 64. Dubai Bilingual White Street Sign ("شارع 25 Street | المنطقة 241")
+  const [s25C, s25Ctx] = makeCanvas(256, 96);
+  s25Ctx.fillStyle = '#f8fafc';
+  s25Ctx.fillRect(0, 0, 256, 96);
+  s25Ctx.lineWidth = 6;
+  s25Ctx.strokeStyle = '#0f172a';
+  s25Ctx.strokeRect(4, 4, 248, 88);
+  s25Ctx.fillStyle = '#0f172a';
+  s25Ctx.fillRect(156, 6, 4, 84);
+  s25Ctx.font = '700 22px sans-serif';
+  s25Ctx.textAlign = 'left';
+  s25Ctx.fillText('شارع', 16, 38);
+  s25Ctx.font = '700 18px sans-serif';
+  s25Ctx.fillText('Street', 16, 72);
+  s25Ctx.font = '900 44px sans-serif';
+  s25Ctx.textAlign = 'center';
+  s25Ctx.fillText('25', 118, 66);
+  s25Ctx.font = '700 16px sans-serif';
+  s25Ctx.fillText('المنطقة', 206, 30);
+  s25Ctx.font = '700 12px sans-serif';
+  s25Ctx.fillText('COMMUNITY', 206, 48);
+  s25Ctx.font = '900 28px sans-serif';
+  s25Ctx.fillText('241', 206, 80);
+  const street25CommunitySignMap = track(finalizeTexture(s25C, true, aniso, 1, 1, true));
+
+  // 65. Park View Restaurant 45-Deg NW Chamfer Brick-Red Signboard
+  const [pvnC, pvnCtx] = makeCanvas(640, 128);
+  pvnCtx.fillStyle = '#bd3b35';
+  pvnCtx.fillRect(0, 0, 640, 128);
+  pvnCtx.fillStyle = '#f4ede2';
+  pvnCtx.fillRect(0, 0, 640, 9);
+  pvnCtx.fillRect(0, 119, 640, 9);
+  pvnCtx.fillStyle = '#ffffff';
+  pvnCtx.font = '800 26px sans-serif';
+  pvnCtx.textAlign = 'left';
+  pvnCtx.fillText('park view', 18, 74);
+  pvnCtx.font = '700 17px sans-serif';
+  pvnCtx.fillText('RESTAURANT', 156, 72);
+  // Central white & green square emblem badge
+  pvnCtx.fillStyle = '#ffffff';
+  pvnCtx.fillRect(298, 22, 54, 84);
+  pvnCtx.fillStyle = '#15803d';
+  pvnCtx.beginPath();
+  pvnCtx.arc(325, 56, 18, 0, Math.PI * 2);
+  pvnCtx.fill();
+  pvnCtx.fillStyle = '#b91c1c';
+  pvnCtx.fillRect(307, 82, 36, 14);
+  // Arabic lettering on right
+  pvnCtx.fillStyle = '#ffffff';
+  pvnCtx.font = '800 38px serif';
+  pvnCtx.textAlign = 'right';
+  pvnCtx.fillText('مطعم بارك فيو', 622, 76);
+  const parkViewNorthSignMap = track(finalizeTexture(pvnC, true, aniso, 1, 1, true));
+
+  // 66. Park View Restaurant West (19A St) Brick-Red Signboard
+  const [pvwC, pvwCtx] = makeCanvas(512, 128);
+  pvwCtx.fillStyle = '#b9413b';
+  pvwCtx.fillRect(0, 0, 512, 128);
+  pvwCtx.fillStyle = '#f4ede2';
+  pvwCtx.fillRect(0, 0, 512, 10);
+  pvwCtx.fillRect(0, 118, 512, 10);
+  pvwCtx.fillStyle = '#ffffff';
+  pvwCtx.font = '900 38px sans-serif';
+  pvwCtx.textAlign = 'left';
+  pvwCtx.fillText('RESTAURANT', 24, 76);
+  pvwCtx.font = '900 44px serif';
+  pvwCtx.textAlign = 'right';
+  pvwCtx.fillText('مطعم', 482, 78);
+  const parkViewWestSignMap = track(finalizeTexture(pvwC, true, aniso, 1, 1, true));
+
+  // 67. Red-Wing Modern Building Leasing Banner ("TO LET 050 186 2100")
+  const [rwC, rwCtx] = makeCanvas(512, 128);
+  rwCtx.fillStyle = '#d4c39c';
+  rwCtx.fillRect(0, 0, 512, 128);
+  rwCtx.fillStyle = '#1f2328';
+  rwCtx.fillRect(10, 10, 74, 108);
+  rwCtx.fillStyle = '#eab308';
+  rwCtx.font = '800 22px sans-serif';
+  rwCtx.textAlign = 'center';
+  rwCtx.fillText('TO', 47, 56);
+  rwCtx.fillText('LET', 47, 92);
+  rwCtx.fillStyle = '#7c5d28';
+  rwCtx.font = '700 28px sans-serif';
+  rwCtx.textAlign = 'left';
+  rwCtx.fillText('TO LET', 102, 46);
+  rwCtx.textAlign = 'right';
+  rwCtx.fillText('للإيجار', 492, 46);
+  rwCtx.fillStyle = '#14171a';
+  rwCtx.font = '900 50px monospace';
+  rwCtx.textAlign = 'center';
+  rwCtx.fillText('050 186 2100', 298, 102);
+  const redWingToLetSignMap = track(finalizeTexture(rwC, true, aniso, 1, 1, true));
+
+  // 68. Nawaes Market Supermarket Corner Fascia ("nawaes market | nms | نواعس ماركت")
+  const [nmC, nmCtx] = makeCanvas(1024, 160);
+  nmCtx.fillStyle = '#4b5055';
+  nmCtx.fillRect(0, 0, 1024, 160);
+  nmCtx.fillStyle = '#262a2e';
+  nmCtx.fillRect(0, 0, 1024, 14);
+  nmCtx.fillRect(0, 142, 1024, 18);
+  // Left English "nawaes market"
+  nmCtx.fillStyle = '#f8fafc';
+  nmCtx.font = '900 58px sans-serif';
+  nmCtx.textAlign = 'left';
+  nmCtx.fillText('nawaes', 36, 98);
+  nmCtx.fillStyle = '#ef4444';
+  nmCtx.fillText('market', 252, 98);
+  // Green leaf accent over "market"
+  nmCtx.fillStyle = '#4ade80';
+  nmCtx.beginPath();
+  nmCtx.ellipse(390, 44, 22, 10, -0.4, 0, Math.PI * 2);
+  nmCtx.fill();
+  // Center white circle "nms" badge
+  nmCtx.fillStyle = '#ffffff';
+  nmCtx.beginPath();
+  nmCtx.arc(512, 80, 46, 0, Math.PI * 2);
+  nmCtx.fill();
+  nmCtx.strokeStyle = '#1f2937';
+  nmCtx.lineWidth = 6;
+  nmCtx.stroke();
+  nmCtx.fillStyle = '#111827';
+  nmCtx.font = '900 32px sans-serif';
+  nmCtx.textAlign = 'center';
+  nmCtx.fillText('nms', 512, 91);
+  // Right Arabic "نواعس ماركت"
+  nmCtx.fillStyle = '#ef4444';
+  nmCtx.font = '900 54px sans-serif';
+  nmCtx.textAlign = 'right';
+  nmCtx.fillText('ماركت', 776, 98);
+  nmCtx.fillStyle = '#ffffff';
+  nmCtx.fillText('نواعس', 972, 98);
+  nmCtx.fillStyle = '#4ade80';
+  nmCtx.beginPath();
+  nmCtx.ellipse(736, 44, 22, 10, 0.4, 0, Math.PI * 2);
+  nmCtx.fill();
+  const nawaesMarketSignMap = track(finalizeTexture(nmC, true, aniso, 1, 1, true));
+
   return {
     asphaltMap,
     asphaltBump,
@@ -1490,10 +1786,20 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     alWadiToLetSignMap,
     yieldSignMap,
     nahdaGardensSignMap,
+    nahdaGardensCornerSignMap,
     alMadinaSupermarketSignMap,
+    alMadinaArabicSignMap,
+    street26CommunitySignMap,
     stopSignMap,
     speed60SignMap,
     boulevardBillboardMap,
+    chickysGrillSignMap,
+    alManaraSignMap,
+    street25CommunitySignMap,
+    parkViewNorthSignMap,
+    parkViewWestSignMap,
+    redWingToLetSignMap,
+    nawaesMarketSignMap,
     dispose: () => {
       created.forEach((t) => t.dispose());
     },

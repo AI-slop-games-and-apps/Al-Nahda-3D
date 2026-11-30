@@ -120,10 +120,23 @@ export interface StreetMaterialLibrary {
 
   // 19A St Divided Boulevard signage & traffic materials
   nahdaGardensSign: THREE.MeshStandardMaterial;
+  nahdaGardensCornerSign: THREE.MeshStandardMaterial;
   alMadinaSupermarketSign: THREE.MeshStandardMaterial;
+  alMadinaArabicSign: THREE.MeshStandardMaterial;
+  street26CommunitySign: THREE.MeshStandardMaterial;
   stopSign: THREE.MeshStandardMaterial;
   speed60Sign: THREE.MeshStandardMaterial;
   boulevardBillboard: THREE.MeshStandardMaterial;
+
+  // 19A St South extension materials
+  chickysGrillSign: THREE.MeshStandardMaterial;
+  alManaraSign: THREE.MeshStandardMaterial;
+  street25CommunitySign: THREE.MeshStandardMaterial;
+  parkViewNorthSign: THREE.MeshStandardMaterial;
+  parkViewWestSign: THREE.MeshStandardMaterial;
+  redWingToLetSign: THREE.MeshStandardMaterial;
+  nawaesMarketSign: THREE.MeshStandardMaterial;
+  coralRedWingCladding: THREE.MeshStandardMaterial;
 
   // shaped neighborhood filler massing materials
   fillerLimestone: THREE.MeshStandardMaterial;
@@ -1109,7 +1122,18 @@ export function createStreetMaterials(textures: ProceduralTextureSet): StreetMat
       color: 0xffffff,
       map: textures.nahdaGardensSignMap,
       roughness: 0.34,
-      metalness: 0.06,
+      metalness: 0.14,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+
+  const nahdaGardensCornerSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.nahdaGardensCornerSignMap,
+      roughness: 0.34,
+      metalness: 0.14,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
@@ -1119,10 +1143,31 @@ export function createStreetMaterials(textures: ProceduralTextureSet): StreetMat
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.alMadinaSupermarketSignMap,
-      roughness: 0.36,
-      metalness: 0.08,
+      roughness: 0.34,
+      metalness: 0.12,
       emissive: 0x000000,
       emissiveIntensity: 0,
+    }),
+  );
+
+  const alMadinaArabicSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.alMadinaArabicSignMap,
+      roughness: 0.34,
+      metalness: 0.12,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+
+  const street26CommunitySign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.street26CommunitySignMap,
+      roughness: 0.36,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
     }),
   );
 
@@ -1158,6 +1203,87 @@ export function createStreetMaterials(textures: ProceduralTextureSet): StreetMat
       metalness: 0.06,
       emissive: 0x000000,
       emissiveIntensity: 0,
+    }),
+  );
+
+  // 19A St South extension signage & architectural cladding
+  const chickysGrillSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.chickysGrillSignMap,
+      roughness: 0.32,
+      metalness: 0.08,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+
+  const alManaraSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.alManaraSignMap,
+      roughness: 0.52,
+      metalness: 0.06,
+    }),
+  );
+
+  const street25CommunitySign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.street25CommunitySignMap,
+      roughness: 0.36,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+    }),
+  );
+
+  const parkViewNorthSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.parkViewNorthSignMap,
+      roughness: 0.34,
+      metalness: 0.08,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+
+  const parkViewWestSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.parkViewWestSignMap,
+      roughness: 0.34,
+      metalness: 0.08,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+
+  const redWingToLetSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.redWingToLetSignMap,
+      roughness: 0.44,
+      metalness: 0.04,
+    }),
+  );
+
+  const nawaesMarketSign = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.nawaesMarketSignMap,
+      roughness: 0.34,
+      metalness: 0.14,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+
+  const coralRedWingCladding = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xd94b4d,
+      roughness: 0.45,
+      metalness: 0.14,
     }),
   );
 
@@ -1465,10 +1591,22 @@ export function createStreetMaterials(textures: ProceduralTextureSet): StreetMat
     fillerGlassStrip.emissiveIntensity = isNight ? 0.26 : 0;
     nahdaGardensSign.emissive.setHex(isNight ? 0xffe0c2 : 0x000000);
     nahdaGardensSign.emissiveIntensity = isNight ? 0.48 : 0;
-    alMadinaSupermarketSign.emissive.setHex(isNight ? 0xd8b4fe : 0x000000);
-    alMadinaSupermarketSign.emissiveIntensity = isNight ? 0.42 : 0;
+    nahdaGardensCornerSign.emissive.setHex(isNight ? 0xffe0c2 : 0x000000);
+    nahdaGardensCornerSign.emissiveIntensity = isNight ? 0.48 : 0;
+    alMadinaSupermarketSign.emissive.setHex(isNight ? 0xe2e8f0 : 0x000000);
+    alMadinaSupermarketSign.emissiveIntensity = isNight ? 0.38 : 0;
+    alMadinaArabicSign.emissive.setHex(isNight ? 0xe2e8f0 : 0x000000);
+    alMadinaArabicSign.emissiveIntensity = isNight ? 0.38 : 0;
     boulevardBillboard.emissive.setHex(isNight ? 0xffc88a : 0x000000);
     boulevardBillboard.emissiveIntensity = isNight ? 0.45 : 0;
+    chickysGrillSign.emissive.setHex(isNight ? 0xff9b9b : 0x000000);
+    chickysGrillSign.emissiveIntensity = isNight ? 0.5 : 0;
+    parkViewNorthSign.emissive.setHex(isNight ? 0xffb3a7 : 0x000000);
+    parkViewNorthSign.emissiveIntensity = isNight ? 0.45 : 0;
+    parkViewWestSign.emissive.setHex(isNight ? 0xffb3a7 : 0x000000);
+    parkViewWestSign.emissiveIntensity = isNight ? 0.45 : 0;
+    nawaesMarketSign.emissive.setHex(isNight ? 0xdbeafe : 0x000000);
+    nawaesMarketSign.emissiveIntensity = isNight ? 0.42 : 0;
   };
 
   return {
@@ -1572,10 +1710,21 @@ export function createStreetMaterials(textures: ProceduralTextureSet): StreetMat
     butterYellowStucco,
     yieldSign,
     nahdaGardensSign,
+    nahdaGardensCornerSign,
     alMadinaSupermarketSign,
+    alMadinaArabicSign,
+    street26CommunitySign,
     stopSign,
     speed60Sign,
     boulevardBillboard,
+    chickysGrillSign,
+    alManaraSign,
+    street25CommunitySign,
+    parkViewNorthSign,
+    parkViewWestSign,
+    redWingToLetSign,
+    nawaesMarketSign,
+    coralRedWingCladding,
     fillerLimestone,
     fillerSandstone,
     fillerAlabaster,

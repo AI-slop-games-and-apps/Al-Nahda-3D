@@ -56,7 +56,7 @@ export function ControlDock({
       </button>
 
       {!collapsed && (
-        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-2 px-2.5 py-2 rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
+        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-[calc(100vw-24px)] rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
           {/* Street Segment Toggle */}
           <div
             className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 shrink-0"

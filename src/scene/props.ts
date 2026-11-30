@@ -467,11 +467,11 @@ export function buildRoadNetwork(mats: StreetMaterialLibrary): THREE.Group {
   }
 
   // East interlocking brick sidewalk along 19A St buildings (-14.6..-10.0) + Dubai B/W curbstone
-  // Cleanly split around BOTH the wide open gravel parking lot (z = -36..-19 -> t = 0.27..0.355, Photos 20-04-27 & 20-04-22!) and Street 26 (t = 0.688..0.748)!
+  // Cleanly split around the wide open gravel parking lot (t = 0.27..0.355), Street 26 (t = 0.688..0.748), and Street 25 (t > 0.952)!
   const s19aEastWalkRanges: [number, number][] = [
     [0.045, 0.27],  // Smart Cut -> Al Madar 4 (#7)
     [0.355, 0.688], // Rashid Al Bha Blue Building -> Nahda Gardens Restaurant
-    [0.748, 1.0],   // 15 19A St Al Madina Supermarket -> Terracotta Tower
+    [0.748, 0.952], // 15 19A St Al Madina Supermarket -> Al Manara Residence (stops cleanly at Street 25!)
   ];
   for (const [t0, t1] of s19aEastWalkRanges) {
     const segSampler = (u: number) => sampleStreet19ACenterline(t0 + u * (t1 - t0));
@@ -487,14 +487,14 @@ export function buildRoadNetwork(mats: StreetMaterialLibrary): THREE.Group {
     );
   }
 
-  // Wide Open Unpaved Gravel / Dirt Parking Lot stretching ALL THE WAY from 19A St to Street 31 between Al Madar 4 & Rashid Al Bha Blue Building (Photos 20-04-27 & 20-04-22!)
+  // Wide Open Unpaved Gravel / Dirt Parking Lot stretching ALL THE WAY from 19A St to Street 31 between Al Madar 4 & Rashid Al Bha Blue Building
   const openLot19ATo31 = makeBox(35.0, 0.12, 18.8, mats.gravelYard, -80.8, 0.05, -27.5, false, true);
   group.add(openLot19ATo31);
-  // Low concrete curb border & raised brick-inlaid utility manhole pad along the 19A St gravel lot mouth (Photo 20-04-27 foreground!)
+  // Low concrete curb border & raised brick-inlaid utility manhole pad along the 19A St gravel lot mouth
   group.add(makeBox(1.85, 0.24, 3.2, mats.curbstone, -96.5, 0.12, -28.0, false, true));
   group.add(makeBox(1.35, 0.26, 2.5, mats.brickSidewalk, -96.5, 0.13, -28.0, false, true));
 
-  // Wide red-brick pedestrian forecourt plaza outside Apricot-Peach Curved Building & Nahda Gardens corner (Photos 19-24-15 & 19-25-22!)
+  // Wide red-brick pedestrian forecourt plaza outside Apricot-Peach Curved Building & Nahda Gardens corner
   const nahdaBrickPlaza = makeBox(11.5, 0.18, 35.0, mats.brickSidewalk, -98.5, 0.09, 42.0, false, true);
   group.add(nahdaBrickPlaza);
 
@@ -520,6 +520,70 @@ export function buildRoadNetwork(mats: StreetMaterialLibrary): THREE.Group {
       dash.rotation.y = p.angleY;
       group.add(dash);
     }
+  }
+
+  // === 19A ST SOUTH EXTENSION (STREET 25 -> PARK VIEW -> CREAM CURVED -> RED-WING -> YELLOW -> NAWAES MARKET / 32 STREET!) ===
+  // Continuous divided boulevard asphalt continuing straight South from z = 151.5 to z = 310.0 along x = -114.5
+  const s19aSouthRoad = new THREE.Mesh(new THREE.PlaneGeometry(20.0, 158.5), mats.asphalt);
+  s19aSouthRoad.rotation.x = -Math.PI / 2;
+  s19aSouthRoad.position.set(-114.5, 0.024, 230.75);
+  s19aSouthRoad.receiveShadow = true;
+  group.add(s19aSouthRoad);
+
+  // Landscaped sandy/grass central median along 19A St South (z = 152.0..275.5, stopping cleanly before 32 Street!)
+  group.add(makeBox(4.2, 0.2, 123.5, mats.gravelYard, -114.5, 0.1, 213.75, false, true));
+  group.add(makeBox(0.45, 0.21, 123.5, mats.treeFoliageLight, -112.6, 0.105, 213.75, false, true));
+  group.add(makeBox(0.45, 0.21, 123.5, mats.treeFoliageLight, -116.4, 0.105, 213.75, false, true));
+  group.add(makeBox(0.18, 0.22, 123.5, mats.curbstone, -112.35, 0.11, 213.75, false, true));
+  group.add(makeBox(0.18, 0.22, 123.5, mats.curbstone, -116.65, 0.11, 213.75, false, true));
+
+  // East brick sidewalk (Park View -> Nawaes Market, z = 151.0..276.5) & West brick sidewalk (z = 152.0..276.5)
+  group.add(makeBox(5.2, 0.18, 125.5, mats.brickSidewalk, -101.9, 0.09, 213.75, false, true));
+  group.add(makeBox(0.24, 0.2, 125.5, mats.blackWhiteCurb, -104.5, 0.1, 213.75, false, true));
+  group.add(makeBox(5.2, 0.18, 124.5, mats.brickSidewalk, -127.1, 0.09, 214.25, false, true));
+  group.add(makeBox(0.24, 0.2, 124.5, mats.curbstone, -124.5, 0.1, 214.25, false, true));
+
+  // Street 25 Cross-Street branching East between Al Manara Residence & Park View Restaurant (z = 140.0..151.0)
+  const street25Asphalt = new THREE.Mesh(new THREE.PlaneGeometry(60.0, 11.0), mats.asphalt);
+  street25Asphalt.rotation.x = -Math.PI / 2;
+  street25Asphalt.position.set(-76.0, 0.02, 145.5);
+  street25Asphalt.receiveShadow = true;
+  group.add(street25Asphalt);
+  // Solid yellow centerline along Street 25 + generous brick corner plazas under both 45-deg chamfered corners!
+  group.add(makeBox(52.0, 0.014, 0.18, mats.roadMarkingYellow, -74.0, 0.032, 145.5, false, false));
+  // Al Manara SW 45-deg chamfered corner brick plaza & North Street 25 sidewalk
+  group.add(makeBox(15.0, 0.18, 10.6, mats.brickSidewalk, -96.5, 0.09, 134.8, false, true));
+  group.add(makeBox(36.0, 0.18, 2.4, mats.brickSidewalk, -72.0, 0.09, 139.0, false, true));
+  // Park View NW 45-deg chamfered corner brick plaza (supports the 45-deg dining pergola!) & South Street 25 sidewalk
+  group.add(makeBox(15.0, 0.18, 10.6, mats.brickSidewalk, -96.5, 0.09, 156.2, false, true));
+  group.add(makeBox(36.0, 0.18, 2.4, mats.brickSidewalk, -72.0, 0.09, 152.0, false, true));
+
+  // Zebra Pedestrian Crosswalk & Yellow Hatched Box Junction at z = 205.5 (between Cream Curved & Red-Wing Building!)
+  for (let cz = 203.2; cz <= 207.8; cz += 1.05) {
+    group.add(makeBox(3.2, 0.016, 0.45, mats.roadMarkingWhite, -108.4, 0.036, cz, false, false));
+  }
+  group.add(makeBox(7.2, 0.015, 4.2, mats.roadMarkingYellow, -108.4, 0.032, 200.5, false, false));
+  group.add(makeBox(6.6, 0.016, 3.6, mats.asphalt, -108.4, 0.034, 200.5, false, false));
+
+  // 32 Street Wide Sweeping Intersection south of Nawaes Market Tower (z = 277.0..294.5)
+  const street32Asphalt = new THREE.Mesh(new THREE.PlaneGeometry(142.0, 17.5), mats.asphalt);
+  street32Asphalt.rotation.x = -Math.PI / 2;
+  street32Asphalt.position.set(-96.0, 0.022, 285.75);
+  street32Asphalt.receiveShadow = true;
+  group.add(street32Asphalt);
+  // White zebra pedestrian crosswalk stripes across 19A St approaching 32 Street
+  for (let cx = -111.5; cx <= -105.2; cx += 1.25) {
+    group.add(makeBox(0.55, 0.016, 3.4, mats.roadMarkingWhite, cx, 0.036, 276.2, false, false));
+  }
+  // Dashed white lane dividers along 19A St South extension & 32 Street
+  for (let lz = 158; lz <= 268; lz += 10.5) {
+    if (lz > 197 && lz < 211) continue;
+    group.add(makeBox(0.16, 0.015, 3.2, mats.roadMarkingWhite, -108.4, 0.036, lz, false, false));
+    group.add(makeBox(0.16, 0.015, 3.2, mats.roadMarkingWhite, -120.6, 0.036, lz, false, false));
+  }
+  for (let sx = -158; sx <= -34; sx += 10.0) {
+    if (sx > -125 && sx < -104) continue;
+    group.add(makeBox(3.6, 0.015, 0.18, mats.roadMarkingWhite, sx, 0.036, 285.75, false, false));
   }
 
   // Dashed lane center markings along South Avenue (extended West across 19A St!) & East Street

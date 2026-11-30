@@ -235,24 +235,24 @@ export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
     zone: 'west_row2',
     shape: 'twin_slab',
     x: -84.3,
-    z: 4.5,
+    z: 3.5,
     width: 21.5,
-    depth: 15.0,
-    height: 42,
+    depth: 14.0,
+    height: 41,
     rotationY: -0.07,
     tone: 'sandstone',
     facadeStyle: 'jabri_camel_tower',
   },
   {
     id: 'Al_Wasl_P545',
-    label: 'Al Wadi Residence (Terracotta Stone & Twin Glass-Shaft Tower)',
+    label: 'Al Wadi Residence (Slim Peach-Sand Twin Glass-Spine Tower)',
     zone: 'west_row2',
     shape: 'u_courtyard',
     x: -85.6,
-    z: 20.0,
+    z: 19.0,
     width: 20.5,
-    depth: 14.5,
-    height: 37,
+    depth: 12.8,
+    height: 40,
     rotationY: -0.05,
     tone: 'peach',
     facadeStyle: 'al_wadi_residence',
@@ -873,9 +873,12 @@ function buildDetailedPhotoTower(
     // Striped red-white driveway boom barrier inside South portal
     group.add(makeBox(0.14, 0.12, 3.4, mats.barrierRed, wfx + 0.45, 1.05, southGateZ, false));
     group.add(makeBox(0.16, 0.14, 1.5, mats.barrierWhite, wfx + 0.45, 1.05, southGateZ + 0.5, false));
-    // Lower tan wing wall with recessed red fire-hose cabinet box bordering the open gravel parking lot (Photo 20-04-34!)
+    // Lower tan wing wall with recessed red fire-hose cabinet box bordering the open gravel parking lot
     group.add(makeBox(0.65, 2.45, 3.4, mats.p557SandBeige, wfx - 0.35, 1.22, southGateZ + 7.2));
     group.add(makeBox(0.14, 0.72, 0.72, mats.barrierRed, wfx - 0.7, 1.38, southGateZ + 7.2, false));
+    // Continuous low tan perimeter compound wall running East along the north edge of the open gravel lot
+    group.add(makeBox(w + 1.2, 2.15, 0.42, mats.p557SandBeige, 0.4, 1.08, hd + 3.8));
+    group.add(makeBox(w + 1.4, 0.18, 0.54, mats.damasIvoryStucco, 0.4, 2.22, hd + 3.8, false));
 
     return group;
   }
@@ -935,22 +938,56 @@ function buildDetailedPhotoTower(
     group.add(makeBox(3.8, 2.8, 0.35, mats.trioDarkGranite, fx - 1.2, 1.4, hd + 0.2, false));
     group.add(makeBox(2.6, 0.14, 0.14, mats.barrierRed, fx - 1.0, 1.15, hd + 0.9, false));
 
-    // === 19A ST WEST (-X) FACADE OF MOHAMMAD OMAR AL JABRI (Photos 19-23-37 & 19-23-46!) ===
+    // === 19A ST WEST (-X) FACADE OF JABRI TOWER: ASYMMETRIC OCHRE-GOLD L-BANDS & DARK SMOKY-GLASS BAYS ===
     const jWfx = -hw;
-    // Low tan-beige perimeter compound wall running along 19A St sidewalk + louvered service access
-    group.add(makeBox(0.45, 2.3, d + 1.8, mats.p557SandBeige, jWfx - 1.2, 1.15, 0));
-    group.add(makeBox(0.6, 0.22, d + 2.0, mats.damasIvoryStucco, jWfx - 1.2, 2.38, 0));
-    group.add(makeBox(0.22, 2.5, 3.2, mats.louverDoor, jWfx - 0.16, 1.5, -2.5, false));
-    for (let f = 0; f < 12; f++) {
-      const y = 6.4 + f * 2.95;
-      for (const wz of [-2.4, 2.4]) {
-        group.add(makeBox(0.2, 1.65, 1.85, mats.alGurgWindowBrown, jWfx - 0.06, y + 0.1, wz, false));
-        group.add(makeBox(0.14, 1.88, 2.1, mats.damasIvoryStucco, jWfx - 0.02, y + 0.1, wz, false));
+    // Smooth warm sand-cream front architectural cladding panel on 19A St face
+    group.add(makeBox(0.28, h - 4.4, d + 0.1, mats.p557SandBeige, jWfx - 0.04, 4.4 + (h - 4.4) / 2, 0, false));
+    // Clean low warm-tan perimeter compound wall & front gravel setback apron along 19A St
+    group.add(makeBox(0.45, 2.35, d + 2.6, mats.p557SandBeige, jWfx - 1.55, 1.18, -0.3));
+    group.add(makeBox(0.58, 0.18, d + 2.8, mats.damasIvoryStucco, jWfx - 1.55, 2.42, -0.3, false));
+    // Vertical louvered ground bays tucked behind compound wall
+    for (let lz = -3.8; lz <= 3.8; lz += 0.95) {
+      group.add(makeBox(0.18, 2.6, 0.24, mats.trioDarkGranite, jWfx - 0.16, 3.2, lz, false));
+    }
+
+    // SIGNATURE ASYMMETRIC OCHRE-GOLD / MUSTARD-AMBER L-SHAPED & STEPPED VERTICAL CLADDING BANDS!
+    // Lower L-band wrapping floors 1..5 along north-center & bridging horizontally across floor 5
+    group.add(makeBox(0.42, 14.5, 2.1, mats.darAlSahilOchreStucco, jWfx - 0.22, 11.4, -2.1));
+    group.add(makeBox(0.42, 2.2, 5.8, mats.darAlSahilOchreStucco, jWfx - 0.22, 17.6, -0.2));
+    // Upper stepped ochre-gold band wrapping floors 7..11
+    group.add(makeBox(0.42, 13.8, 2.0, mats.darAlSahilOchreStucco, jWfx - 0.22, 31.2, -1.9));
+    group.add(makeBox(0.42, 2.0, 5.4, mats.darAlSahilOchreStucco, jWfx - 0.22, 37.2, 0.1));
+
+    // Two bold multi-story dark smoky-charcoal reflective glass curtain bays tucked into the ochre-gold frames!
+    for (const [bayY, bayH, bayZ, bayD] of [
+      [11.4, 8.6, 1.1, 4.6],
+      [28.8, 8.4, 1.0, 4.4],
+    ]) {
+      group.add(makeBox(0.32, bayH, bayD, mats.carGlass, jWfx - 0.16, bayY, bayZ, false));
+      // Crisp charcoal mullions subdividing each multi-story dark glass curtain block
+      for (let mOff = -bayH / 2 + 1.4; mOff < bayH / 2; mOff += 2.8) {
+        group.add(makeBox(0.36, 0.12, bayD + 0.08, mats.palmBlackSteel, jWfx - 0.2, bayY + mOff, bayZ, false));
       }
-      for (const bz of [-6.0, 6.0]) {
-        group.add(makeBox(1.25, 0.34, 3.8, mats.jabriCamelStucco, jWfx - 0.5, y - 1.08, bz));
-        group.add(makeBox(0.12, 0.88, 3.7, mats.trioBlueGlass, jWfx - 1.08, y - 0.5, bz, false));
-        group.add(makeBox(0.22, 1.8, 3.0, mats.alGurgWindowBrown, jWfx - 0.02, y + 0.1, bz, false));
+      for (const mz of [-bayD * 0.25, bayD * 0.25]) {
+        group.add(makeBox(0.36, bayH + 0.06, 0.12, mats.palmBlackSteel, jWfx - 0.2, bayY, bayZ + mz, false));
+      }
+    }
+
+    // Rhythmic dark punched windows & recessed smoky-glass corner balconies along North (-5.4) & South (+5.4) corners
+    for (let f = 0; f < 12; f++) {
+      const y = 6.2 + f * 2.95;
+      // Central punched dark windows where not covered by multi-story curtain glass
+      if (f === 0 || f === 4 || f === 5 || f >= 10) {
+        for (const wz of [-2.0, 1.0, 3.6]) {
+          group.add(makeBox(0.24, 1.62, 1.85, mats.carGlass, jWfx - 0.18, y + 0.1, wz, false));
+        }
+      }
+      // Flanking NW & SW recessed corner glass balconies
+      for (const bz of [-5.4, 5.4]) {
+        group.add(makeBox(1.15, 0.28, 3.1, mats.damasIvoryStucco, jWfx - 0.45, y - 1.06, bz));
+        group.add(makeBox(0.1, 0.88, 3.0, mats.trioBlueGlass, jWfx - 0.98, y - 0.48, bz, false));
+        group.add(makeBox(0.12, 0.06, 3.05, mats.chromeTrim, jWfx - 0.98, y - 0.02, bz, false));
+        group.add(makeBox(0.22, 1.8, 2.5, mats.trioDarkGranite, jWfx - 0.14, y + 0.1, bz, false));
       }
     }
 
@@ -1019,24 +1056,38 @@ function buildDetailedPhotoTower(
     group.add(makeBox(w + 0.5, 0.85, d + 0.5, mats.damasIvoryStucco, 0, h + 0.42, 0));
     group.add(makeBox(w * 0.4, 2.4, d * 0.4, mats.alWadiTerracottaStone, 0, h + 1.8, 0));
 
-    // === 19A ST WEST (-X) FACADE OF AL WADI RESIDENCE (Photos 19-23-46, 19-23-53, 19-24-00!) ===
+    // === 19A ST WEST (-X) FACADE OF AL WADI RESIDENCE: SLIM PEACH-TAN TOWER WITH TWIN VERTICAL GLASS SPINE ===
     const wWfx = -hw;
-    // Signature ground compound wall along 19A St with 3 crisp white Mashrabiya lattice rectangles (Photo 19-23-53!)
-    group.add(makeBox(0.45, 3.2, d + 1.4, mats.alWadiTerracottaStone, wWfx - 0.9, 1.6, 0));
-    group.add(makeBox(0.62, 0.24, d + 1.6, mats.damasIvoryStucco, wWfx - 0.9, 3.28, 0));
-    for (const mz of [-4.2, 0.0, 4.2]) {
-      group.add(makeBox(0.18, 1.85, 2.45, mats.mashrabiyaLattice, wWfx - 1.12, 1.85, mz, false));
+    // Warm sunlit peach-sand architectural cladding panel on slim West face
+    group.add(makeBox(0.26, h - 4.4, d + 0.1, mats.apricotPeachStucco, wWfx - 0.04, 4.4 + (h - 4.4) / 2, 0, false));
+    // Tall solid taupe-tan ground podium wall spanning slightly wider than shaft with 3 ornate white-framed Mashrabiya grilles & South white double doors
+    group.add(makeBox(0.55, 3.85, d + 2.8, mats.p531TaupeStucco, wWfx - 0.85, 1.92, 0.4));
+    group.add(makeBox(0.68, 0.22, d + 3.0, mats.damasIvoryStucco, wWfx - 0.85, 3.92, 0.4, false));
+    for (const mz of [-4.2, -0.4, 3.2]) {
+      group.add(makeBox(0.18, 2.15, 1.35, mats.damasIvoryStucco, wWfx - 1.1, 2.05, mz, false));
+      group.add(makeBox(0.2, 1.95, 1.15, mats.mashrabiyaLattice, wWfx - 1.14, 2.05, mz, false));
     }
-    // Full-height vertical reflective blue-glass shaft on West face + blue-glass corner balconies
-    group.add(makeBox(0.32, h - 5.6, 2.2, mats.alNoorCobaltGlass, wWfx - 0.14, 5.2 + (h - 5.6) / 2, 0, false));
-    for (let f = 0; f < 10; f++) {
-      const y = 6.6 + f * 3.05;
-      group.add(makeBox(0.36, 0.1, 2.26, mats.chromeTrim, wWfx - 0.16, y - 0.4, 0, false));
-      for (const bz of [-5.2, 5.2]) {
-        group.add(makeBox(1.45, 0.36, 4.2, mats.alWadiTerracottaStone, wWfx - 0.6, y - 1.05, bz));
-        group.add(makeBox(0.12, 0.92, 4.1, mats.trioBlueGlass, wWfx - 1.28, y - 0.45, bz, false));
-        group.add(makeBox(0.14, 0.08, 4.14, mats.chromeTrim, wWfx - 1.28, y + 0.02, bz, false));
-        group.add(makeBox(0.22, 1.8, 3.2, mats.damasWindowGreen, wWfx - 0.02, y + 0.12, bz, false));
+    // White double louvered utility doors on far South edge of podium wall
+    group.add(makeBox(0.18, 2.45, 2.1, mats.louverDoor, wWfx - 1.12, 1.32, 6.4, false));
+
+    // SIGNATURE TWIN FULL-HEIGHT VERTICAL TEAL-BLUE REFLECTIVE GLASS CURTAIN STRIPS down dead center!
+    for (const gz of [-1.25, 1.25]) {
+      group.add(makeBox(0.32, h - 4.8, 1.55, mats.trioBlueGlass, wWfx - 0.16, 4.6 + (h - 4.8) / 2, gz, false));
+    }
+    // Slim central peach-tan vertical divider pier between the twin glass strips
+    group.add(makeBox(0.38, h - 4.5, 0.92, mats.apricotPeachStucco, wWfx - 0.18, 4.5 + (h - 4.5) / 2, 0, false));
+
+    // 11 stacked upper residential floors: horizontal glass mullions + symmetrical cantilevered emerald-glass corner balconies
+    for (let f = 0; f < 11; f++) {
+      const y = 6.2 + f * 3.0;
+      for (const gz of [-1.25, 1.25]) {
+        group.add(makeBox(0.36, 0.1, 1.62, mats.chromeTrim, wWfx - 0.18, y - 0.35, gz, false));
+      }
+      for (const bz of [-4.65, 4.65]) {
+        group.add(makeBox(1.35, 0.3, 3.65, mats.damasIvoryStucco, wWfx - 0.58, y - 1.04, bz));
+        group.add(makeBox(0.1, 0.9, 3.58, mats.emeraldBalconyGlass, wWfx - 1.2, y - 0.46, bz, false));
+        group.add(makeBox(0.12, 0.06, 3.62, mats.chromeTrim, wWfx - 1.2, y + 0.0, bz, false));
+        group.add(makeBox(0.22, 1.82, 2.8, mats.damasWindowGreen, wWfx - 0.1, y + 0.12, bz, false));
       }
     }
 

@@ -68,7 +68,7 @@ export const CHARACTER_RADIUS = 0.52;
 const WORLD_MIN_X = -175;
 const WORLD_MAX_X = 188;
 const WORLD_MIN_Z = -135;
-const WORLD_MAX_Z = 165;
+const WORLD_MAX_Z = 330;
 
 /**
  * Spawns the pedestrian on a wide, clear street corridor facing down the block.

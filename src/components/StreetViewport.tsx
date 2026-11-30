@@ -590,7 +590,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         enterWalkMode: (street: StreetGroupId) => {
           // Place character cleanly on the active street corridor when entering Walk Mode
           const isNearActiveStreet =
-            (street === 'street19a' && charState.x < -94 && charState.z > -102 && charState.z < 155) ||
+            (street === 'street19a' && charState.x < -94 && charState.z > -102 && charState.z < 305) ||
             (street === 'street31' && charState.x < -38 && charState.x >= -94 && charState.z > -82 && charState.z < 72) ||
             (street === 'street24' && charState.z < -70) ||
             (street === 'street1' && charState.x >= -38 && charState.x < 24 && charState.z >= -70) ||

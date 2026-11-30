@@ -52,6 +52,13 @@ import {
   buildStreet19ATerracottaTower,
   buildStreet19AWestBoulevardBlocks,
 } from './street19aBuildings';
+import {
+  buildStreet19ACreamCurvedBuilding,
+  buildStreet19ANawaesMarketTower,
+  buildStreet19AParkViewBuilding,
+  buildStreet19ARedWingBuilding,
+  buildStreet19AYellowArabesqueBuilding,
+} from './street19aSouthBuildings';
 import { buildStreetWalkerCharacter, type CharacterRig } from './characterBuilder';
 import {
   buildChevronSign,
@@ -201,9 +208,14 @@ export function buildAlNahdaStreetScene(mats: StreetMaterialLibrary): BuiltStree
   registerAsset('street31_west_peach_curved_building', buildStreet31WestPeachCurved(mats), buildingsGroup, true);
   registerAsset('street31_novo_pharmacy_corner', buildNovoPharmacyCorner(mats), buildingsGroup, true);
 
-  // 19A St Divided Boulevard Landmarks (15 19A St Al Madina Supermarket, 12-story Terracotta Tower & West Boulevard Backdrop)
+  // 19A St Divided Boulevard Landmarks (Al Madina -> Al Manara / Chicky's -> Park View -> Cream Curved -> Red-Wing -> Yellow -> Nawaes Market / 32 St)
   registerAsset('street19a_al_madina_block', buildStreet19AAlMadinaBlock(mats), buildingsGroup, true);
   registerAsset('street19a_terracotta_tower', buildStreet19ATerracottaTower(mats), buildingsGroup, true);
+  registerAsset('street19a_park_view_building', buildStreet19AParkViewBuilding(mats), buildingsGroup, true);
+  registerAsset('street19a_cream_curved_building', buildStreet19ACreamCurvedBuilding(mats), buildingsGroup, true);
+  registerAsset('street19a_red_wing_building', buildStreet19ARedWingBuilding(mats), buildingsGroup, true);
+  registerAsset('street19a_yellow_arabesque_building', buildStreet19AYellowArabesqueBuilding(mats), buildingsGroup, true);
+  registerAsset('street19a_nawaes_market_tower', buildStreet19ANawaesMarketTower(mats), buildingsGroup, true);
   registerAsset('street19a_west_boulevard_blocks', buildStreet19AWestBoulevardBlocks(mats), buildingsGroup, true);
 
   // --- 3. Hero Modular Props & Vehicles ---

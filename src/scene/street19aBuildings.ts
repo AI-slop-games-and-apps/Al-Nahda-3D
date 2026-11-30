@@ -118,103 +118,253 @@ function buildWhiteBoxTruck(mats: StreetMaterialLibrary): THREE.Group {
 }
 
 /**
- * 1. 15 19A St — 5-Story Warm Butter-Yellow Al Madina Supermarket / Al Zwad Grocery Block
- * Immediately south of Street 26 and west of Star Residence (Photos 19-24-31, 19-24-40, 19-24-51).
- * West (-X) face overlooks 19A St Divided Boulevard; North (-Z) face overlooks Street 26!
+ * Helper: builds a 5-sided footprint prism with a 45-degree chamfered NW corner (-hw, -hd)
+ * extruded vertically from y = yBottom to y = yBottom + height.
+ */
+function makeChamferedNWPrism(
+  hw: number,
+  hd: number,
+  chamfer: number,
+  height: number,
+  yBottom: number,
+  mat: THREE.Material,
+  castShadow = true,
+  receiveShadow = true,
+): THREE.Mesh {
+  // 2D shape in (sx = localX, sy = -localZ), CCW so rotateX(-PI/2) yields outward normals
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hd);
+  shape.lineTo(hw, -hd);
+  shape.lineTo(hw, hd);
+  shape.lineTo(-hw + chamfer, hd);
+  shape.lineTo(-hw, hd - chamfer);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = yBottom;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  return mesh;
+}
+
+/**
+ * Helper: builds a 5-sided footprint prism with a 45-degree chamfered SW corner (-hw, +hd)
+ * extruded vertically from y = yBottom to y = yBottom + height.
+ */
+function makeChamferedSWPrism(
+  hw: number,
+  hd: number,
+  chamfer: number,
+  height: number,
+  yBottom: number,
+  mat: THREE.Material,
+  castShadow = true,
+  receiveShadow = true,
+): THREE.Mesh {
+  // 2D shape in (sx = localX, sy = -localZ), CCW so rotateX(-PI/2) yields outward normals.
+  // 3D SW corner (-hw, +hd) is 2D (-hw, -hd).
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + chamfer, -hd);
+  shape.lineTo(hw, -hd);
+  shape.lineTo(hw, hd);
+  shape.lineTo(-hw, hd);
+  shape.lineTo(-hw, -hd + chamfer);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = yBottom;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  return mesh;
+}
+
+/**
+ * 1. 15 19A St — 5-Story Warm Cream-Sand Nawaes Al Madina Supermarket Corner Block
+ * Immediately south of Street 26 and east of 19A St Divided Boulevard, featuring an iconic
+ * 45-degree chamfered NW corner, wrap-around charcoal-slate NAWAES AL MADINA fascia,
+ * central projecting blue-window bay flanked by twin narrow vertical slit shafts with
+ * 3 curved horizontal cream ornamental ribs, and the Street 26 / Community 241 sign.
  */
 export function buildStreet19AAlMadinaBlock(mats: StreetMaterialLibrary): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Street19AAlMadinaSupermarket';
 
-  const w = 15.6;
+  const w = 16.4;
   const h = 18.2;
-  const d = 24.4;
+  const d = 24.6;
   const hw = w / 2;
   const hd = d / 2;
-  const fx = -hw; // West face overlooking 19A St!
-  const fz = -hd; // North face overlooking Street 26!
+  const ch = 5.4; // 45-degree NW corner chamfer leg (chamfer face width = 5.4 * sqrt(2) = 7.64m)
+  const fx = -hw; // West face overlooking 19A St
+  const fz = -hd; // North face overlooking Street 26
 
-  // Ground retail plinth & main 5-story warm butter-yellow stucco body
-  group.add(makeBox(w, 4.1, d, mats.fillerLimestone, 0, 2.05, 0));
-  group.add(makeBox(w, h - 4.1, d, mats.butterYellowStucco, 0, 4.1 + (h - 4.1) / 2, 0));
+  // True 5-sided 45-degree chamfered ground travertine plinth (0..4.15m) & warm cream-sand 4-story upper body
+  group.add(makeChamferedNWPrism(hw, hd, ch, 4.15, 0, mats.fillerLimestone));
+  group.add(makeChamferedNWPrism(hw, hd, ch, h - 4.15, 4.15, mats.p557SandBeige));
 
-  // Projecting cream vertical pilasters dividing the West (19A St) and North (26 St) facades into bays
-  for (const pz of [-11.8, -5.8, 0.2, 6.2, 11.8]) {
-    group.add(makeBox(0.42, h - 3.8, 0.68, mats.damasIvoryStucco, fx - 0.14, 4.0 + (h - 3.8) / 2, pz));
+  // Projecting wrap-around chamfered charcoal-slate canopy lip (y = 2.88..4.26m)
+  group.add(makeChamferedNWPrism(hw + 0.42, hd + 0.42, ch + 0.25, 1.38, 2.88, mats.darkSteel, true, false));
+  group.add(makeChamferedNWPrism(hw + 0.48, hd + 0.48, ch + 0.27, 0.1, 4.24, mats.alNoorWhiteCladding, false, false));
+
+  // === 45-DEGREE CHAMFERED NW CORNER HERO FACADE (facing 19A St / Street 26 Intersection!) ===
+  // Local +Z points outward NW (-0.707, 0, -0.707); local +X runs Left (Street 26) -> Right (19A St)
+  const chamferGroup = new THREE.Group();
+  chamferGroup.position.set(-hw + ch / 2, 0, -hd + ch / 2);
+  chamferGroup.rotation.y = (-3 * Math.PI) / 4;
+
+  // Ground-floor dark glazed supermarket storefront windows & travertine piers across chamfered face
+  chamferGroup.add(makeBox(7.2, 2.85, 0.22, mats.trioDarkGranite, 0, 1.44, 0.04, false));
+  for (const px of [-3.3, -1.2, 1.2, 3.3]) {
+    chamferGroup.add(makeBox(0.45, 2.88, 0.28, mats.fillerLimestone, px, 1.44, 0.08, false));
   }
-  for (const px of [-7.4, -2.4, 2.6, 7.4]) {
-    group.add(makeBox(0.68, h - 3.8, 0.42, mats.damasIvoryStucco, px, 4.0 + (h - 3.8) / 2, fz - 0.14));
+  // Subtle storefront interior glow strips & green/red NMS window emblems
+  for (const gx of [-2.25, 0, 2.25]) {
+    chamferGroup.add(makeBox(1.75, 2.15, 0.08, mats.damasWindowGreen, gx, 1.45, 0.15, false));
+    const nmsDot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 12), mats.deliveryBoxGreen);
+    nmsDot.rotation.x = Math.PI / 2;
+    nmsDot.position.set(gx + 0.48, 2.18, 0.21);
+    chamferGroup.add(nmsDot);
   }
 
-  // Ground-floor dark glazed supermarket storefront along West (19A St) & NW Street 26 corner
-  group.add(makeBox(0.28, 3.05, 20.6, mats.trioDarkGranite, fx - 0.04, 1.55, -0.8, false));
-  group.add(makeBox(11.6, 3.05, 0.28, mats.trioDarkGranite, -1.6, 1.55, fz - 0.04, false));
+  // Hero charcoal-slate "NAWAES AL MADINA supermarket" fascia banner spanning the 45-deg chamfered canopy
+  const chamferSign = new THREE.Mesh(new THREE.PlaneGeometry(8.1, 1.32), mats.alMadinaSupermarketSign);
+  chamferSign.position.set(0, 3.56, 0.48);
+  chamferGroup.add(chamferSign);
 
-  // Vibrant purple-and-white "AL MADINA supermarket · أسواق المدينة سوبرماركت" fascia banners (Photos 19-24-40 & 19-24-51!)
-  const westMainSign = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 1.42), mats.alMadinaSupermarketSign);
-  westMainSign.rotation.y = -Math.PI / 2;
-  westMainSign.position.set(fx - 0.22, 3.48, -4.6);
-  group.add(westMainSign);
-  group.add(makeBox(0.2, 1.52, 11.6, mats.darkSteel, fx - 0.1, 3.48, -4.6, false));
+  // Upper 4 floors on chamfered corner face:
+  // 1. Central projecting rectangular bay pier with wide 2-pane blue-tinted windows
+  chamferGroup.add(makeBox(2.45, h - 4.2, 0.68, mats.damasIvoryStucco, 0, 4.2 + (h - 4.2) / 2, 0.34));
+  // 2. Outer stepped vertical framing pilasters
+  for (const px of [-3.45, 3.45]) {
+    chamferGroup.add(makeBox(0.68, h - 4.2, 0.42, mats.damasIvoryStucco, px, 4.2 + (h - 4.2) / 2, 0.2));
+  }
+  // 3. Twin full-height narrow recessed vertical slit window shafts flanking the central bay
+  for (const sx of [-1.76, 1.76]) {
+    chamferGroup.add(makeBox(0.48, h - 4.6, 0.24, mats.trioDarkGranite, sx, 4.3 + (h - 4.6) / 2, 0.06, false));
+    for (let paneY = 4.9; paneY < h - 0.6; paneY += 0.72) {
+      chamferGroup.add(makeBox(0.4, 0.56, 0.14, mats.alNoorCobaltGlass, sx, paneY, 0.15, false));
+      chamferGroup.add(makeBox(0.48, 0.08, 0.18, mats.damasIvoryStucco, sx, paneY + 0.34, 0.16, false));
+    }
+  }
+  // 4. Wide 2-pane blue-tinted windows with horizontal transom bars on each floor of central bay
+  for (let f = 0; f < 4; f++) {
+    const wy = 5.85 + f * 3.05;
+    chamferGroup.add(makeBox(1.88, 1.56, 0.16, mats.alNoorCobaltGlass, 0, wy, 0.66, false));
+    chamferGroup.add(makeBox(1.94, 0.08, 0.2, mats.damasIvoryStucco, 0, wy + 0.32, 0.7, false));
+    chamferGroup.add(makeBox(0.08, 1.15, 0.2, mats.damasIvoryStucco, 0, wy - 0.2, 0.7, false));
+    chamferGroup.add(makeBox(2.05, 0.12, 0.24, mats.fillerLimestone, 0, wy - 0.82, 0.72, false));
+  }
 
-  const westSouthSign = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.38), mats.alMadinaSupermarketSign);
-  westSouthSign.rotation.y = -Math.PI / 2;
-  westSouthSign.position.set(fx - 0.22, 3.48, 6.2);
-  group.add(westSouthSign);
-  group.add(makeBox(0.2, 1.48, 8.4, mats.darkSteel, fx - 0.1, 3.48, 6.2, false));
+  // 5. SIGNATURE 3 CURVED HORIZONTAL CREAM ARCHITECTURAL PIPE RIBS bridging across both vertical slit shafts!
+  for (const side of [-1, 1]) {
+    for (const ry of [7.15, 7.56, 7.97]) {
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(side * 1.18, ry, 0.64),
+        new THREE.Vector3(side * 1.82, ry, 0.82),
+        new THREE.Vector3(side * 2.48, ry, 0.38),
+      );
+      const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.055, 8, false);
+      const tube = new THREE.Mesh(tubeGeo, mats.damasIvoryStucco);
+      tube.castShadow = true;
+      chamferGroup.add(tube);
+    }
+  }
 
-  const northSign = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 1.42), mats.alMadinaSupermarketSign);
+  // Right-edge street props: Silver flyer-covered electrical/AC utility cabinet on dark-green plinth + black bicycle
+  chamferGroup.add(makeBox(1.85, 0.28, 0.95, mats.treeFoliage, 2.05, 0.14, 0.72));
+  chamferGroup.add(makeBox(1.62, 1.52, 0.76, mats.alNoorWhiteCladding, 2.05, 1.04, 0.72));
+  chamferGroup.add(makeBox(1.52, 1.25, 0.06, mats.fillerLimestone, 2.05, 1.06, 1.11, false));
+  const madinaBike = new THREE.Group();
+  madinaBike.position.set(2.1, 0, 1.32);
+  for (const bx of [-0.5, 0.5]) {
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 14), mats.tireRubber);
+    wheel.position.set(bx, 0.34, 0);
+    madinaBike.add(wheel);
+  }
+  madinaBike.add(makeBox(1.0, 0.06, 0.06, mats.darkSteel, 0, 0.6, 0, false));
+  madinaBike.add(makeBox(0.38, 0.28, 0.34, mats.deliveryBoxBlue, 0.45, 0.82, 0));
+  chamferGroup.add(madinaBike);
+
+  // Iconic Dubai Bilingual White Street Sign: "شارع 26 Street | المنطقة 241 COMMUNITY" at right chamfer edge!
+  const s26Sign = new THREE.Group();
+  s26Sign.position.set(3.85, 0, 1.45);
+  for (const px of [-0.42, 0.42]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.25, 8), mats.darkSteel);
+    post.position.set(px, 1.125, 0);
+    s26Sign.add(post);
+  }
+  const s26Board = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.66), mats.street26CommunitySign);
+  s26Board.position.set(0, 2.08, 0.05);
+  s26Sign.add(s26Board);
+  s26Sign.add(makeBox(1.78, 0.69, 0.05, mats.darkSteel, 0, 2.08, 0.02, false));
+  chamferGroup.add(s26Sign);
+
+  group.add(chamferGroup);
+
+  // === FLANKING NORTH (Street 26) & WEST (19A St) WINGS ===
+  // Ground dark glazed storefront on North (Street 26) & 19A St NW corner + central residential arched lobby, white security grilles & underground garage opening
+  group.add(makeBox(w - ch - 0.8, 2.85, 0.24, mats.trioDarkGranite, ch / 2, 1.44, fz - 0.04, false));
+  const northSign = new THREE.Mesh(new THREE.PlaneGeometry(w - ch + 0.1, 1.32), mats.alMadinaArabicSign);
   northSign.rotation.y = Math.PI;
-  northSign.position.set(-2.4, 3.48, fz - 0.22);
+  northSign.position.set(ch / 2, 3.56, fz - 0.45);
   group.add(northSign);
-  group.add(makeBox(9.8, 1.52, 0.2, mats.darkSteel, -2.4, 3.48, fz - 0.1, false));
 
-  // Outdoor supermarket produce display crates & white steel sidewalk safety bollards along 19A St frontage!
-  for (const cz of [-8.2, -5.8, -3.4, 3.8, 6.2]) {
-    group.add(makeBox(0.85, 0.78, 1.55, mats.palmTeakWood, fx - 0.72, 0.42, cz));
-    group.add(
-      makeBox(
-        0.72,
-        0.18,
-        1.35,
-        cz < 0 ? mats.deliveryBoxGreen : mats.deliveryBoxOrange,
-        fx - 0.72,
-        0.88,
-        cz,
-        false,
-      ),
-    );
+  // NW retail wing of West face (Al Madina Supermarket) + central arched dark lobby + underground garage portal + white mesh security grilles
+  group.add(makeBox(0.24, 2.85, 6.2, mats.trioDarkGranite, fx - 0.04, 1.44, -4.1, false));
+  const westSouthSign = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.32), mats.alMadinaSupermarketSign);
+  westSouthSign.rotation.y = -Math.PI / 2;
+  westSouthSign.position.set(fx - 0.45, 3.56, -4.0);
+  group.add(westSouthSign);
+
+  // Central dark recessed residential entrance lobby & rectangular underground garage opening
+  group.add(makeBox(1.8, 3.0, 3.8, mats.trioDarkGranite, fx + 0.72, 1.5, 1.2, false));
+  group.add(makeBox(1.9, 2.75, 2.8, mats.trioDarkGranite, fx + 0.76, 1.38, 6.8, false));
+  // White diamond-lattice ground-floor security grilles along the south half of West plinth
+  for (const gz of [4.2, 9.6, 11.4]) {
+    group.add(makeBox(0.22, 1.95, 1.65, mats.podiumMeshGrille, fx - 0.04, 1.42, gz, false));
   }
-  for (let i = 0; i < 8; i++) {
-    const bz = -10.2 + i * 2.9;
+
+  // Projecting cream vertical pilasters along West (19A St) and North (Street 26) wings outside the chamfer
+  for (const pz of [-6.4, -0.8, 4.8, 10.6]) {
+    group.add(makeBox(0.48, h - 4.0, 0.78, mats.damasIvoryStucco, fx - 0.18, 4.1 + (h - 4.0) / 2, pz));
+  }
+  for (const px of [-2.2, 2.8, 7.6]) {
+    group.add(makeBox(0.68, h - 4.1, 0.42, mats.damasIvoryStucco, px, 4.15 + (h - 4.1) / 2, fz - 0.14));
+  }
+
+  // White sidewalk safety bollards along southern 19A St frontage
+  for (let i = 0; i < 6; i++) {
+    const bz = -3.8 + i * 2.9;
     const bollard = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.07, 0.88, 8),
       mats.alNoorWhiteCladding,
     );
-    bollard.position.set(fx - 2.35, 0.44, bz);
+    bollard.position.set(fx - 2.15, 0.44, bz);
     group.add(bollard);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.1, 8), mats.barrierRed);
-    band.position.set(fx - 2.35, 0.72, bz);
+    band.position.set(fx - 2.15, 0.72, bz);
     group.add(band);
   }
 
-  // 4 Upper Residential Floors: crisp recessed teal windows + inset balconies with emerald glass rails!
+  // 4 Upper Residential Floors along West (19A St), North (Street 26), East & South wings
   for (let f = 0; f < 4; f++) {
-    const y = 5.65 + f * 3.05;
+    const y = 5.75 + f * 3.05;
 
-    // Horizontal cream floor stringcourse molding
-    group.add(makeBox(w + 0.36, 0.2, d + 0.36, mats.damasIvoryStucco, 0, y - 1.24, 0, false));
+    // 5-sided horizontal cream floor stringcourse molding wrapping the chamfer cleanly
+    group.add(makeChamferedNWPrism(hw + 0.16, hd + 0.16, ch + 0.08, 0.2, y - 1.32, mats.damasIvoryStucco, false, false));
 
-    // West (19A St) face: alternating inset balcony bays & paired teal punched windows
-    for (const [idx, bz] of [-8.8, -2.8, 3.2, 9.0].entries()) {
+    // West (19A St) wing south of chamfer: recessed frosted-green glass balconies & paired windows
+    for (const [idx, bz] of [-3.4, 2.7, 8.8].entries()) {
       if (idx === 0 || idx === 2) {
-        // Inset balcony bay with pale yellow parapet & emerald glass balustrade strip
         group.add(makeBox(0.32, 1.95, 4.1, mats.trioDarkGranite, fx + 0.04, y + 0.12, bz, false));
-        group.add(makeBox(0.75, 0.34, 4.5, mats.damasIvoryStucco, fx - 0.28, y - 1.06, bz));
-        group.add(makeBox(0.14, 0.88, 4.35, mats.emeraldBalconyGlass, fx - 0.58, y - 0.48, bz, false));
-        group.add(makeBox(0.16, 0.08, 4.4, mats.chromeTrim, fx - 0.58, y - 0.02, bz, false));
+        group.add(makeBox(0.75, 0.34, 4.45, mats.damasIvoryStucco, fx - 0.28, y - 1.06, bz));
+        group.add(makeBox(0.14, 0.88, 4.3, mats.emeraldBalconyGlass, fx - 0.58, y - 0.48, bz, false));
+        group.add(makeBox(0.16, 0.08, 4.35, mats.chromeTrim, fx - 0.58, y - 0.02, bz, false));
       } else {
-        // Paired recessed teal-green residential windows
         for (const off of [-1.15, 1.15]) {
           group.add(makeBox(0.22, 1.62, 1.55, mats.damasWindowGreen, fx - 0.04, y + 0.16, bz + off, false));
           group.add(makeBox(0.28, 0.12, 1.72, mats.damasIvoryStucco, fx - 0.06, y - 0.68, bz + off, false));
@@ -222,14 +372,13 @@ export function buildStreet19AAlMadinaBlock(mats: StreetMaterialLibrary): THREE.
       }
     }
 
-    // North (Street 26) face: recessed balcony on NW bay + paired teal windows on NE bay (matches Photo 19-24-40!)
-    group.add(makeBox(3.6, 1.92, 0.32, mats.trioDarkGranite, -4.9, y + 0.12, fz + 0.04, false));
-    group.add(makeBox(3.9, 0.32, 0.72, mats.damasIvoryStucco, -4.9, y - 1.06, fz - 0.26));
-    group.add(makeBox(3.8, 0.86, 0.14, mats.emeraldBalconyGlass, -4.9, y - 0.48, fz - 0.56, false));
-    for (const wx of [0.1, 4.9]) {
-      group.add(makeBox(2.4, 1.6, 0.22, mats.damasWindowGreen, wx, y + 0.16, fz - 0.04, false));
-      group.add(makeBox(2.6, 0.12, 0.28, mats.damasIvoryStucco, wx, y - 0.68, fz - 0.06, false));
-    }
+    // North (Street 26) wing east of chamfer: deeply recessed balcony with frosted-green glass + paired windows
+    group.add(makeBox(3.6, 1.92, 0.32, mats.trioDarkGranite, 0.3, y + 0.12, fz + 0.04, false));
+    group.add(makeBox(3.9, 0.32, 0.72, mats.damasIvoryStucco, 0.3, y - 1.06, fz - 0.26));
+    group.add(makeBox(3.8, 0.86, 0.14, mats.emeraldBalconyGlass, 0.3, y - 0.48, fz - 0.56, false));
+    group.add(makeBox(3.85, 0.08, 0.16, mats.chromeTrim, 0.3, y - 0.02, fz - 0.56, false));
+    group.add(makeBox(2.4, 1.6, 0.22, mats.damasWindowGreen, 5.2, y + 0.16, fz - 0.04, false));
+    group.add(makeBox(2.6, 0.12, 0.28, mats.damasIvoryStucco, 5.2, y - 0.68, fz - 0.06, false));
 
     // East (+X) & South (+Z) tidy flanking windows
     for (const bz of [-7.5, -1.5, 4.5, 9.5]) {
@@ -240,13 +389,12 @@ export function buildStreet19AAlMadinaBlock(mats: StreetMaterialLibrary): THREE.
     }
   }
 
-  // Stepped cream rooftop parapet crown, elevator penthouse, cellular telecom masts & UAE flag (Photo 19-24-40!)
-  group.add(makeBox(w + 0.56, 0.95, d + 0.56, mats.damasIvoryStucco, 0, h + 0.48, 0));
-  group.add(makeBox(6.2, 2.1, 6.8, mats.butterYellowStucco, 1.2, h + 1.9, -2.0));
-  // Rooftop telecom antennas
+  // Matching 5-sided chamfered rooftop parapet crown, elevator penthouse, telecom masts & UAE flag
+  group.add(makeChamferedNWPrism(hw + 0.28, hd + 0.28, ch + 0.12, 0.95, h, mats.damasIvoryStucco));
+  group.add(makeBox(6.2, 2.1, 6.8, mats.p557SandBeige, 1.2, h + 1.9, -1.0));
   for (const [ax, az] of [
-    [-4.8, -7.8],
-    [-4.2, 2.2],
+    [-2.8, -6.4],
+    [-4.2, 2.4],
     [3.8, -6.4],
   ]) {
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8), mats.chromeTrim);
@@ -254,78 +402,182 @@ export function buildStreet19AAlMadinaBlock(mats: StreetMaterialLibrary): THREE.
     group.add(mast);
     group.add(makeBox(0.18, 1.1, 0.18, mats.alNoorWhiteCladding, ax, h + 4.0, az, false));
   }
-  // Rooftop UAE flag fluttering on NW parapet (visible above Al Madina Supermarket in Photo 19-24-40!)
   const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 4.6, 8), mats.chromeTrim);
-  flagPole.position.set(-5.8, h + 2.8, -10.2);
+  flagPole.position.set(-4.6, h + 2.8, -8.2);
   group.add(flagPole);
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.05), mats.uaeFlag);
-  flag.position.set(-4.82, h + 4.55, -10.2);
+  flag.position.set(-3.62, h + 4.55, -8.2);
   group.add(flag);
 
   return group;
 }
 
 /**
- * 2. 19A St South 12-Story Warm Apricot-Terracotta High-Rise
- * Rising cleanly south of Al Madina Supermarket along the East side of 19A St
- * (prominent landmark dead-ahead in Photos 19-24-15, 19-24-19, 19-24-40, 19-24-51!).
+ * 2. Al Manara Residence & Chicky's Grill Hut Restaurant (19A St & Street 25 NE Corner)
+ * 12-story dusty salmon-rose terracotta & warm cream-gold landmark tower featuring an iconic
+ * WIDE 45-DEGREE CHAMFERED SW CORNER facing the 19A St / Street 25 intersection:
+ * - Straight West (19A St) face: alternating dusty-rose vertical piers & warm sand-ochre gridded
+ *   window bays above the vibrant red "Chickys Grill Hut Restaurant / مطعم تشيكيز جريل هوت"
+ *   storefront & dark-steel/red outdoor dining enclosure
+ * - 45-degree SW chamfered corner face: wide twin cantilevered cream-tan balconies with emerald
+ *   glass railings split by a slender center divider pier, framed by full-height rose corner piers,
+ *   above the polished granite podium & warm ochre "AL MANARA RESIDENCE | المنارة ريزيدنس" fascia,
+ *   fronting a curved brick corner apron with a red STOP sign & blue RTA solar parking meter!
  */
 export function buildStreet19ATerracottaTower(mats: StreetMaterialLibrary): THREE.Group {
   const group = new THREE.Group();
-  group.name = 'Street19ATerracottaTower';
+  group.name = 'Street19AAlManaraResidence';
 
-  const w = 17.4;
-  const h = 37.5;
-  const d = 19.4;
+  const w = 17.8;
+  const h = 38.2;
+  const d = 27.6;
   const hw = w / 2;
   const hd = d / 2;
-  const fx = -hw; // West face overlooking 19A St!
-  const fz = -hd; // North face visible down 19A St!
+  const ch = 8.4; // 45-deg SW chamfer leg -> chamfer face width = 8.4 * sqrt(2) = 11.88m!
+  const fx = -hw; // West face overlooking 19A St (runs z = -13.8 .. +5.4)
+  const fz = -hd; // North face overlooking Al Madina
+  const sz = hd;  // South face overlooking Street 25 (runs x = -0.5 .. +8.9)
 
-  // Ground stone podium & main 12-story warm apricot-terracotta shaft
-  group.add(makeBox(w + 0.35, 4.2, d + 0.35, mats.kallosBrownStone, 0, 2.1, 0));
-  group.add(makeBox(w, h - 4.2, d, mats.starResTerracotta, 0, 4.2 + (h - 4.2) / 2, 0));
+  // 1. Low dusty-rose stone North garage wall + dark steel sliding parking gate connecting cleanly toward Al Madina
+  group.add(makeBox(w - 1.2, 4.4, 5.6, mats.alGurgRoseTerracotta, 0.4, 2.2, fz - 2.8));
+  group.add(makeBox(1.8, 3.05, 3.2, mats.trioDarkGranite, fx + 0.65, 1.52, fz - 2.8, false));
+  group.add(makeBox(0.14, 2.35, 2.95, mats.darkIronLattice, fx + 0.05, 1.32, fz - 2.8, false));
 
-  // Ground dark lobby & retail arches facing 19A St (-X)
-  group.add(makeBox(0.32, 3.0, 9.6, mats.trioDarkGranite, fx - 0.08, 1.55, 0, false));
-  group.add(makeBox(0.24, 2.45, 2.6, mats.louverDoor, fx - 0.1, 1.4, 7.2, false));
+  // 2. True 5-sided 45-degree SW-chamfered 12-story tower body
+  // Ground granite podium (0..4.2m) + upper dusty-rose & cream-gold residential shaft (4.2..38.2m)
+  group.add(makeChamferedSWPrism(hw, hd, ch, 4.2, 0, mats.alGurgRoseTerracotta));
+  group.add(makeChamferedSWPrism(hw, hd, ch, h - 4.2, 4.2, mats.alGurgRoseTerracotta));
+  // Rooftop stepped cream parapet crown (also 45-deg chamfered!) + elevator penthouse
+  group.add(makeChamferedSWPrism(hw + 0.35, hd + 0.35, ch + 0.15, 0.95, h, mats.damasIvoryStucco));
+  group.add(makeBox(w * 0.44, 2.2, d * 0.4, mats.alGurgRoseTerracotta, 1.6, h + 1.9, -2.5));
 
-  // Central vertical recessed slot on both West (-X) and North (-Z) facades (exact silhouette match to Photo 19-24-40!)
-  group.add(makeBox(0.55, h - 5.2, 4.4, mats.alGurgRoseTerracotta, fx + 0.1, 4.8 + (h - 5.2) / 2, 0, false));
-  group.add(makeBox(4.6, h - 5.2, 0.55, mats.alGurgRoseTerracotta, 0, 4.8 + (h - 5.2) / 2, fz + 0.1, false));
+  // === STRAIGHT WEST (19A ST) FACE: SAND-OCHRE GRIDDED COLUMNS + CHICKY'S GRILL HUT ===
+  // Runs from z = -13.8 to z = +5.4 (19.2m straight frontage right up to the 45-deg SW chamfer!)
+  const westFrontCenterZ = -4.2;
+  // Alternating warm sand-ochre vertical cladding strips between the dusty-rose framing piers
+  for (const colZ of [-10.8, -5.6, -0.4, 3.2]) {
+    const colW = colZ === 3.2 ? 2.4 : 3.2;
+    group.add(makeBox(0.24, h - 4.4, colW, mats.p557SandBeige, fx - 0.08, 4.3 + (h - 4.4) / 2, colZ));
+  }
+  // Bright-red "Chickys Grill Hut Restaurant" ground storefront & outdoor patio along straight 19A St face
+  const chkZ = -3.8;
+  const chkLen = 15.2;
+  group.add(makeBox(0.95, 4.15, chkLen, mats.barrierRed, fx - 0.44, 2.075, chkZ));
+  const chkSign = new THREE.Mesh(new THREE.PlaneGeometry(chkLen - 0.4, 1.15), mats.chickysGrillSign);
+  chkSign.rotation.y = -Math.PI / 2;
+  chkSign.position.set(fx - 0.94, 3.38, chkZ);
+  group.add(chkSign);
+  // Dark glazed restaurant windows + red bottom wainscot panel on south end
+  group.add(makeBox(0.22, 2.45, 9.6, mats.trioDarkGranite, fx - 0.88, 1.32, chkZ - 2.2, false));
+  group.add(makeBox(0.18, 0.42, 4.4, mats.alNoorWhiteCladding, fx - 0.9, 2.42, chkZ + 5.0, false));
+  // Dark-steel outdoor dining awning & waist-high red patio enclosure outside Chicky's
+  const patioOutX = fx - 2.35;
+  group.add(makeBox(1.65, 0.12, 8.8, mats.palmBlackSteel, fx - 1.72, 2.55, chkZ - 2.2));
+  for (const pz of [chkZ - 6.5, chkZ - 3.6, chkZ - 0.7, chkZ + 2.1]) {
+    group.add(makeBox(0.09, 2.55, 0.09, mats.palmBlackSteel, patioOutX, 1.275, pz));
+  }
+  group.add(makeBox(0.14, 0.98, 8.7, mats.barrierRed, patioOutX, 0.49, chkZ - 2.2));
+  group.add(makeBox(1.45, 0.98, 0.14, mats.barrierRed, fx - 1.65, 0.49, chkZ - 6.5));
+  group.add(makeBox(1.45, 0.98, 0.14, mats.barrierRed, fx - 1.65, 0.49, chkZ + 2.1));
 
-  // 11 Upper Residential Floors
+  // === 45-DEGREE SW CHAMFERED HERO CORNER FACADE ("AL MANARA RESIDENCE") ===
+  // Midpoint: (-hw + ch/2, 0, hd - ch/2); rotation.y = -Math.PI/4 makes local +Z point SW (-0.707, 0, +0.707)!
+  const chamferGroup = new THREE.Group();
+  chamferGroup.position.set(-hw + ch / 2, 0, hd - ch / 2);
+  chamferGroup.rotation.y = -Math.PI / 4;
+
+  // Slightly recessed cream-ivory backing wall on the chamfer behind the wide balconies (y = 4.2..h)
+  chamferGroup.add(makeBox(9.8, h - 4.2, 0.25, mats.damasIvoryStucco, 0, 4.2 + (h - 4.2) / 2, -0.06, false));
+  // Full-height dusty-rose corner framing pilasters on both edges of the 45-deg chamfer
+  for (const px of [-5.45, 5.45]) {
+    chamferGroup.add(makeBox(1.15, h, 0.62, mats.alGurgRoseTerracotta, px, h / 2, 0.16));
+  }
+  // Projecting warm ochre-beige chamfered ground fascia beam ("AL MANARA RESIDENCE | المنارة ريزيدنس")
+  chamferGroup.add(makeBox(11.9, 1.18, 0.85, mats.p557SandBeige, 0, 3.68, 0.34));
+  const manaraSign = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 1.05), mats.alManaraSign);
+  manaraSign.position.set(0, 3.68, 0.78);
+  chamferGroup.add(manaraSign);
+
+  // Ground-floor recessed dark-glass residential lobby with marble stairs (left-center) & solid granite pier (right)
+  chamferGroup.add(makeBox(4.8, 3.05, 0.35, mats.trioDarkGranite, -1.6, 1.52, -0.02, false));
+  chamferGroup.add(makeBox(3.4, 2.5, 0.14, mats.alNoorCobaltGlass, -1.6, 1.48, 0.16, false));
+  chamferGroup.add(makeBox(4.6, 0.34, 1.05, mats.fillerLimestone, -1.6, 0.17, 0.55));
+  // Solid polished terracotta-granite right pier with red/white "TO LET" plaque & cream louvered utility door
+  chamferGroup.add(makeBox(3.6, 3.1, 0.38, mats.alGurgRoseTerracotta, 3.1, 1.55, 0.14));
+  chamferGroup.add(makeBox(1.05, 0.82, 0.06, mats.alNoorToLetSign, 2.6, 2.25, 0.36, false));
+  chamferGroup.add(makeBox(1.1, 2.35, 0.14, mats.louverDoor, 4.95, 1.18, 0.22, false));
+
+  // Twin vertical stacks of wide cantilevered cream-tan emerald-glass balconies across all 11 upper floors!
+  // Slender central vertical divider pier splitting left & right balconies
+  chamferGroup.add(makeBox(0.46, h - 4.2, 1.25, mats.alGurgRoseTerracotta, 0, 4.2 + (h - 4.2) / 2, 0.62));
   for (let f = 0; f < 11; f++) {
-    const y = 6.0 + f * 2.88;
-
-    // West (19A St) face: central recessed balcony + flanking bronze-tinted square windows with pale cream sills
-    group.add(makeBox(0.65, 0.28, 4.3, mats.damasIvoryStucco, fx - 0.15, y - 0.96, 0));
-    group.add(makeBox(0.14, 0.78, 4.2, mats.trioBlueGlass, fx - 0.4, y - 0.44, 0, false));
-    for (const wz of [-6.4, -4.0, 4.0, 6.4]) {
-      group.add(makeBox(0.22, 1.48, 1.55, mats.alGurgWindowBrown, fx - 0.04, y + 0.14, wz, false));
-      group.add(makeBox(0.28, 0.12, 1.72, mats.damasIvoryStucco, fx - 0.06, y - 0.66, wz, false));
-    }
-
-    // North (-Z face seen prominently down 19A St!): central recessed balcony column + flanking twin window columns
-    group.add(makeBox(4.4, 0.28, 0.65, mats.damasIvoryStucco, 0, y - 0.96, fz - 0.15));
-    group.add(makeBox(4.3, 0.78, 0.14, mats.trioBlueGlass, 0, y - 0.44, fz - 0.4, false));
-    for (const wx of [-5.8, -3.5, 3.5, 5.8]) {
-      group.add(makeBox(1.55, 1.48, 0.22, mats.alGurgWindowBrown, wx, y + 0.14, fz - 0.04, false));
-      group.add(makeBox(1.72, 0.12, 0.28, mats.damasIvoryStucco, wx, y - 0.66, fz - 0.06, false));
-    }
-
-    // South (+Z) & East (+X) tidy gridded windows
-    for (const wx of [-5.0, 0, 5.0]) {
-      group.add(makeBox(1.8, 1.45, 0.2, mats.alGurgWindowBrown, wx, y + 0.14, hd + 0.04, false));
-    }
-    for (const wz of [-5.2, 0, 5.2]) {
-      group.add(makeBox(0.2, 1.45, 1.8, mats.alGurgWindowBrown, hw + 0.04, y + 0.14, wz, false));
+    const y = 6.0 + f * 2.92;
+    // Wide cantilevered cream-tan balcony floor slab & solid warm-tan parapet band
+    chamferGroup.add(makeBox(10.0, 0.34, 1.25, mats.damasIvoryStucco, 0, y - 1.08, 0.62));
+    chamferGroup.add(makeBox(9.85, 0.56, 0.18, mats.p557SandBeige, 0, y - 0.68, 1.18));
+    // Emerald-tinted top safety glass rail + sleek top cap
+    chamferGroup.add(makeBox(9.85, 0.46, 0.1, mats.emeraldBalconyGlass, 0, y - 0.18, 1.18, false));
+    chamferGroup.add(makeBox(9.9, 0.06, 0.14, mats.alNoorWhiteCladding, 0, y + 0.06, 1.18, false));
+    // Recessed sliding balcony windows on left & right bays
+    for (const bx of [-2.6, 2.6]) {
+      chamferGroup.add(makeBox(3.6, 1.82, 0.18, mats.damasWindowGreen, bx, y + 0.08, 0.05, false));
     }
   }
 
-  // Stepped terracotta & cream rooftop cornice + penthouse core
-  group.add(makeBox(w + 0.65, 1.0, d + 0.65, mats.damasIvoryStucco, 0, h + 0.5, 0));
-  group.add(makeBox(w * 0.45, 2.2, d * 0.45, mats.starResTerracotta, 0, h + 1.9, 0));
+  // Iconic SW Corner Street Furniture right in front of the 45-degree Al Manara Residence entrance:
+  // 1. Blue-and-silver Dubai RTA solar parking meter
+  const meter = new THREE.Group();
+  meter.position.set(-0.6, 0.18, 3.6);
+  meter.add(makeBox(0.42, 0.08, 0.42, mats.curbstone, 0, 0.04, 0, false));
+  meter.add(makeBox(0.24, 0.72, 0.24, mats.chromeTrim, 0, 0.44, 0));
+  meter.add(makeBox(0.38, 1.08, 0.3, mats.alNoorCobaltGlass, 0, 1.25, 0));
+  meter.add(makeBox(0.06, 0.42, 0.06, mats.chromeTrim, 0, 1.98, 0, false));
+  const solarCap = makeBox(0.52, 0.05, 0.38, mats.alNoorWhiteCladding, 0, 2.2, 0);
+  solarCap.rotation.x = 0.22;
+  meter.add(solarCap);
+  chamferGroup.add(meter);
+
+  // 2. Red octagonal STOP sign facing drivers turning off Street 25 onto 19A St
+  const stopGroup = new THREE.Group();
+  stopGroup.position.set(-1.95, 0.18, 4.9);
+  const stopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 2.35, 8), mats.chromeTrim);
+  stopPole.position.y = 1.175;
+  stopGroup.add(stopPole);
+  const stopOct = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.74), mats.stopSign);
+  stopOct.position.set(0, 2.38, 0.04);
+  stopGroup.add(stopOct);
+  chamferGroup.add(stopGroup);
+
+  group.add(chamferGroup);
+
+  // === 11 UPPER RESIDENTIAL FLOORS ON STRAIGHT WEST (19A ST), NORTH, SOUTH (ST 25) & EAST FACES ===
+  for (let f = 0; f < 11; f++) {
+    const y = 6.0 + f * 2.92;
+
+    // Straight West (19A St) face above Chicky's: recessed far-north balcony slot + 3 gridded ochre window columns
+    group.add(makeBox(0.42, 2.12, 3.0, mats.trioDarkGranite, fx + 0.06, y + 0.04, -10.8, false));
+    group.add(makeBox(0.54, 0.28, 3.1, mats.p557SandBeige, fx - 0.22, y - 0.98, -10.8));
+    group.add(makeBox(0.12, 0.78, 3.0, mats.emeraldBalconyGlass, fx - 0.44, y - 0.46, -10.8, false));
+    for (const wz of [-6.4, -4.8, -1.2, 0.4, 3.2]) {
+      group.add(makeBox(0.24, 1.38, 1.18, mats.alNoorCobaltGlass, fx - 0.24, y + 0.14, wz, false));
+    }
+
+    // North (-Z overlooking Al Madina) windows
+    for (const wx of [-5.2, -1.6, 2.0, 5.6]) {
+      group.add(makeBox(1.65, 1.48, 0.22, mats.alGurgWindowBrown, wx, y + 0.12, fz - 0.04, false));
+    }
+    // Straight South (Street 25, +Z, x = -0.5..+8.9) windows east of the 45-deg chamfer
+    for (const wx of [1.4, 4.4, 7.2]) {
+      group.add(makeBox(1.6, 1.45, 0.22, mats.alGurgWindowBrown, wx, y + 0.12, sz + 0.04, false));
+    }
+    // East (+X) windows
+    for (const wz of [-9.0, -3.0, 3.0, 9.0]) {
+      group.add(makeBox(0.22, 1.48, 2.1, mats.alGurgWindowBrown, hw + 0.04, y + 0.12, wz, false));
+    }
+  }
+
+  // Keep local helper reference clean
+  void westFrontCenterZ;
 
   return group;
 }
@@ -602,13 +854,133 @@ export function buildStreet19APropsPack(mats: StreetMaterialLibrary): THREE.Grou
   van.rotation.y = vanPt.angleY + Math.PI;
   group.add(van);
 
-  // White Isuzu refrigerated box truck outside Al Madina Supermarket (Photos 19-24-40 & 19-24-51!)
+  // White Isuzu refrigerated box truck outside Al Madina Supermarket
   const truckPt = placeOn19A(0.815, -4.6, 0.025);
   const boxTruck = buildWhiteBoxTruck(mats);
   boxTruck.name = 'street19a_al_madina_box_truck';
   boxTruck.position.set(truckPt.x, truckPt.y, truckPt.z);
   boxTruck.rotation.y = truckPt.angleY + Math.PI;
   group.add(boxTruck);
+
+  // 8. 19A St Landscaped Circular Roundabout Island (west side opposite Jabri, Al Wadi & Peach Curved Building)
+  const roundabout = new THREE.Group();
+  roundabout.name = 'street19a_roundabout_island';
+  roundabout.position.set(-129.0, 0, 26.0);
+  // Wide asphalt apron + raised stone curb ring + white gravel landscape bed
+  const rbAsphalt = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.2, 0.04, 28), mats.asphalt);
+  rbAsphalt.position.y = 0.02;
+  rbAsphalt.receiveShadow = true;
+  roundabout.add(rbAsphalt);
+  const rbCurb = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.8, 0.24, 24), mats.curbstone);
+  rbCurb.position.y = 0.12;
+  rbCurb.receiveShadow = true;
+  roundabout.add(rbCurb);
+  const rbGravel = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.26, 24), mats.gravelYard);
+  rbGravel.position.y = 0.13;
+  rbGravel.receiveShadow = true;
+  roundabout.add(rbGravel);
+  // Sweeping inner green manicured hedge arc + feathery tan-pink ornamental grass tufts
+  const rbHedge = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.55, 8, 22), mats.treeFoliageLight);
+  rbHedge.rotation.x = Math.PI / 2;
+  rbHedge.scale.set(1, 1, 0.55);
+  rbHedge.position.y = 0.42;
+  roundabout.add(rbHedge);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const tuft = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.68, 0),
+      i % 2 === 0 ? mats.alGurgRoseTerracotta : mats.starResTerracotta,
+    );
+    tuft.scale.set(1.15, 0.72, 1.15);
+    tuft.position.set(Math.cos(a) * 3.8, 0.52, Math.sin(a) * 3.8);
+    roundabout.add(tuft);
+  }
+  // Young ornamental desert trees on the roundabout verge
+  for (const [tx, tz, sc] of [
+    [2.2, -2.5, 0.62],
+    [-2.8, 1.8, 0.56],
+  ]) {
+    const rbTree = buildParkTree(mats, sc);
+    rbTree.position.set(tx, 0.22, tz);
+    roundabout.add(rbTree);
+  }
+  // Bilingual white Dubai roundabout street sign pole
+  const rbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.7, 8), mats.chromeTrim);
+  rbPole.position.set(4.5, 1.45, -1.2);
+  roundabout.add(rbPole);
+  const rbSign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.52), mats.street26CommunitySign);
+  rbSign.position.set(4.5, 2.45, -1.2);
+  rbSign.rotation.y = Math.PI / 2;
+  roundabout.add(rbSign);
+  group.add(roundabout);
+
+  // 9. 19A St South Extension Boulevard Lamps, Landscaped Median Trees & Vehicles (Al Manara -> Park View -> Red-Wing -> Nawaes Market / 32 St)
+  for (const [idx, lz] of [164, 198, 232, 254, 298].entries()) {
+    const lamp = buildBoulevardDualLamp(mats);
+    lamp.name = `street19a_south_lamp_${idx + 1}`;
+    lamp.position.set(-114.5, 0.2, lz);
+    group.add(lamp);
+  }
+  for (const [idx, tz] of [156, 178, 192, 214, 228, 250, 264].entries()) {
+    const tree = buildParkTree(mats, 0.5 + (idx % 3) * 0.08);
+    tree.name = `street19a_south_median_tree_${idx + 1}`;
+    tree.position.set(-114.5 + (idx % 2 === 0 ? -0.35 : 0.35), 0.2, tz);
+    tree.rotation.y = idx * 0.9;
+    group.add(tree);
+
+    const bush = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.44, 0),
+      idx % 2 === 0 ? mats.treeFoliage : mats.treeFoliageLight,
+    );
+    bush.scale.set(1.2, 0.62, 1.2);
+    bush.position.set(-114.5 + (idx % 2 === 0 ? 0.65 : -0.65), 0.42, tz + 1.2);
+    group.add(bush);
+  }
+  // Contextual vehicles along 19A St South (outside Chicky's, Al Manara, Park View, Red-Wing, Butter-Yellow & 32 Street)
+  const southVehicles: [
+    number,
+    number,
+    'suv_white' | 'suv_maroon' | 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'sedan_beige',
+    number,
+  ][] = [
+    [-106.2, 114.5, 'suv_white', 0],
+    [-108.5, 134.0, 'suv_maroon', Math.PI],
+    [-106.4, 174.0, 'sedan_silver', 0],
+    [-106.0, 213.5, 'suv_white', 0],
+    [-108.4, 221.0, 'sedan_white', 0],
+    [-106.2, 232.0, 'sedan_charcoal', 0],
+    [-107.8, 281.0, 'sedan_white', -0.45],
+  ];
+  southVehicles.forEach(([vx, vz, variant, rotY], idx) => {
+    const car = buildVehicle(mats, variant);
+    car.name = `street19a_south_vehicle_${idx + 1}`;
+    car.position.set(vx, 0.025, vz);
+    car.rotation.y = rotY;
+    group.add(car);
+  });
+
+  // Opposite West-side 19A St South backdrop blocks (Ahmed Farooq Al Awar / Al Mutaiwee / Park One Bldg along x = -142)
+  const westSouthBlocks: [number, number, number, number, THREE.Material][] = [
+    [138, 17, 24, 24, mats.damasIvoryStucco],
+    [174, 17, 22, 22, mats.p557SandBeige],
+    [210, 17, 26, 26, mats.fillerLimestone],
+    [248, 18, 24, 28, mats.p531TaupeStucco],
+  ];
+  westSouthBlocks.forEach(([bz, bw, bd, bh, bodyMat], idx) => {
+    const blk = new THREE.Group();
+    blk.name = `street19a_west_south_block_${idx + 1}`;
+    blk.position.set(-140.5, 0, bz);
+    blk.add(makeBox(bw, bh, bd, bodyMat, 0, bh / 2, 0));
+    blk.add(makeBox(bw + 0.4, 0.75, bd + 0.4, mats.alNoorWhiteCladding, 0, bh + 0.38, 0));
+    const floors = Math.floor((bh - 4) / 3.1);
+    for (let f = 0; f < floors; f++) {
+      const fy = 4.8 + f * 3.1;
+      for (const wz of [-bd * 0.34, 0, bd * 0.34]) {
+        blk.add(makeBox(0.22, 1.48, bd * 0.22, mats.damasWindowGreen, bw / 2 + 0.05, fy, wz, false));
+      }
+    }
+    group.add(blk);
+  });
 
   return group;
 }

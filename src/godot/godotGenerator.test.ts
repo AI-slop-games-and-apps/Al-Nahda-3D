@@ -121,7 +121,7 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 42);
+  assert.equal(STREET_ASSETS.length, 47);
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street1'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street2'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street24'));
@@ -142,6 +142,11 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_novo_pharmacy_corner'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_al_madina_block'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_terracotta_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_park_view_building'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_cream_curved_building'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_red_wing_building'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_yellow_arabesque_building'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_nawaes_market_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_boulevard_blocks'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_props_and_vehicles'));
 
@@ -318,6 +323,14 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
       `19A St East carriageway at t=${t} (${laneX.toFixed(1)}, ${laneZ.toFixed(1)}) should be open for walking`,
     );
   }
+  // Verify 19A St South extension East carriageway (Al Manara -> Park View -> Red-Wing -> Nawaes Market / 32 St) is walkable
+  for (const sz of [145, 165, 192, 217, 240, 265, 282]) {
+    assert.equal(
+      isPositionBlocked(-108.4, sz, colliders),
+      false,
+      `19A St South extension at z=${sz} should be open for walking`,
+    );
+  }
 
   // Walk forward south along Street 35 for 1 second (20 steps of 0.05s)
   let state = s2Start;
@@ -356,8 +369,13 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   assert.equal(isPositionBlocked(-86.7, 35.0, colliders), true);
   assert.equal(isPositionBlocked(-87.2, 51.0, colliders), true);
   assert.equal(isPositionBlocked(-70, 96, colliders), true);
-  assert.equal(isPositionBlocked(-90.5, 95.5, colliders), true);
+  assert.equal(isPositionBlocked(-90.4, 92.2, colliders), true);
   assert.equal(isPositionBlocked(-90.0, 125.0, colliders), true);
+  assert.equal(isPositionBlocked(-90.0, 159.2, colliders), true);
+  assert.equal(isPositionBlocked(-90.0, 191.5, colliders), true);
+  assert.equal(isPositionBlocked(-90.0, 217.5, colliders), true);
+  assert.equal(isPositionBlocked(-90.0, 240.0, colliders), true);
+  assert.equal(isPositionBlocked(-90.0, 263.5, colliders), true);
   assert.equal(isPositionBlocked(-150.0, 102.0, colliders), true);
 
   // Open gravel parking lot between Al Madar 4 and Rashid Al Bha Blue Building (19A St <-> Street 31) must remain completely open!
