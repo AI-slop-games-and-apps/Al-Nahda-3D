@@ -1,0 +1,6 @@
+{
+  "name": "Al Nahda Street 3D — Godot Asset Studio",
+  "description": "Interactive 3D architectural reconstruction of Al Nahda 2, Dubai street with modular GLB and Godot 4 scene asset export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
