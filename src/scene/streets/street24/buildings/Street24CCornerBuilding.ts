@@ -3,6 +3,10 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
+import { street24LocalToWorld } from '../centerline';
+
+const C_CORNER_POS = street24LocalToWorld(-124.0, 23.6);
+
 /**
  * Street 24 5-Story C-Shaped Corner Commercial Building.
  * Spans from 31 St side lane to 19A St divided boulevard with twin rounded cylindrical corner
@@ -18,11 +22,11 @@ export class Street24CCornerBuilding extends BaseBuilding {
     category: 'building',
     summary:
       '5-story C-shaped sand-beige commercial-residential block between 31 St and 19A St with twin rounded blue-glass corner drums, central arched lobby, Gents Salon, Mobile & Computers, Grocery, Aigen Travels, and Smart Cut.',
-    position: { x: -73.6, y: 0, z: -68.6 },
-    rotationY: -0.22,
+    position: { x: C_CORNER_POS.x, y: 0, z: C_CORNER_POS.z },
+    rotationY: -0.26,
     bounds: { x: 32, y: 20.5, z: 22 },
     focusCamera: { x: -45.5, y: 3.8, z: -88.6 },
-    focusTarget: { x: -73.9, y: 7.4, z: -75.4 },
+    focusTarget: { x: C_CORNER_POS.x, y: 7.4, z: C_CORNER_POS.z - 4.0 },
   };
 
   private addNorthSign(

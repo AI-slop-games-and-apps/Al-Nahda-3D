@@ -45,36 +45,7 @@ export interface FillerBuildingSpec {
 }
 
 export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
-  // ================= EAST NE CORNER (NEXT TO DAR AL SAHIL) =================
-  {
-    id: 'Al_Gurg_212_Building',
-    label: 'Al Gurg 212 Building (Health Hub)',
-    zone: 'east_corner',
-    shape: 'curved_bow',
-    x: 174,
-    z: -48,
-    width: 34,
-    depth: 26,
-    height: 42,
-    rotationY: -0.42,
-    tone: 'alabaster',
-    facadeStyle: 'al_gurg_healthhub',
-  },
-
-  // ================= SOUTH OF 26 ST — FRONT ROW BEHIND CARMEL, MOSQUE, PALM VALLEY & TRIO 2 =================
-  {
-    id: 'Old_Lootah_Building',
-    label: 'Old Lootah Building',
-    zone: 'south_row1',
-    shape: 'u_courtyard',
-    x: 118,
-    z: 96,
-    width: 30,
-    depth: 20,
-    height: 18,
-    rotationY: -0.05,
-    tone: 'limestone',
-  },
+  // ================= SOUTH OF 26 ST — FRONT ROW BEHIND MOSQUE, PALM VALLEY & TRIO 2 =================
   {
     id: 'Al_Dona_Building',
     label: 'Al Dona Building (Curved Terracotta Balcony & Arch Crown)',
@@ -386,8 +357,8 @@ function resolveToneMaterial(mats: BaseMaterialPalette, tone: FillerTone): THREE
 }
 
 /**
- * Surrounding Al Nahda 2 neighborhood building fabric (15 blocks):
- * Al Gurg 212, Old Lootah, Al Dona, Ghantoot Tower, Saeed Al Thani, Saeed Tower, Dar Al Barakah,
+ * Surrounding Al Nahda 2 neighborhood building fabric (13 blocks):
+ * Al Dona, Ghantoot Tower, Saeed Al Thani, Saeed Tower, Dar Al Barakah,
  * Gold 2, Star Residence, Al Madar 4, Mohammad Omar Al Jabri, Al Wadi Residence, plus Street 33 T-junction wall.
  * Owns building-specific leasing banners and Al Wadi signage via `ctx.signage`.
  */
@@ -396,12 +367,12 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
 
   readonly meta: StreetAssetMeta = {
     id: 'neighborhood_filler_blocks',
-    name: 'Adjacent Neighborhood Blocks (15 Blocks)',
+    name: 'Adjacent Neighborhood Blocks (13 Blocks)',
     godotSlug: 'neighborhood_filler_blocks',
     street: 'street2',
     category: 'building',
     summary:
-      '15 surrounding neighborhood blocks (Al Gurg 212, Old Lootah, Al Dona, Saeed Tower, Dar Al Barakah, Gold 2, Star Residence, Al Wasl P545) with open land preserved north of Amman St.',
+      '13 surrounding neighborhood blocks (Al Dona, Ghantoot, Saeed Al Thani, Saeed Tower, Dar Al Barakah, Gold 2, Star Residence, Al Wasl P545) with open land preserved north of Amman St.',
     position: { x: 0, y: 0, z: 0 },
     rotationY: 0,
     bounds: { x: 250, y: 48, z: 240 },
@@ -1064,21 +1035,27 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
     }
 
     if (spec.facadeStyle === 'al_gurg_healthhub') {
-      // Al Gurg 212 Building (HealthHub Clinic & Grand Outlet — Capture33 left)
+      // Al Gurg 212 Building: Amman St North face
+      // + Street 24 South face
       const podH = 5.4;
       const towerH = h - podH;
       this.addBox(ctx, group, w + 0.8, podH, d + 0.8, mats.alNoorWhiteCladding, 0, podH / 2, 0);
-      this.addBox(ctx, group, w, towerH, d, mats.damasIvoryStucco, 0, podH + towerH / 2, 0);
-      this.addBox(ctx, group, w + 0.6, 1.1, d + 0.6, mats.alNoorWhiteCladding, 0, h + 0.55, 0);
+      this.addBox(ctx, group, w, towerH, d, mats.alNoorWhiteCladding, 0, podH + towerH / 2, 0);
+      this.addBox(ctx, group, w + 0.6, 1.1, d + 0.6, mats.alNoorSlateBand, 0, h + 0.55, 0);
 
-      // Tall vertical blue-glass stairwell slot & cantilevered glass balconies on North (-z) Amman St face
-      this.addBox(ctx, group, 3.0, towerH - 0.8, 0.36, mats.alNoorCobaltGlass, -4.2, podH + towerH / 2, -hd - 0.1, false);
+      // Tall vertical blue-glass stairwell slots & cantilevered glass balconies on North (-z) Amman St & South (+z) Street 24 faces
+      this.addBox(ctx, group, 2.8, towerH - 0.8, 0.36, mats.alNoorCobaltGlass, -5.0, podH + towerH / 2, -hd - 0.1, false);
+      this.addBox(ctx, group, 2.8, towerH - 0.8, 0.36, mats.alNoorCobaltGlass, 5.0, podH + towerH / 2, -hd - 0.1, false);
       for (let f = 0; f < 10; f++) {
         const y = podH + 1.9 + f * 3.35;
-        for (const bx of [-11.4, 3.2, 11.4]) {
-          this.addBox(ctx, group, 6.2, 0.34, 1.25, mats.alNoorWhiteCladding, bx, y - 1.1, -hd - 0.48);
-          this.addBox(ctx, group, 6.0, 0.94, 0.14, mats.trioBlueGlass, bx, y - 0.5, -hd - 1.04, false);
-          this.addBox(ctx, group, 5.2, 1.85, 0.22, mats.trioBlueGlass, bx, y + 0.16, -hd - 0.04, false);
+        for (const bx of [-12.6, 0.0, 12.6]) {
+          this.addBox(ctx, group, 6.4, 0.34, 1.25, mats.alNoorWhiteCladding, bx, y - 1.1, -hd - 0.48);
+          this.addBox(ctx, group, 6.2, 0.94, 0.14, mats.trioBlueGlass, bx, y - 0.5, -hd - 1.04, false);
+          this.addBox(ctx, group, 5.4, 1.85, 0.22, mats.trioBlueGlass, bx, y + 0.16, -hd - 0.04, false);
+
+          this.addBox(ctx, group, 6.4, 0.34, 1.15, mats.alNoorWhiteCladding, bx, y - 1.1, hd + 0.44);
+          this.addBox(ctx, group, 6.2, 0.94, 0.14, mats.trioBlueGlass, bx, y - 0.5, hd + 0.96, false);
+          this.addBox(ctx, group, 5.4, 1.85, 0.22, mats.trioBlueGlass, bx, y + 0.16, hd + 0.04, false);
         }
         for (const bz of [-6.0, 0, 6.0]) {
           this.addBox(ctx, group, 0.24, 1.65, 3.8, mats.trioBlueGlass, -hw - 0.08, y + 0.1, bz, false);
@@ -1086,9 +1063,16 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
         }
       }
 
-      // Amman St (-z) Podium: crisp white HealthHub Clinic (+x) & dark charcoal Grand Outlet (-x)
+      // South (+z) Street 24 Podium: iconic long light-grey concrete utility wall with crisp white louvered shutters
+      this.addBox(ctx, group, w + 0.9, 4.6, 0.65, mats.alNoorSlateBand, 0, 2.3, hd + 0.25);
+      for (let lx = -13.5; lx <= 13.5; lx += 3.0) {
+        this.addBox(ctx, group, 2.45, 3.25, 0.22, mats.louverDoor, lx, 1.95, hd + 0.62, false);
+      }
+
+      // Amman St (-z) Retail Strip:
+      // West (-x) -> HealthHub Clinic | GRAND OUTLET | MALABAR GOLD & DIAMONDS | KALYAN JEWELLERS -> East (+x)
       const healthHubMat = ctx.signage.getOrCreate('algurg_healthhub_clinic_sign', {
-        width: 640,
+        width: 512,
         height: 160,
         emissiveColor: 0xe0f2fe,
         dayEmissiveIntensity: 0.12,
@@ -1097,15 +1081,15 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
           c.fillStyle = '#ffffff';
           c.fillRect(0, 0, cw, ch);
           c.fillStyle = '#0284c7';
-          c.fillRect(0, ch - 18, cw, 18);
+          c.fillRect(0, ch - 16, cw, 16);
           c.fillStyle = '#0369a1';
-          c.font = '900 50px sans-serif';
+          c.font = '900 46px sans-serif';
           c.textAlign = 'center';
           c.textBaseline = 'middle';
-          c.fillText('HealthHub Clinic', cw / 2, 58);
+          c.fillText('HealthHub', cw / 2, 58);
           c.fillStyle = '#0f766e';
-          c.font = '700 30px serif';
-          c.fillText('عيادة هيلث هب  •  AL FUTTAIM', cw / 2, 112);
+          c.font = '700 28px serif';
+          c.fillText('عيادة هيلث هب', cw / 2, 112);
         },
       });
       const grandOutletMat = ctx.signage.getOrCreate('algurg_grand_outlet_sign', {
@@ -1120,21 +1104,69 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
           c.fillStyle = '#ef4444';
           c.fillRect(0, 0, cw, 14);
           c.fillStyle = '#ffffff';
-          c.font = '900 48px sans-serif';
+          c.font = '900 46px sans-serif';
           c.textAlign = 'center';
           c.textBaseline = 'middle';
-          c.fillText('GRAND OUTLET', cw / 2, 60);
+          c.fillText('GRAND OUTLET', cw / 2, 62);
           c.fillStyle = '#fda4af';
           c.font = '700 28px serif';
           c.fillText('جراند أوتليت', cw / 2, 114);
         },
       });
+      const malabarMat = ctx.signage.getOrCreate('algurg_malabar_gold_sign', {
+        width: 512,
+        height: 160,
+        emissiveColor: 0xfde68a,
+        dayEmissiveIntensity: 0.12,
+        nightEmissiveIntensity: 0.88,
+        draw: (c, cw, ch) => {
+          c.fillStyle = '#4c1d24';
+          c.fillRect(0, 0, cw, ch);
+          c.strokeStyle = '#d4af37';
+          c.lineWidth = 5;
+          c.strokeRect(5, 5, cw - 10, ch - 10);
+          c.fillStyle = '#fcd34d';
+          c.font = '800 44px serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('MALABAR', cw / 2, 58);
+          c.fillStyle = '#fef3c7';
+          c.font = '700 24px sans-serif';
+          c.fillText('GOLD & DIAMONDS  •  مالابار', cw / 2, 114);
+        },
+      });
+      const kalyanMat = ctx.signage.getOrCreate('algurg_kalyan_jewellers_sign', {
+        width: 512,
+        height: 160,
+        emissiveColor: 0xfde68a,
+        dayEmissiveIntensity: 0.14,
+        nightEmissiveIntensity: 0.9,
+        draw: (c, cw, ch) => {
+          c.fillStyle = '#5c1a1b';
+          c.fillRect(0, 0, cw, ch);
+          c.fillStyle = '#f59e0b';
+          c.fillRect(0, ch - 10, cw, 10);
+          c.fillStyle = '#fde68a';
+          c.font = '800 50px serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('KALYAN', cw / 2, 58);
+          c.fillStyle = '#fef3c7';
+          c.font = '700 30px serif';
+          c.fillText('JEWELLERS  •  كاليان', cw / 2, 114);
+        },
+      });
 
-      this.addPlane(ctx, group, 14.5, 1.75, healthHubMat, 6.2, 4.2, -hd - 0.45, Math.PI);
-      this.addBox(ctx, group, 13.8, 2.95, 0.24, mats.palmInteriorGlow, 6.2, 1.65, -hd - 0.34, false);
-
-      this.addPlane(ctx, group, 12.2, 1.75, grandOutletMat, -9.2, 4.2, -hd - 0.45, Math.PI);
-      this.addBox(ctx, group, 11.4, 2.95, 0.24, mats.trioDarkGranite, -9.2, 1.65, -hd - 0.34, false);
+      const shops: [number, number, THREE.Material, THREE.Material][] = [
+        [-13.5, 8.6, healthHubMat, mats.palmInteriorGlow],
+        [-4.5, 8.6, grandOutletMat, mats.trioDarkGranite],
+        [4.5, 8.6, malabarMat, mats.palmInteriorGlow],
+        [13.5, 8.6, kalyanMat, mats.palmInteriorGlow],
+      ];
+      for (const [sx, sw, signMat, winMat] of shops) {
+        this.addPlane(ctx, group, sw, 1.72, signMat, sx, 4.2, -hd - 0.45, Math.PI);
+        this.addBox(ctx, group, sw - 0.5, 2.95, 0.24, winMat, sx, 1.65, -hd - 0.34, false);
+      }
       return group;
     }
 

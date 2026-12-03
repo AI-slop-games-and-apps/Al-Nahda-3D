@@ -111,11 +111,66 @@ export class DubaiCarmelSchoolBuilding extends BaseBuilding {
     this.addBox(ctx, group, 11.4, 0.12, 0.08, mats.alNoorWhiteCladding, 0, 2.15, lotD / 2, false);
     this.addBox(ctx, group, 11.4, 0.12, 0.08, mats.alNoorWhiteCladding, 0, 0.45, lotD / 2, false);
 
-    // "DUBAI CARMEL SCHOOL" sign on front right wall
+    // Building-owned "BRITISH CURRICULUM FS 2 TO YEAR 13" banner & East wall lettering
+    const britishBannerMat = ctx.signage.getOrCreate('carmel_british_curriculum_banner', {
+      width: 512,
+      height: 160,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#0f3d7a';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#dc2626';
+        c.fillRect(0, 0, cw, 16);
+        c.fillStyle = '#ffffff';
+        c.font = '900 34px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('BRITISH CURRICULUM', cw / 2, 62);
+        c.fillStyle = '#fde047';
+        c.font = '800 32px sans-serif';
+        c.fillText('FS 2 TO YEAR 13', cw / 2, 114);
+      },
+    });
+
+    // "DUBAI CARMEL SCHOOL" sign on front right wall (South 26 St) + East Street wall signage
     this.addBox(ctx, group, 4.8, 1.45, 0.16, mats.alNoorWhiteCladding, 10.6, 1.4, lotD / 2 + 0.24);
     this.addPlane(ctx, group, 4.5, 1.22, carmelSchoolSignMat, 10.6, 1.4, lotD / 2 + 0.34);
 
-    // Green corrugated sports shade awning & tall chain-link fence
+    // Warm tan stacked-stone cladding along East (+X) wall facing East Street, plus signage & beige DEWA substation kiosk
+    this.addBox(ctx, group, 0.56, 2.35, lotD, mats.p557SandBeige, lotW / 2, 1.18, 0);
+    this.addPlane(ctx, group, 7.6, 1.6, carmelSchoolSignMat, lotW / 2 + 0.34, 1.45, 5.5, Math.PI / 2);
+    this.addPlane(ctx, group, 5.2, 1.45, britishBannerMat, lotW / 2 + 0.34, 1.45, 13.0, Math.PI / 2);
+
+    // Beige louvered DEWA electrical substation kiosk at NE corner facing East Street
+    this.addBox(ctx, group, 4.6, 2.95, 5.6, mats.fillerSandstone, lotW / 2 - 2.3, 1.48, -14.8);
+    this.addBox(ctx, group, 4.8, 0.22, 5.8, mats.fillerLimestone, lotW / 2 - 2.3, 3.04, -14.8, false);
+    for (const lz of [-16.2, -13.4]) {
+      this.addBox(ctx, group, 0.18, 2.2, 2.1, mats.louverDoor, lotW / 2 + 0.08, 1.25, lz, false);
+    }
+
+    // Second red-and-green striped playground shade sail visible over the East courtyard
+    for (const [mx, mz] of [
+      [8.0, -17.0],
+      [18.5, -17.0],
+      [8.0, -5.0],
+      [18.5, -5.0],
+    ] as [number, number][]) {
+      this.addCylinder(ctx, group, 0.11, 0.14, 5.4, mats.darkSteel, mx, 2.7, mz, 8);
+    }
+    const eastSail = this.addPlane(
+      ctx,
+      group,
+      11.5,
+      12.5,
+      mats.redGreenSail,
+      13.2,
+      5.2,
+      -11.0,
+      0,
+      -Math.PI / 2 + 0.08,
+    );
+    eastSail.castShadow = true;
+
+    // Green corrugated sports shade awning & tall dark mesh fence along East Street
     const awning = this.addBox(ctx, group, 2.4, 0.14, 24.0, mats.peachGreenScreen, lotW / 2 - 1.3, 3.85, 4.0);
     awning.rotation.z = -0.18;
     for (let fz = -14; fz <= 18; fz += 4.0) {

@@ -246,7 +246,7 @@ export class TigerTowerBuilding extends BaseBuilding {
     this.addBox(ctx, group, w + 0.6, podiumH, d + 0.6, mats.trioDarkGranite, 0, podiumH / 2, 0);
     this.addBox(ctx, group, w + 1.2, 0.45, d + 1.2, mats.trioAluminum, 0, podiumH + 0.18, 0);
 
-    // Dark charcoal granite structural corner piers (matching Capture32)
+    // Dark charcoal granite structural corner piers
     for (const px of [-hw - 0.1, hw + 0.1]) {
       for (const pz of [-hd - 0.1, hd + 0.1]) {
         this.addBox(ctx, group, 1.4, podiumH + 0.4, 1.4, mats.trioDarkGranite, px, podiumH / 2, pz);
@@ -273,7 +273,7 @@ export class TigerTowerBuilding extends BaseBuilding {
       this.addBox(ctx, group, 0.24, 3.05, 3.2, mats.palmInteriorGlow, hw + 0.26, 1.68, gz, false);
     }
 
-    // NE corner (+x, -z) Al Manahool Pharmacy + circular projecting sign (Capture32)
+    // NE corner (+x, -z) Al Manahool Pharmacy + circular projecting sign
     this.addBox(ctx, group, 0.38, 1.65, 5.8, mats.alNoorWhiteCladding, hw + 0.28, 4.35, -6.6);
     this.addPlane(ctx, group, 5.4, 1.45, alManahoolPharmacyMat, hw + 0.5, 4.35, -6.6, Math.PI / 2);
     this.addBox(ctx, group, 0.22, 3.0, 4.8, mats.trioBlueGlass, hw + 0.24, 1.65, -6.6, false);
@@ -298,16 +298,16 @@ export class TigerTowerBuilding extends BaseBuilding {
       }
     }
 
-    // North (-z) Central tall reflective navy-blue glass curtain-wall spine (Capture26 & Capture25)
+    // North (-z) Central tall reflective navy-blue glass curtain-wall spine
     this.addBox(ctx, group, 5.2, towerH - 0.6, 0.42, mats.alNoorCobaltGlass, 0, podiumH + towerH / 2, -hd - 0.12, false);
     for (const sx of [-2.75, 2.75]) {
       this.addBox(ctx, group, 0.42, towerH + 0.6, 0.65, mats.trioAluminum, sx, podiumH + towerH / 2 + 0.2, -hd - 0.16);
     }
 
-    // East (+x) vertical narrow blue-glass stairwell slit on South-East side (Capture32 left)
+    // East (+x) vertical narrow blue-glass stairwell slit on South-East side
     this.addBox(ctx, group, 0.36, towerH - 1.0, 2.2, mats.alNoorCobaltGlass, hw + 0.1, podiumH + towerH / 2, 7.6, false);
 
-    // Protruding curved blue-glass balcony geometries for East (+x) 19A St face (Capture32)
+    // Protruding curved blue-glass balcony geometries for East (+x) 19A St face
     const eastBowSlabGeo = ctx.geometries.trackUnique(
       new THREE.CylinderGeometry(2.35, 2.35, 0.28, 16, 1, false, 0, Math.PI),
     );
@@ -329,7 +329,7 @@ export class TigerTowerBuilding extends BaseBuilding {
         this.addBox(ctx, group, 5.2, 1.85, 0.22, mats.trioBlueGlass, bx, y + 0.15, -hd + 0.04, false);
       }
 
-      // East (+x) 19A St facade: twin stacked rounded blue-glass balconies (Capture32)
+      // East (+x) 19A St facade: twin stacked rounded blue-glass balconies
       for (const bz of [-4.2, 1.8]) {
         const slab = new THREE.Mesh(eastBowSlabGeo, mats.alNoorWhiteCladding);
         slab.position.set(hw - 0.75, y - 1.12, bz);
@@ -342,7 +342,7 @@ export class TigerTowerBuilding extends BaseBuilding {
         this.addBox(ctx, group, 0.22, 1.85, 3.8, mats.trioBlueGlass, hw - 0.02, y + 0.15, bz, false);
       }
 
-      // West (-x) facade facing Nesto Hypermarket: crisp tall blue glass vertical bays (Capture25)
+      // West (-x) facade facing Nesto Hypermarket: crisp tall blue glass vertical bays
       for (const wz of [-6.0, -2.0, 2.0, 6.0]) {
         this.addBox(ctx, group, 0.24, 1.85, 2.6, mats.trioBlueGlass, -hw - 0.08, y + 0.12, wz, false);
       }

@@ -3,6 +3,10 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
+import { street24LocalToWorld } from '../../street24/centerline';
+
+const DAR_AL_SAHIL_POS = street24LocalToWorld(76.1, -25.5);
+
 /**
  * Dar Al Sahil Building — Street 2 North-East Corner (east of the Open Space).
  * 10-story golden-ochre gridded stucco tower with sandstone retaining wall,
@@ -17,11 +21,11 @@ export class DarAlSahilTowerBuilding extends BaseBuilding {
     category: 'building',
     summary:
       '10-story warm golden-ochre gridded building East of the open space beside Al Noor Building 2 with low sandstone retaining wall, white louvered service doors, 6x6 square punched windows, twin upper green ribbon glass bands, and champagne-gold DAR AL SAHIL entrance.',
-    position: { x: 129, y: 0, z: -52 },
-    rotationY: -0.34,
+    position: { x: DAR_AL_SAHIL_POS.x, y: 0, z: DAR_AL_SAHIL_POS.z },
+    rotationY: -0.26,
     bounds: { x: 30, y: 36, z: 22 },
-    focusCamera: { x: 96, y: 12, z: -16 },
-    focusTarget: { x: 124, y: 14, z: -54 },
+    focusCamera: { x: 96, y: 12, z: -22 },
+    focusTarget: { x: DAR_AL_SAHIL_POS.x, y: 14, z: DAR_AL_SAHIL_POS.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
@@ -114,7 +118,7 @@ export class DarAlSahilTowerBuilding extends BaseBuilding {
       this.addBox(ctx, group, w + 0.45, 0.44, d + 0.45, mats.fillerLimestone, 0, ry - 1.2, 0, false);
     }
 
-    // Stepped pale-cream rooftop cornice, mechanical penthouse & signature curved Amman St oculus crown (Capture33)
+    // Stepped pale-cream rooftop cornice, mechanical penthouse & signature curved Amman St oculus crown
     this.addBox(ctx, group, w + 0.8, 1.25, d + 0.8, mats.fillerLimestone, 0, podiumH + towerH + 0.55, 0);
     this.addBox(ctx, group, w - 8.0, 2.9, d - 6.0, mats.darAlSahilOchreStucco, -0.5, podiumH + towerH + 2.4, -1.0);
 
@@ -128,7 +132,7 @@ export class DarAlSahilTowerBuilding extends BaseBuilding {
     group.add(oculusCrown);
     this.addCylinder(ctx, group, 1.25, 1.25, 1.2, mats.alNoorCobaltGlass, 0.5, podiumH + towerH + 2.25, -hd - 0.1, 16);
 
-    // North (-z) Amman St projecting beige balconies on upper floors (Capture33 & Capture30)
+    // North (-z) Amman St projecting beige balconies on upper floors
     for (let row = 0; row < 6; row++) {
       const wy = podiumH + 2.4 + row * 3.05;
       for (const bx of [-8.8, -0.4, 7.6]) {

@@ -81,19 +81,21 @@ export async function downloadGodot4ProjectZip(
   streetRoot: THREE.Object3D,
   assetObjects: Map<string, THREE.Object3D>,
   onProgress?: (percent: number, label: string) => void,
+  assetsOverride?: readonly StreetAssetMeta[],
 ): Promise<void> {
   const zip = new JSZip();
+  const exportAssets: StreetAssetMeta[] = assetsOverride ? [...assetsOverride] : [...STREET_ASSETS];
 
   onProgress?.(5, 'Generating project.godot & scripts');
   zip.file('project.godot', generateProjectGodot());
-  zip.file('README_GODOT.txt', generateGodotReadme(STREET_ASSETS));
+  zip.file('README_GODOT.txt', generateGodotReadme(exportAssets));
   zip.file('scripts/street_explorer.gd', generateExplorerGdScript());
-  zip.file('scenes/al_nahda_street.tscn', generateMasterSceneTscn(STREET_ASSETS));
+  zip.file('scenes/al_nahda_street.tscn', generateMasterSceneTscn(exportAssets));
 
-  const totalSteps = STREET_ASSETS.length + 2;
+  const totalSteps = exportAssets.length + 2;
   let completed = 1;
 
-  for (const asset of STREET_ASSETS) {
+  for (const asset of exportAssets) {
     const obj = assetObjects.get(asset.id);
     if (obj) {
       const pct = Math.round((completed / totalSteps) * 85) + 5;

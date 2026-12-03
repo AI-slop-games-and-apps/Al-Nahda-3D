@@ -38,10 +38,8 @@ export function ControlDock({
 
   return (
     <div
-      className={`fixed bottom-4 z-20 flex flex-col items-center pointer-events-none max-w-[96vw] transition-[left] duration-200 ${
-        drawerOpen
-          ? 'left-1/2 -translate-x-1/2 lg:left-[calc(50%-210px)]'
-          : 'left-1/2 -translate-x-1/2'
+      className={`fixed bottom-4 left-3 z-20 flex flex-col items-center pointer-events-none transition-[right] duration-200 ${
+        drawerOpen ? 'right-3 lg:right-[364px]' : 'right-3'
       }`}
       data-testid="control-dock"
     >
@@ -57,7 +55,7 @@ export function ControlDock({
       </button>
 
       {!collapsed && (
-        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-[calc(100vw-24px)] rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
+        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
           {/* Street Segment Toggle */}
           <div
             className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 shrink-0"

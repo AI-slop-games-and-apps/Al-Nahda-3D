@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   CAMERA_PRESETS,
   STREET_ASSETS,
+  sampleAmmanEastCurve,
   sampleEastStreetCenterline,
   sampleInnerStreetCenterline,
   sampleStreet19ACenterline,
   sampleStreet31Centerline,
   sampleStreetCenterline,
+  sampleWestZoneServiceCurve,
   street24LocalToWorld,
 } from '../scene/streetData';
 import { FILLER_BUILDING_SPECS } from '../scene/streets/street2/buildings/NeighborhoodFillerBlocksAsset';
@@ -58,6 +60,43 @@ test('east street centerline curves from NE bend south to South Avenue with unit
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     const sample = sampleEastStreetCenterline(t);
+    const len = Math.hypot(sample.tangentX, sample.tangentZ);
+    assert.ok(Math.abs(len - 1) < 1e-5, `Expected unit tangent at t=${t}, got ${len}`);
+  }
+});
+
+test('Amman St East curve joins straight Main Amman St at u=90, v=-76 and curves smoothly south to meet straight Street 26', () => {
+  const start = sampleAmmanEastCurve(0);
+  const mid = sampleAmmanEastCurve(0.5);
+  const junction = sampleAmmanEastCurve(0.916);
+  const end = sampleAmmanEastCurve(1);
+
+  assert.equal(start.x, 158.5);
+  assert.equal(start.z, -108.8);
+  assert.ok(mid.x > start.x && mid.z > start.z);
+  assert.ok(Math.abs(junction.x - 320.2) < 1.5, `Expected Amman curve near x=320.2 at Street 26, got ${junction.x}`);
+  assert.ok(Math.abs(junction.z - 68) < 2.0, `Expected Amman curve near z=68 at Street 26, got ${junction.z}`);
+  assert.ok(end.z > 90);
+
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const sample = sampleAmmanEastCurve(t);
+    const len = Math.hypot(sample.tangentX, sample.tangentZ);
+    assert.ok(Math.abs(len - 1) < 1e-5, `Expected unit tangent at t=${t}, got ${len}`);
+  }
+});
+
+test('West Zone Service Road curve joins Service Road behind Al Noor at u=90, v=-46 and connects to Street 26 beside New West Zone', () => {
+  const serviceEnd = street24LocalToWorld(90, -46);
+  const start = sampleWestZoneServiceCurve(0);
+  const end = sampleWestZoneServiceCurve(1);
+
+  assert.ok(Math.abs(start.x - serviceEnd.x) < 0.05);
+  assert.ok(Math.abs(start.z - serviceEnd.z) < 0.05);
+  assert.equal(end.x, 224.0);
+  assert.equal(end.z, 68.0);
+
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const sample = sampleWestZoneServiceCurve(t);
     const len = Math.hypot(sample.tangentX, sample.tangentZ);
     assert.ok(Math.abs(len - 1) < 1e-5, `Expected unit tangent at t=${t}, got ${len}`);
   }
@@ -121,7 +160,7 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 49);
+  assert.equal(STREET_ASSETS.length, 54);
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street1'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street2'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street24'));
@@ -130,10 +169,18 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   assert.ok(STREET_ASSETS.some((a) => a.id === 'al_nahda_community_park'));
   assert.ok(!STREET_ASSETS.some((a) => a.id === 'construction_hoarding'));
   assert.ok(!STREET_ASSETS.some((a) => a.id === 'al_noor_east_ochre_tower'));
+  assert.ok(!STREET_ASSETS.some((a) => a.id === 'street24_north_corner_tower'));
+  assert.ok(!STREET_ASSETS.some((a) => a.id === 'new_west_zone_complex'));
+  assert.ok(!STREET_ASSETS.some((a) => a.id === 'dubai_carmel_north_wing'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street24_twin_podium_towers'));
-  assert.ok(STREET_ASSETS.some((a) => a.id === 'street24_north_corner_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'tiger_tower_kerala_castle'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'nesto_hypermarket_al_nahda_2'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'salma_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'east_family_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'east_family_fitgym_complex'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'east_peach_teal_residence'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'al_reem_building'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'rta_paid_parking_plaza'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_al_wasl_p526'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_al_nahda_p531'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_hassani_16'));
@@ -208,8 +255,8 @@ test('generateExplorerGdScript and README contain valid Godot 4 content', () => 
   assert.ok(readme.includes(`${STREET_ASSETS.length} .glb + .tscn prefabs`));
 });
 
-test('adjacent neighborhood filler buildings match the 15 blocks, stay south of Amman St, and never overlap hero buildings', () => {
-  assert.equal(FILLER_BUILDING_SPECS.length, 15);
+test('adjacent neighborhood filler buildings match the 13 blocks, stay south of Amman St, and never overlap hero buildings', () => {
+  assert.equal(FILLER_BUILDING_SPECS.length, 13);
   const ids = new Set<string>();
   const heroBuildings = STREET_ASSETS.filter(
     (a) =>
@@ -357,11 +404,12 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   assert.ok(cam.position.z < state.z, 'Camera should trail north behind south-facing character');
   assert.ok(cam.target.z > state.z, 'Camera target should look south ahead of character');
 
-  // Direct collision into Al Noor Building 2, Dar Al Sahil, Street 24 Twin Podium Towers, Street 31 & 19A St buildings must be blocked
-  assert.equal(isPositionBlocked(74, -67, colliders), true);
-  assert.equal(isPositionBlocked(129, -52, colliders), true);
-  assert.equal(isPositionBlocked(-43.3, -108.7, colliders), true);
-  assert.equal(isPositionBlocked(-77.3, -117.2, colliders), true);
+  // Direct collision into Al Noor Building 2, Dar Al Sahil, Street 24 Twin Podium Towers, Tiger Tower, Nesto, Street 31 & 19A St buildings must be blocked
+  assert.equal(isPositionBlocked(76.6, -76.8, colliders), true);
+  assert.equal(isPositionBlocked(132.1, -63.6, colliders), true);
+  assert.equal(isPositionBlocked(-61.2, -111.4, colliders), true);
+  assert.equal(isPositionBlocked(-122.1, -127.6, colliders), true);
+  assert.equal(isPositionBlocked(-164.9, -137.9, colliders), true);
   assert.equal(isPositionBlocked(-44.2, -21.5, colliders), true);
   assert.equal(isPositionBlocked(-48.5, 2.0, colliders), true);
   assert.equal(isPositionBlocked(-51.0, 25.0, colliders), true);
@@ -379,6 +427,50 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   assert.equal(isPositionBlocked(-90.0, 240.0, colliders), true);
   assert.equal(isPositionBlocked(-90.0, 263.5, colliders), true);
   assert.equal(isPositionBlocked(-150.0, 102.0, colliders), true);
+
+  // Verify straight Street 26 East (z = 68) between Al Hawai Twin Towers and Fit GYM / Family / Salma Tower is continuously walkable to curved Amman St
+  for (const ex of [146, 162, 180, 198, 216, 232]) {
+    assert.equal(
+      isPositionBlocked(ex, 68, colliders),
+      false,
+      `Straight Street 26 East centerline at x=${ex} should be open for walking`,
+    );
+  }
+
+  // Street 24 North & South interlocking sidewalks (v = -10.7..-6.5 and +6.5..+10.7) must not be clipped by building footprints
+  const cos24 = Math.cos(-0.26);
+  const sin24 = Math.sin(-0.26);
+  const northIds = new Set([
+    'street24_twin_podium_towers',
+    'peach_arched_building',
+    'white_stepped_tower',
+    'al_noor_tower',
+    'dar_al_sahil_tower',
+  ]);
+  const southIds = new Set([
+    'street24_c_corner_building',
+    'street24_mashrabiya_residence',
+    'damas_building',
+  ]);
+  for (const asset of STREET_ASSETS) {
+    const dx = asset.position.x - 52;
+    const dz = asset.position.z + 58.5;
+    const vCenter = dx * sin24 + dz * cos24;
+    if (northIds.has(asset.id)) {
+      const southEdgeV = vCenter + asset.bounds.z / 2;
+      assert.ok(
+        southEdgeV <= -10.7,
+        `${asset.id} south edge v=${southEdgeV.toFixed(2)} must stay north of sidewalk (-10.7)`,
+      );
+    }
+    if (southIds.has(asset.id)) {
+      const northEdgeV = vCenter - asset.bounds.z / 2;
+      assert.ok(
+        northEdgeV >= 10.7,
+        `${asset.id} north edge v=${northEdgeV.toFixed(2)} must stay south of sidewalk (+10.7)`,
+      );
+    }
+  }
 
   // Open gravel parking lot between Al Madar 4 and Rashid Al Bha Blue Building (19A St <-> Street 31) must remain completely open!
   assert.equal(

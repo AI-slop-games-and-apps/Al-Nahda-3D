@@ -3,10 +3,14 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
+import { street24LocalToWorld } from '../../street24/centerline';
+
+const WHITE_STEPPED_POS = street24LocalToWorld(-14.2, -21.5);
+
 /**
  * White Stepped Substation Tower — Street 2 North Avenue (west of Al Noor Building 2).
  * 3-tier wedding-cake stepped off-white composite tile panel grid tower with
- * central charcoal-grey recessed balcony channel, rooftop drum, and white louvered substation.
+ * central charcoal-grey recessed balcony channel, rooftop drum, and under-podium louvered substation.
  */
 export class WhiteSteppedTowerBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
@@ -16,12 +20,12 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
     street: 'street2',
     category: 'building',
     summary:
-      '13-story crisp white gridded residential tower with curved silver balconies, white louvered electrical substation, and barrier ramp.',
-    position: { x: 42, y: 0, z: -76 },
+      '13-story crisp white gridded residential tower with curved silver balconies, under-podium white louvered electrical substation, and barrier ramp.',
+    position: { x: WHITE_STEPPED_POS.x, y: 0, z: WHITE_STEPPED_POS.z },
     rotationY: -0.26,
     bounds: { x: 22, y: 42, z: 18 },
-    focusCamera: { x: 36, y: 10, z: -48 },
-    focusTarget: { x: 42, y: 14, z: -74 },
+    focusCamera: { x: 37, y: 10, z: -52 },
+    focusTarget: { x: WHITE_STEPPED_POS.x, y: 14, z: WHITE_STEPPED_POS.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
@@ -30,22 +34,22 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
     const d = 17.6;
     const podiumH = 4.6;
 
-    // Ground-floor dark under-podium car parking core + perimeter columns
+    // Ground-floor dark under-podium car parking core + right-side perimeter columns
     this.addBox(ctx, group, w - 1.2, podiumH, d - 1.0, mats.trioDarkGranite, 0.5, podiumH / 2, -0.4);
-    for (const px of [-9.8, -1.8, 3.6, 9.8]) {
+    for (const px of [0.6, 4.8, 9.9]) {
       this.addBox(ctx, group, 1.1, podiumH, 1.1, mats.alNoorWhiteCladding, px, podiumH / 2, d / 2 - 0.55);
     }
 
-    // Projecting rectangular white electrical substation box on front-left
-    this.addBox(ctx, group, 10.8, 4.4, 5.4, mats.alNoorWhiteCladding, -5.2, 2.2, d / 2 + 1.8);
-    for (const lx of [-8.8, -5.4, -2.0]) {
-      this.addBox(ctx, group, 2.3, 2.9, 0.2, mats.louverDoor, lx, 1.8, d / 2 + 4.54, false);
+    // White louvered electrical substation tucked cleanly under the front-left ground podium (flush with facade)
+    this.addBox(ctx, group, 10.4, 4.4, 5.4, mats.alNoorWhiteCladding, -5.1, 2.2, d / 2 - 2.75);
+    for (const lx of [-8.2, -5.1, -2.0]) {
+      this.addBox(ctx, group, 2.3, 2.9, 0.2, mats.louverDoor, lx, 1.8, d / 2 + 0.02, false);
     }
 
-    // Right-side sloped concrete parking ramp & barrier gate
-    this.addBox(ctx, group, 4.8, 0.35, 7.6, mats.compoundWallConcrete, 8.6, 0.18, d / 2 + 2.2);
-    this.addBox(ctx, group, 0.35, 1.15, 0.35, mats.barrierRed, 3.0, 0.58, d / 2 + 1.2);
-    this.addBox(ctx, group, 4.6, 0.09, 0.09, mats.barrierWhite, 5.4, 0.98, d / 2 + 1.2, false);
+    // Right-side concrete parking entrance apron & barrier gate tucked cleanly behind sidewalk
+    this.addBox(ctx, group, 4.8, 0.24, 3.2, mats.compoundWallConcrete, 7.4, 0.12, d / 2 - 0.4);
+    this.addBox(ctx, group, 0.35, 1.15, 0.35, mats.barrierRed, 5.2, 0.58, d / 2 + 0.35);
+    this.addBox(ctx, group, 4.2, 0.09, 0.09, mats.barrierWhite, 7.4, 0.98, d / 2 + 0.35, false);
 
     // 3-tier wedding-cake stepped off-white panel-grid tower
     const tiers = [
@@ -84,13 +88,13 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
       }
     }
 
-    // Rooftop mechanical crown, circular penthouse drum & dramatic sloped triangular Amman St spire (Capture31 & Capture29)
+    // Rooftop mechanical crown, circular penthouse drum & dramatic sloped triangular Amman St spire
     const roofY = podiumH + 34.8;
     this.addBox(ctx, group, 18.0, 0.9, 15.0, mats.alNoorWhiteCladding, 0, roofY + 0.45, -0.3);
     this.addCylinder(ctx, group, 4.6, 4.6, 2.8, mats.alNoorTileGrid, -1.2, roofY + 2.2, -1.0, 20);
     this.addBox(ctx, group, 7.2, 2.9, 6.4, mats.alNoorWhiteCladding, 3.2, roofY + 2.25, -1.2);
 
-    // Signature sloped triangular rooftop spire facing Amman St (Capture31 center tower)
+    // Signature sloped triangular rooftop spire facing Amman St
     const spireShape = new THREE.Shape();
     spireShape.moveTo(-7.8, 0);
     spireShape.lineTo(7.8, 0);
@@ -112,7 +116,7 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
       this.addBox(ctx, group, bw, 0.72, 0.22, mats.alNoorCobaltGlass, 0, by, bz, false);
     }
 
-    // Lower curved reflective blue-glass bay on North (-z) & West (-x) corner (Capture31 & Capture29)
+    // Lower curved reflective blue-glass bay on North (-z) & West (-x) corner
     const northGlassCurveGeo = ctx.geometries.trackUnique(
       new THREE.CylinderGeometry(3.8, 3.8, 12.6, 18, 1, false, Math.PI * 0.55, Math.PI * 0.9),
     );
@@ -127,7 +131,7 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
     westGlassCurve.position.set(-10.1, podiumH + 12.2, -0.8);
     group.add(westGlassCurve);
 
-    // Ground-floor Amman St (-z) storefront: bright green PAK SARGODHA RESTAURANT (Capture31)
+    // Ground-floor Amman St (-z) storefront: bright green PAK SARGODHA RESTAURANT
     const pakSargodhaMat = ctx.signage.getOrCreate('white_stepped_pak_sargodha_sign', {
       width: 768,
       height: 160,

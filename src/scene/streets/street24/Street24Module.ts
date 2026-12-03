@@ -13,16 +13,17 @@ import { MashrabiyaResidenceBuilding } from './buildings/MashrabiyaResidenceBuil
 import { Street24CCornerBuilding } from './buildings/Street24CCornerBuilding';
 import { Street24BoulevardEnsembleBuilding } from './buildings/Street24BoulevardEnsembleBuilding';
 import { Street24TwinPodiumTowersBuilding } from './buildings/Street24TwinPodiumTowersBuilding';
-import { Street24NorthCornerTowerBuilding } from './buildings/Street24NorthCornerTowerBuilding';
 import { TigerTowerBuilding } from './buildings/TigerTowerBuilding';
 import { NestoHypermarketBuilding } from './buildings/NestoHypermarketBuilding';
 
-const AMMAN_EAST_CAM = street24LocalToWorld(10, -82);
-const AMMAN_EAST_TGT = street24LocalToWorld(2, -18);
-const AMMAN_RB_CAM = street24LocalToWorld(-142, -88);
-const AMMAN_RB_TGT = street24LocalToWorld(-168, -22);
-const AMMAN_NESTO_CAM = street24LocalToWorld(-224, -84);
-const AMMAN_NESTO_TGT = street24LocalToWorld(-224, -20);
+const AMMAN_EAST_CAM = street24LocalToWorld(18, -96);
+const AMMAN_EAST_TGT = street24LocalToWorld(10, -24);
+const AMMAN_SERVICE_CAM = street24LocalToWorld(96, -48);
+const AMMAN_SERVICE_TGT = street24LocalToWorld(-40, -42);
+const AMMAN_RB_CAM = street24LocalToWorld(-120, -78);
+const AMMAN_RB_TGT = street24LocalToWorld(-160, -40);
+const AMMAN_NESTO_CAM = street24LocalToWorld(-276, -64);
+const AMMAN_NESTO_TGT = street24LocalToWorld(-238, -22);
 
 export class Street24Module extends BaseStreetModule {
   readonly id: StreetGroupId = 'street24';
@@ -34,7 +35,6 @@ export class Street24Module extends BaseStreetModule {
     new Street24CCornerBuilding(),
     new Street24BoulevardEnsembleBuilding(),
     new Street24TwinPodiumTowersBuilding(),
-    new Street24NorthCornerTowerBuilding(),
     new TigerTowerBuilding(),
     new NestoHypermarketBuilding(),
   ];
@@ -86,29 +86,39 @@ export class Street24Module extends BaseStreetModule {
       label: 'Street 24 North Twin Towers',
       shortLabel: 'North',
       description:
-        'Looking northwest across Street 24 past the sandy parking lot with red-white curb rails toward the paired 12-story cream curved-crown podium towers and 14-story white blue-spine corner tower.',
-      position: { x: -9.5, y: 3.8, z: -68.6 },
-      target: { x: -60.2, y: 14.5, z: -111.1 },
+        'Looking northwest across Street 24 past the sandy parking lot with red-white curb rails toward the paired 12-story cream curved-crown podium towers at the 19A St roundabout corner.',
+      position: { x: -16.0, y: 4.0, z: -72.0 },
+      target: { x: -64.0, y: 14.5, z: -112.0 },
     },
     {
       id: 'amman_al_noor',
       street: 'street24',
-      label: 'Amman St East (Al Noor 2 & Sundos)',
+      label: 'Amman St & Service Rd (Al Noor 2)',
       shortLabel: 'Amman',
       description:
-        'Amman St (D97) north frontage showing Dar Al Sahil (Savemore / Oxford / Aster), Al Noor Building 2 (Chinchaus / Noor Al Mandi / Royal Smoking), Pak Sargodha Spire Tower, and Sundos Al-Nahda (Nice Burger).',
-      position: { x: AMMAN_EAST_CAM.x, y: 8.5, z: AMMAN_EAST_CAM.z },
-      target: { x: AMMAN_EAST_TGT.x, y: 15.5, z: AMMAN_EAST_TGT.z },
+        'Amman St (D97) dual carriageway and parallel Service Road running behind Dar Al Sahil, Al Noor Building 2, White Stepped Tower, and Sundos Al-Nahda.',
+      position: { x: AMMAN_EAST_CAM.x, y: 14.5, z: AMMAN_EAST_CAM.z },
+      target: { x: AMMAN_EAST_TGT.x, y: 12.0, z: AMMAN_EAST_TGT.z },
+    },
+    {
+      id: 'amman_service_road',
+      street: 'street24',
+      label: 'Service Road (West Zone → Al Noor → Madina → Nesto)',
+      shortLabel: 'Service Rd',
+      description:
+        'Looking west along the dedicated Service Road connecting New West Zone & Al Gurg 212 behind Dar Al Sahil and Al Noor Building 2, past Naqaa Al Madina through the 19A St Roundabout to Nesto Hypermarket.',
+      position: { x: AMMAN_SERVICE_CAM.x, y: 13.5, z: AMMAN_SERVICE_CAM.z },
+      target: { x: AMMAN_SERVICE_TGT.x, y: 6.5, z: AMMAN_SERVICE_TGT.z },
     },
     {
       id: 'amman_roundabout',
       street: 'street24',
-      label: '19A St / Amman St Roundabout',
+      label: '19A St Service Road Roundabout',
       shortLabel: 'Roundabout',
       description:
-        '19A St / Amman St Roundabout framing Twin Podium Towers (Vasanta Bhavan, LIFE Pharmacy, Naqaa Al Madina Hypermarket), landscaped central tree island, Tiger Tower (TIGER crown & Kerala Castle Restaurant), and Nesto Hypermarket beyond.',
-      position: { x: AMMAN_RB_CAM.x, y: 8.2, z: AMMAN_RB_CAM.z },
-      target: { x: AMMAN_RB_TGT.x, y: 18.5, z: AMMAN_RB_TGT.z },
+        '19A St Roundabout located directly on the Amman St Service Road between Twin Podium Towers (Naqaa Al Madina) and Tiger Tower, with uninterrupted Main Amman St (D97) running north of the bus-bay divider.',
+      position: { x: AMMAN_RB_CAM.x, y: 15.0, z: AMMAN_RB_CAM.z },
+      target: { x: AMMAN_RB_TGT.x, y: 8.5, z: AMMAN_RB_TGT.z },
     },
     {
       id: 'amman_nesto',
@@ -116,9 +126,9 @@ export class Street24Module extends BaseStreetModule {
       label: 'Nesto Hypermarket — Al Nahda 2',
       shortLabel: 'Nesto',
       description:
-        'Amman St (D97) view of Nesto Hypermarket — Al Nahda 2 featuring the sweeping champagne-gold diamond-lattice S-wave facade ribbon, arched blue-glass atrium, NESTO HYPERMARKET / FOODBOOK signage, delivery trucks, and Tiger Tower beside it.',
-      position: { x: AMMAN_NESTO_CAM.x, y: 7.8, z: AMMAN_NESTO_CAM.z },
-      target: { x: AMMAN_NESTO_TGT.x, y: 11.2, z: AMMAN_NESTO_TGT.z },
+        'Service Road & Amman St view of Nesto Hypermarket — Al Nahda 2 featuring the champagne-gold diamond-lattice S-wave facade ribbon, arched blue-glass atrium, NESTO HYPERMARKET signage, and Tiger Tower beside it.',
+      position: { x: AMMAN_NESTO_CAM.x, y: 10.5, z: AMMAN_NESTO_CAM.z },
+      target: { x: AMMAN_NESTO_TGT.x, y: 10.5, z: AMMAN_NESTO_TGT.z },
     },
   ];
 
@@ -142,9 +152,19 @@ export class Street24Module extends BaseStreetModule {
       layers.props.add(lamp);
     });
 
-    // Amman St (D97) streetlamps along the south promenade sidewalk
-    [95, 50, 5, -40, -85, -125, -205, -250].forEach((u, idx) => {
-      const pt = street24LocalToWorld(u, -44.2);
+    // Service Road streetlamps along the south brick promenade behind Dar Al Sahil, Al Noor, Madina, Tiger & Nesto
+    [70, 26, -18, -72, -124, -196, -242].forEach((u, idx) => {
+      const pt = street24LocalToWorld(u, -37.5);
+      const lamp = ctx.furniture.createDubaiStreetlamp();
+      lamp.name = `dubai_streetlamp_service_rd_${idx + 1}`;
+      lamp.position.set(pt.x, 0.16, pt.z);
+      lamp.rotation.y = -Math.PI / 2 - 0.26;
+      layers.props.add(lamp);
+    });
+
+    // Main Amman St (D97) streetlamps along the south promenade sidewalk (v = -64.2)
+    [60, 10, -40, -95, -135, -205, -265].forEach((u, idx) => {
+      const pt = street24LocalToWorld(u, -64.2);
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_amman_${idx + 1}`;
       lamp.position.set(pt.x, 0.16, pt.z);
@@ -152,19 +172,24 @@ export class Street24Module extends BaseStreetModule {
       layers.props.add(lamp);
     });
 
-    // Parked cars & passing Amman St traffic along the sandy frontage apron & carriageway
+    // Traffic on the Service Road (v = -43 & -49), parked cars on the divider strip (v = -58.8), and Amman St (D97) highway traffic (v = -71 & -81)
     const ammanVehicles: [number, number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'sedan_beige' | 'suv_white' | 'suv_maroon', number][] = [
-      [74, -33.5, 'sedan_white', -0.26],
-      [22, -33.5, 'sedan_silver', -0.26],
-      [14, -33.5, 'suv_white', -0.26],
-      [-14, -33.5, 'sedan_beige', -0.26],
-      [-45, -33.5, 'sedan_charcoal', -0.26],
-      [-98, -36.5, 'sedan_white', -0.26],
-      [-114, -36.5, 'suv_maroon', -0.26],
-      [-186, -38.0, 'sedan_white', -0.26],
-      [-236, -51.2, 'sedan_charcoal', Math.PI / 2 - 0.26],
-      [-120, -51.2, 'sedan_silver', Math.PI / 2 - 0.26],
-      [-20, -61.0, 'suv_white', -Math.PI / 2 - 0.26],
+      // Service Road moving traffic behind Dar Al Sahil, Al Noor, Madina, Tiger & Nesto
+      [58, -43.2, 'sedan_white', Math.PI / 2 - 0.26],
+      [-6, -48.6, 'sedan_silver', -Math.PI / 2 - 0.26],
+      [-98, -43.2, 'suv_white', Math.PI / 2 - 0.26],
+      [-212, -48.6, 'sedan_charcoal', -Math.PI / 2 - 0.26],
+      // Angled/parallel parked cars on the divider bay between Service Road and Amman St D97
+      [42, -58.8, 'sedan_beige', -0.26],
+      [34, -58.8, 'sedan_charcoal', -0.26],
+      [26, -58.8, 'suv_white', -0.26],
+      [-24, -58.8, 'sedan_white', -0.26],
+      [-108, -58.8, 'suv_maroon', -0.26],
+      // Main Amman St (D97) dual carriageway traffic
+      [-236, -71.0, 'sedan_charcoal', Math.PI / 2 - 0.26],
+      [-120, -71.0, 'sedan_silver', Math.PI / 2 - 0.26],
+      [-20, -81.0, 'suv_white', -Math.PI / 2 - 0.26],
+      [55, -81.0, 'sedan_white', -Math.PI / 2 - 0.26],
     ];
     ammanVehicles.forEach(([u, v, variant, rotY], idx) => {
       const pt = street24LocalToWorld(u, v);

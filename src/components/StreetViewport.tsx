@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   DEFAULT_LANDING_PRESET_ID,
@@ -22,7 +23,7 @@ import {
 } from '../scene/core/StreetSceneOrchestrator';
 import { applyCharacterPose } from '../scene/character/CharacterRigBuilder';
 import {
-  buildStreetColliders,
+  buildStreetCollidersWithOverrides,
   computeCharacterPose,
   computeThirdPersonCamera,
   createInitialCharacterState,
@@ -34,10 +35,23 @@ import {
   downloadGodot4ProjectZip,
   downloadSingleAssetGlb,
 } from '../godot/glbExporter';
+import {
+  applyAssetTransformOverrides,
+  type EditableCurvedRoadId,
+  type EditableObjectDescriptor,
+  type EditableSidewalkStripId,
+  type EditorTab,
+  type GizmoMode,
+  type ObjectTransformOverride,
+  type SceneEditorState,
+} from '../scene/editor/editorTypes';
+import type { SelectedRoadTarget } from './SceneEditorPanel';
 
 export interface StreetViewportHandle {
   flyToPreset: (presetId: CameraPresetId) => void;
   focusAsset: (assetId: string) => void;
+  focusEditableObject: (editableId: string) => void;
+  focusRoadTarget: (target: SelectedRoadTarget) => void;
   enterWalkMode: (street: StreetGroupId) => void;
   exportAssetGlb: (assetId: string) => Promise<void>;
   exportFullStreetGlb: () => Promise<void>;
@@ -48,13 +62,39 @@ interface StreetViewportProps {
   lightingPreset: LightingPreset;
   selectedAssetId: string | null;
   walkMode: boolean;
+  editMode: boolean;
+  editorTab: EditorTab;
+  gizmoMode: GizmoMode;
+  selectedObjectId: string | null;
+  selectedRoadTarget: SelectedRoadTarget;
+  editorState: SceneEditorState;
   onSelectAsset: (assetId: string | null) => void;
+  onSelectEditableObject: (editableId: string | null) => void;
+  onSelectRoadTarget: (target: SelectedRoadTarget) => void;
+  onGizmoObjectChange: (id: string, next: ObjectTransformOverride, commit: boolean) => void;
+  onGizmoCurvedPointChange: (
+    id: EditableCurvedRoadId,
+    pointIndex: 0 | 1 | 2 | 3,
+    pt: { x: number; z: number },
+    elevationY: number,
+    commit: boolean,
+  ) => void;
+  onGizmoStraightStripChange: (
+    id: EditableSidewalkStripId,
+    x: number,
+    z: number,
+    elevationY: number,
+    commit: boolean,
+  ) => void;
   onSceneReady: (info: {
     statsById: Record<string, AssetStats>;
     totalTriangles: number;
     totalMeshes: number;
+    editableDescriptors: EditableObjectDescriptor[];
   }) => void;
 }
+
+const ROAD_HANDLE_Y_OFFSET = 1.5;
 
 function detectSoftwareGl(): boolean {
   const probe = document.createElement('canvas');
@@ -158,10 +198,30 @@ const _right = new THREE.Vector3();
 const _moveDelta = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
 const _worldUp = new THREE.Vector3(0, 1, 0);
+const _tmpBox = new THREE.Box3();
+const _tmpCenter = new THREE.Vector3();
+const _tmpSize = new THREE.Vector3();
 
 export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportProps>(
   function StreetViewport(
-    { lightingPreset, selectedAssetId, walkMode, onSelectAsset, onSceneReady },
+    {
+      lightingPreset,
+      selectedAssetId,
+      walkMode,
+      editMode,
+      editorTab,
+      gizmoMode,
+      selectedObjectId,
+      selectedRoadTarget,
+      editorState,
+      onSelectAsset,
+      onSelectEditableObject,
+      onSelectRoadTarget,
+      onGizmoObjectChange,
+      onGizmoCurvedPointChange,
+      onGizmoStraightStripChange,
+      onSceneReady,
+    },
     ref,
   ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
@@ -170,16 +230,49 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     // Refs to keep WebGL lifecycle stable without recreating canvas on React state changes
     const onSelectAssetRef = useRef(onSelectAsset);
     onSelectAssetRef.current = onSelectAsset;
+    const onSelectEditableObjectRef = useRef(onSelectEditableObject);
+    onSelectEditableObjectRef.current = onSelectEditableObject;
+    const onSelectRoadTargetRef = useRef(onSelectRoadTarget);
+    onSelectRoadTargetRef.current = onSelectRoadTarget;
+    const onGizmoObjectChangeRef = useRef(onGizmoObjectChange);
+    onGizmoObjectChangeRef.current = onGizmoObjectChange;
+    const onGizmoCurvedPointChangeRef = useRef(onGizmoCurvedPointChange);
+    onGizmoCurvedPointChangeRef.current = onGizmoCurvedPointChange;
+    const onGizmoStraightStripChangeRef = useRef(onGizmoStraightStripChange);
+    onGizmoStraightStripChangeRef.current = onGizmoStraightStripChange;
     const onSceneReadyRef = useRef(onSceneReady);
     onSceneReadyRef.current = onSceneReady;
+
     const walkModeRef = useRef(walkMode);
     walkModeRef.current = walkMode;
+    const editModeRef = useRef(editMode);
+    editModeRef.current = editMode;
+    const editorTabRef = useRef(editorTab);
+    editorTabRef.current = editorTab;
+    const gizmoModeRef = useRef(gizmoMode);
+    gizmoModeRef.current = gizmoMode;
+    const selectedObjectIdRef = useRef(selectedObjectId);
+    selectedObjectIdRef.current = selectedObjectId;
+    const selectedRoadTargetRef = useRef(selectedRoadTarget);
+    selectedRoadTargetRef.current = selectedRoadTarget;
+    const editorStateRef = useRef(editorState);
+    editorStateRef.current = editorState;
 
     const sceneApiRef = useRef<{
       built: BuiltStreetScene;
       applyLighting: (preset: LightingPreset) => void;
       highlightAsset: (assetId: string | null) => void;
+      syncEditorScene: (
+        state: SceneEditorState,
+        isEditMode: boolean,
+        tab: EditorTab,
+        gMode: GizmoMode,
+        selObjId: string | null,
+        selRoad: SelectedRoadTarget,
+      ) => void;
       flyTo: (pos: Vec3, target: Vec3) => void;
+      focusEditableObject: (editableId: string) => void;
+      focusRoadTarget: (target: SelectedRoadTarget) => void;
       enterWalkMode: (street: StreetGroupId) => void;
     } | null>(null);
 
@@ -195,8 +288,25 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         focusAsset: (assetId: string) => {
           const meta = StreetRegistry.getAsset(assetId);
           if (meta && sceneApiRef.current) {
-            sceneApiRef.current.flyTo(meta.focusCamera, meta.focusTarget);
+            const override = editorStateRef.current.objectTransforms[assetId];
+            if (override) {
+              const dx = override.x - meta.position.x;
+              const dy = override.y - meta.position.y;
+              const dz = override.z - meta.position.z;
+              sceneApiRef.current.flyTo(
+                { x: meta.focusCamera.x + dx, y: meta.focusCamera.y + dy, z: meta.focusCamera.z + dz },
+                { x: meta.focusTarget.x + dx, y: meta.focusTarget.y + dy, z: meta.focusTarget.z + dz },
+              );
+            } else {
+              sceneApiRef.current.flyTo(meta.focusCamera, meta.focusTarget);
+            }
           }
+        },
+        focusEditableObject: (editableId: string) => {
+          sceneApiRef.current?.focusEditableObject(editableId);
+        },
+        focusRoadTarget: (target: SelectedRoadTarget) => {
+          sceneApiRef.current?.focusRoadTarget(target);
         },
         enterWalkMode: (street: StreetGroupId) => {
           sceneApiRef.current?.enterWalkMode(street);
@@ -215,7 +325,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         exportGodotProjectZip: async (onProgress) => {
           const built = sceneApiRef.current?.built;
           if (!built) return;
-          await downloadGodot4ProjectZip(built.root, built.assetObjects, onProgress);
+          const overriddenAssets = applyAssetTransformOverrides(
+            StreetRegistry.getAllAssets(),
+            editorStateRef.current.objectTransforms,
+          );
+          await downloadGodot4ProjectZip(
+            built.root,
+            built.assetObjects,
+            onProgress,
+            overriddenAssets,
+          );
         },
       }),
       [],
@@ -226,10 +345,24 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       sceneApiRef.current?.applyLighting(lightingPreset);
     }, [lightingPreset]);
 
-    // Sync selection box highlight without recreating WebGL scene
+    // Sync selection box highlight in View Mode without recreating WebGL scene
     useEffect(() => {
-      sceneApiRef.current?.highlightAsset(selectedAssetId);
-    }, [selectedAssetId]);
+      if (!editMode) {
+        sceneApiRef.current?.highlightAsset(selectedAssetId);
+      }
+    }, [selectedAssetId, editMode]);
+
+    // Sync Scene Editor transforms, road geometry, and 3D gizmos
+    useEffect(() => {
+      sceneApiRef.current?.syncEditorScene(
+        editorState,
+        editMode,
+        editorTab,
+        gizmoMode,
+        selectedObjectId,
+        selectedRoadTarget,
+      );
+    }, [editorState, editMode, editorTab, gizmoMode, selectedObjectId, selectedRoadTarget]);
 
     // Mount WebGLRenderer & Three.js scene exactly once
     useEffect(() => {
@@ -255,6 +388,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
+      scene.background = new THREE.Color(LIGHTING_CONFIGS.noon.skyHorizon);
       scene.fog = new THREE.FogExp2(LIGHTING_CONFIGS.noon.fogColor, LIGHTING_CONFIGS.noon.fogDensity);
 
       // Mandatory studio environment reflections via RoomEnvironment on every device
@@ -263,8 +397,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       scene.environment = envRT.texture;
       pmrem.dispose();
 
-      // Gradient sky dome
-      const skyGeo = new THREE.SphereGeometry(460, 24, 16);
+      // Gradient sky dome centered on the camera every frame so it never clips far plane
+      const skyGeo = new THREE.SphereGeometry(900, 32, 20);
       let skyTex = createSkyDomeTexture(
         LIGHTING_CONFIGS.noon.skyTop,
         LIGHTING_CONFIGS.noon.skyMid,
@@ -277,6 +411,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         depthWrite: false,
       });
       const skyDome = new THREE.Mesh(skyGeo, skyMat);
+      skyDome.frustumCulled = false;
       scene.add(skyDome);
 
       // Camera starts on elevated overview framing the full Al Nahda 2 loop
@@ -285,7 +420,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         52,
         (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
         0.3,
-        780,
+        1600,
       );
       camera.position.set(
         initialPreset.position.x,
@@ -303,8 +438,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.62;
       controls.minDistance = 2.2;
-      controls.maxDistance = 240;
+      controls.maxDistance = 280;
       controls.update();
+
+      // TransformControls for live 3D object & road handle editing (Three.js r169+ getHelper API)
+      const transformControls = new TransformControls(camera, renderer.domElement);
+      transformControls.setSize(0.88);
+      transformControls.setSpace('world');
+      const gizmoHelper = transformControls.getHelper();
+      scene.add(gizmoHelper);
 
       // Lighting rig: warm Dubai directional sun + cool sky/sand hemisphere fill + subtle rim
       const sunLight = new THREE.DirectionalLight(
@@ -343,21 +485,171 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const built = buildAlNahdaStreetScene(mats, maxAniso);
       scene.add(built.root);
 
-      // Selection highlight box helper (invisible until user clicks an asset)
+      // Selection highlight box helper
       const selectionBox = new THREE.Box3();
       const selectionHelper = new THREE.Box3Helper(selectionBox, new THREE.Color(0xf59e0b));
       selectionHelper.visible = false;
       scene.add(selectionHelper);
 
+      // 3D Road & Sidewalk Control Handle Helpers (visible only in Edit Mode -> Roads tab)
+      const roadHandlesGroup = new THREE.Group();
+      roadHandlesGroup.name = 'RoadEditorHandles';
+      roadHandlesGroup.visible = false;
+      scene.add(roadHandlesGroup);
+
+      const handleSphereGeo = new THREE.SphereGeometry(1.35, 18, 14);
+      const handleEndpointMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x065f46,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
+      });
+      const handleControlMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
+      });
+      const handleActiveMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
+      });
+
+      const curvedHandleMeshes: THREE.Mesh[] = [];
+      for (let i = 0; i < 4; i++) {
+        const mesh = new THREE.Mesh(
+          handleSphereGeo,
+          i === 0 || i === 3 ? handleEndpointMat : handleControlMat,
+        );
+        mesh.userData.roadHandleKind = 'curved';
+        mesh.userData.pointIndex = i as 0 | 1 | 2 | 3;
+        mesh.renderOrder = 10;
+        roadHandlesGroup.add(mesh);
+        curvedHandleMeshes.push(mesh);
+      }
+
+      const straightHandleMesh = new THREE.Mesh(handleSphereGeo, handleActiveMat);
+      straightHandleMesh.userData.roadHandleKind = 'straight';
+      straightHandleMesh.renderOrder = 10;
+      straightHandleMesh.visible = false;
+      roadHandlesGroup.add(straightHandleMesh);
+
+      const hullPositions = new Float32Array(4 * 3);
+      const hullGeo = new THREE.BufferGeometry();
+      hullGeo.setAttribute('position', new THREE.BufferAttribute(hullPositions, 3));
+      const hullMat = new THREE.LineBasicMaterial({ color: 0xf59e0b });
+      const hullLine = new THREE.Line(hullGeo, hullMat);
+      hullLine.frustumCulled = false;
+      roadHandlesGroup.add(hullLine);
+
+      const pinPositions = new Float32Array(4 * 2 * 3);
+      const pinGeo = new THREE.BufferGeometry();
+      pinGeo.setAttribute('position', new THREE.BufferAttribute(pinPositions, 3));
+      const pinMat = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+      const pinLines = new THREE.LineSegments(pinGeo, pinMat);
+      pinLines.frustumCulled = false;
+      roadHandlesGroup.add(pinLines);
+
+      const stripOutlinePositions = new Float32Array(5 * 3);
+      const stripOutlineGeo = new THREE.BufferGeometry();
+      stripOutlineGeo.setAttribute('position', new THREE.BufferAttribute(stripOutlinePositions, 3));
+      const stripOutlineMat = new THREE.LineBasicMaterial({ color: 0x34d399 });
+      const stripOutlineLine = new THREE.Line(stripOutlineGeo, stripOutlineMat);
+      stripOutlineLine.frustumCulled = false;
+      stripOutlineLine.visible = false;
+      roadHandlesGroup.add(stripOutlineLine);
+
+      function updateCurvedVisuals(
+        pts: readonly { x: number; z: number }[],
+        elevationY: number,
+        activePointIndex: 0 | 1 | 2 | 3,
+        skipIndex = -1,
+      ) {
+        const y = elevationY + ROAD_HANDLE_Y_OFFSET;
+        const hullAttr = hullGeo.getAttribute('position') as THREE.BufferAttribute;
+        const pinAttr = pinGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < 4; i++) {
+          const m = curvedHandleMeshes[i];
+          m.visible = true;
+          if (i !== skipIndex) {
+            m.position.set(pts[i].x, y, pts[i].z);
+          }
+          const isAct = i === activePointIndex;
+          m.material = isAct
+            ? handleActiveMat
+            : i === 0 || i === 3
+              ? handleEndpointMat
+              : handleControlMat;
+          m.scale.setScalar(isAct ? 1.24 : 1.0);
+
+          hullAttr.setXYZ(i, m.position.x, m.position.y, m.position.z);
+          pinAttr.setXYZ(i * 2, m.position.x, elevationY, m.position.z);
+          pinAttr.setXYZ(i * 2 + 1, m.position.x, m.position.y, m.position.z);
+        }
+        hullAttr.needsUpdate = true;
+        pinAttr.needsUpdate = true;
+        hullLine.visible = true;
+        pinLines.visible = true;
+        straightHandleMesh.visible = false;
+        stripOutlineLine.visible = false;
+      }
+
+      function updateStraightVisuals(
+        x: number,
+        z: number,
+        length: number,
+        width: number,
+        elevationY: number,
+        skipHandlePos = false,
+      ) {
+        for (const m of curvedHandleMeshes) m.visible = false;
+        hullLine.visible = false;
+        pinLines.visible = false;
+
+        straightHandleMesh.visible = true;
+        if (!skipHandlePos) {
+          straightHandleMesh.position.set(x, elevationY + ROAD_HANDLE_Y_OFFSET, z);
+        }
+        const cx = straightHandleMesh.position.x;
+        const cz = straightHandleMesh.position.z;
+        const oy = elevationY + 0.28;
+        const hl = length * 0.5;
+        const hw = width * 0.5;
+        const attr = stripOutlineGeo.getAttribute('position') as THREE.BufferAttribute;
+        attr.setXYZ(0, cx - hl, oy, cz - hw);
+        attr.setXYZ(1, cx + hl, oy, cz - hw);
+        attr.setXYZ(2, cx + hl, oy, cz + hw);
+        attr.setXYZ(3, cx - hl, oy, cz + hw);
+        attr.setXYZ(4, cx - hl, oy, cz - hw);
+        attr.needsUpdate = true;
+        stripOutlineLine.visible = true;
+      }
+
+      function updateSelectionBoxForObject(obj: THREE.Object3D | null) {
+        if (!obj) {
+          selectionHelper.visible = false;
+          return;
+        }
+        obj.updateMatrixWorld(true);
+        selectionBox.setFromObject(obj);
+        selectionBox.getSize(_tmpSize);
+        const pad = Math.min(0.35, Math.max(0.08, Math.max(_tmpSize.x, _tmpSize.y, _tmpSize.z) * 0.04));
+        selectionBox.expandByScalar(pad);
+        selectionHelper.visible = true;
+      }
+
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
       }
 
-      // Notify parent React UI of geometry metrics
+      // Notify parent React UI of geometry metrics & editable scene descriptors
       onSceneReadyRef.current({
         statsById: built.statsById,
         totalTriangles: built.totalTriangles,
         totalMeshes: built.totalMeshes,
+        editableDescriptors: built.editableDescriptors,
       });
 
       // --- Coalesced On-Demand Rendering + Software-WebGL afterDraw() Pacing ---
@@ -367,6 +659,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       let renderDirty = false;
       let isFlying = false;
       let lastTickTime = performance.now();
+      let lastGizmoDragEnd = 0;
+      let lastRoadSignature = '';
       const pressedKeys = new Set<string>();
 
       function afterDraw(cb: () => void) {
@@ -390,8 +684,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         frameId = window.setTimeout(poll, 5);
       }
 
-      // Character locomotion state & building AABB colliders
-      const streetColliders = buildStreetColliders();
+      // Character locomotion state & building AABB colliders (rebuilt live on edits)
+      let streetColliders = buildStreetCollidersWithOverrides(editorStateRef.current.objectTransforms);
       let charState: CharacterState = createInitialCharacterState(DEFAULT_LANDING_STREET_ID);
 
       function syncCharacterTransform() {
@@ -408,7 +702,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       function stepMotion(dt: number): boolean {
         let keepAnimating = false;
 
-        // Smooth camera flight transition (snap cleanly on software WebGL so presets never stall mid-flight)
         if (isFlying) {
           if (isSoftwareGl) {
             camera.position.copy(_camGoalPos);
@@ -431,7 +724,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
         }
 
-        // Third-person character walking when Walk Mode is active
         if (walkModeRef.current) {
           const fwdInput =
             (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0) -
@@ -463,7 +755,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             );
             syncCharacterTransform();
 
-            // Translate camera & orbit target seamlessly with the walking character
             const dx = charState.x - prevX;
             const dz = charState.z - prevZ;
             camera.position.x += dx;
@@ -475,7 +766,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             }
           }
         } else if (pressedKeys.size > 0) {
-          // Free-camera WASD / Arrow panning in Orbit mode
           camera.getWorldDirection(_forward);
           _forward.y = 0;
           if (_forward.lengthSq() > 1e-5) _forward.normalize();
@@ -516,6 +806,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
           const needsMore = stepMotion(dt);
           const dampingActive = controls.update();
+          skyDome.position.copy(camera.position);
           renderer.render(scene, camera);
 
           const done = () => {
@@ -530,6 +821,110 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         });
       }
 
+      // Emit gizmo transform or road handle changes to React & live Three.js road builder
+      function emitActiveGizmoState(commit: boolean) {
+        if (!editModeRef.current) return;
+        const attached = transformControls.object;
+        if (!attached) return;
+
+        if (editorTabRef.current === 'objects') {
+          const objId = selectedObjectIdRef.current;
+          if (!objId) return;
+          updateSelectionBoxForObject(attached);
+          onGizmoObjectChangeRef.current(
+            objId,
+            {
+              x: Number(attached.position.x.toFixed(3)),
+              y: Number(attached.position.y.toFixed(3)),
+              z: Number(attached.position.z.toFixed(3)),
+              rotationY: Number(attached.rotation.y.toFixed(4)),
+            },
+            commit,
+          );
+          return;
+        }
+
+        // Roads & Sidewalks handle drag
+        const roadTarget = selectedRoadTargetRef.current;
+        const state = editorStateRef.current;
+        if (roadTarget.kind === 'curved') {
+          const spec = state.curvedRoads[roadTarget.id];
+          const ptIdx = roadTarget.pointIndex;
+          const nextPt = {
+            x: Number(attached.position.x.toFixed(2)),
+            z: Number(attached.position.z.toFixed(2)),
+          };
+          const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
+          const key = (`p${ptIdx}` as 'p0' | 'p1' | 'p2' | 'p3');
+          const nextSpec = {
+            ...spec,
+            customCurve: spec.id === 'street_33' ? true : spec.customCurve,
+            elevationY: nextElev,
+            [key]: nextPt,
+          };
+          const nextCurved = { ...state.curvedRoads, [spec.id]: nextSpec };
+          built.rebuildRoadNetwork({
+            curvedRoads: nextCurved,
+            straightStrips: state.straightStrips,
+          });
+          lastRoadSignature = JSON.stringify({
+            c: nextCurved,
+            s: state.straightStrips,
+          });
+          updateCurvedVisuals(
+            [nextSpec.p0, nextSpec.p1, nextSpec.p2, nextSpec.p3],
+            nextElev,
+            ptIdx,
+            ptIdx,
+          );
+          onGizmoCurvedPointChangeRef.current(roadTarget.id, ptIdx, nextPt, nextElev, commit);
+        } else {
+          const strip = state.straightStrips[roadTarget.id];
+          const nextX = Number(attached.position.x.toFixed(2));
+          const nextZ = Number(attached.position.z.toFixed(2));
+          const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
+          const nextStrip = { ...strip, x: nextX, z: nextZ, elevationY: nextElev };
+          const nextStrips = { ...state.straightStrips, [strip.id]: nextStrip };
+          built.rebuildRoadNetwork({
+            curvedRoads: state.curvedRoads,
+            straightStrips: nextStrips,
+          });
+          lastRoadSignature = JSON.stringify({
+            c: state.curvedRoads,
+            s: nextStrips,
+          });
+          updateStraightVisuals(nextX, nextZ, strip.length, strip.width, nextElev, true);
+          onGizmoStraightStripChangeRef.current(roadTarget.id, nextX, nextZ, nextElev, commit);
+        }
+      }
+
+      const onTransformDraggingChanged = (event: { value: unknown }) => {
+        const dragging = Boolean(event.value);
+        controls.enabled = !dragging;
+        if (dragging) {
+          isFlying = false;
+        } else {
+          lastGizmoDragEnd = performance.now();
+          emitActiveGizmoState(true);
+        }
+        requestRender();
+      };
+
+      const onTransformObjectChange = () => {
+        if (transformControls.dragging) {
+          emitActiveGizmoState(false);
+        }
+        requestRender();
+      };
+
+      const onTransformChange = () => {
+        requestRender();
+      };
+
+      transformControls.addEventListener('dragging-changed', onTransformDraggingChanged);
+      transformControls.addEventListener('objectChange', onTransformObjectChange);
+      transformControls.addEventListener('change', onTransformChange);
+
       // Cancel camera fly-to as soon as user interacts manually
       const onControlStart = () => {
         isFlying = false;
@@ -540,7 +935,112 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       controls.addEventListener('start', onControlStart);
       controls.addEventListener('change', onControlChange);
 
-      // Expose lighting, selection, and flyTo hooks
+      function syncEditorScene(
+        state: SceneEditorState,
+        isEditMode: boolean,
+        tab: EditorTab,
+        gMode: GizmoMode,
+        selObjId: string | null,
+        selRoad: SelectedRoadTarget,
+      ) {
+        // 1. Apply object transform overrides to all editable objects (skip currently dragged object)
+        const draggedObj = transformControls.dragging ? transformControls.object : null;
+        for (const [id, entry] of built.editableObjects.entries()) {
+          if (entry.object === draggedObj) continue;
+          const target = state.objectTransforms[id] ?? entry.descriptor.defaultTransform;
+          entry.object.position.set(target.x, target.y, target.z);
+          entry.object.rotation.y = target.rotationY;
+        }
+        streetColliders = buildStreetCollidersWithOverrides(state.objectTransforms);
+
+        // 2. Rebuild road & sidewalk network only if road geometry overrides changed
+        const nextRoadSig = JSON.stringify({
+          c: state.curvedRoads,
+          s: state.straightStrips,
+        });
+        if (nextRoadSig !== lastRoadSignature) {
+          built.rebuildRoadNetwork({
+            curvedRoads: state.curvedRoads,
+            straightStrips: state.straightStrips,
+          });
+          lastRoadSignature = nextRoadSig;
+        }
+
+        // 3. Configure TransformControls & Road Handle Helpers
+        if (!isEditMode) {
+          transformControls.detach();
+          roadHandlesGroup.visible = false;
+          requestRender();
+          return;
+        }
+
+        if (tab === 'objects') {
+          roadHandlesGroup.visible = false;
+          const entry = selObjId ? built.editableObjects.get(selObjId) : null;
+          if (entry) {
+            transformControls.setMode(gMode);
+            if (gMode === 'rotate') {
+              transformControls.showX = false;
+              transformControls.showY = true;
+              transformControls.showZ = false;
+            } else {
+              transformControls.showX = true;
+              transformControls.showY = true;
+              transformControls.showZ = true;
+            }
+            if (transformControls.object !== entry.object) {
+              transformControls.attach(entry.object);
+            }
+            updateSelectionBoxForObject(entry.object);
+          } else {
+            transformControls.detach();
+            selectionHelper.visible = false;
+          }
+        } else {
+          // Roads & Sidewalks editing mode
+          selectionHelper.visible = false;
+          roadHandlesGroup.visible = true;
+          transformControls.setMode('translate');
+          transformControls.showX = true;
+          transformControls.showY = true;
+          transformControls.showZ = true;
+
+          if (selRoad.kind === 'curved') {
+            const spec = state.curvedRoads[selRoad.id];
+            const activeHandle = curvedHandleMeshes[selRoad.pointIndex];
+            const skipIdx = transformControls.dragging && transformControls.object === activeHandle
+              ? selRoad.pointIndex
+              : -1;
+            updateCurvedVisuals(
+              [spec.p0, spec.p1, spec.p2, spec.p3],
+              spec.elevationY,
+              selRoad.pointIndex,
+              skipIdx,
+            );
+            if (transformControls.object !== activeHandle) {
+              transformControls.attach(activeHandle);
+            }
+          } else {
+            const strip = state.straightStrips[selRoad.id];
+            const skipPos = transformControls.dragging && transformControls.object === straightHandleMesh;
+            updateStraightVisuals(
+              strip.x,
+              strip.z,
+              strip.length,
+              strip.width,
+              strip.elevationY,
+              skipPos,
+            );
+            if (transformControls.object !== straightHandleMesh) {
+              transformControls.attach(straightHandleMesh);
+            }
+          }
+        }
+
+        requestRender();
+      }
+
+      // Expose lighting, selection, editor sync, and flyTo hooks
       sceneApiRef.current = {
         built,
         applyLighting: (preset: LightingPreset) => {
@@ -551,6 +1051,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           skyTex.dispose();
           skyTex = nextSky;
 
+          scene.background = new THREE.Color(cfg.skyHorizon);
           (scene.fog as THREE.FogExp2).color.setHex(cfg.fogColor);
           (scene.fog as THREE.FogExp2).density = cfg.fogDensity;
 
@@ -572,18 +1073,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             return;
           }
           const obj = built.assetObjects.get(assetId);
-          if (!obj) {
-            selectionHelper.visible = false;
-            requestRender();
-            return;
-          }
-          selectionBox.setFromObject(obj);
-          const boxSize = selectionBox.getSize(new THREE.Vector3());
-          const pad = Math.min(0.35, Math.max(0.08, Math.max(boxSize.x, boxSize.y, boxSize.z) * 0.04));
-          selectionBox.expandByScalar(pad);
-          selectionHelper.visible = true;
+          updateSelectionBoxForObject(obj ?? null);
           requestRender();
         },
+        syncEditorScene,
         flyTo: (pos: Vec3, target: Vec3) => {
           _camGoalPos.set(pos.x, pos.y, pos.z);
           _camGoalTarget.set(target.x, target.y, target.z);
@@ -591,15 +1084,53 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           lastTickTime = performance.now();
           requestRender();
         },
+        focusEditableObject: (editableId: string) => {
+          const entry = built.editableObjects.get(editableId);
+          if (!entry) return;
+          entry.object.updateMatrixWorld(true);
+          _tmpBox.setFromObject(entry.object);
+          _tmpBox.getCenter(_tmpCenter);
+          _tmpBox.getSize(_tmpSize);
+          const pos = entry.object.position;
+          const footprint = Math.max(_tmpSize.x, _tmpSize.z, 6);
+          const dist = Math.max(16, Math.min(72, footprint * 1.15 + _tmpSize.y * 0.45));
+          _camGoalTarget.set(pos.x, pos.y + Math.min(8, _tmpSize.y * 0.22), pos.z);
+          _camGoalPos.set(
+            pos.x - dist * 0.52,
+            Math.max(12, pos.y + dist * 0.56),
+            pos.z + dist * 0.78,
+          );
+          isFlying = true;
+          lastTickTime = performance.now();
+          requestRender();
+        },
+        focusRoadTarget: (target: SelectedRoadTarget) => {
+          const state = editorStateRef.current;
+          if (target.kind === 'curved') {
+            const spec = state.curvedRoads[target.id];
+            const midX = (spec.p0.x + spec.p1.x + spec.p2.x + spec.p3.x) * 0.25;
+            const midZ = (spec.p0.z + spec.p1.z + spec.p2.z + spec.p3.z) * 0.25;
+            const span = Math.hypot(spec.p3.x - spec.p0.x, spec.p3.z - spec.p0.z);
+            const dist = Math.max(42, Math.min(98, span * 0.56));
+            _camGoalTarget.set(midX, spec.elevationY + 1, midZ);
+            _camGoalPos.set(midX - dist * 0.45, Math.max(38, dist * 0.68), midZ + dist * 0.72);
+          } else {
+            const strip = state.straightStrips[target.id];
+            const dist = Math.max(36, Math.min(84, strip.length * 0.52));
+            _camGoalTarget.set(strip.x, strip.elevationY + 0.5, strip.z);
+            _camGoalPos.set(strip.x, Math.max(32, dist * 0.65), strip.z + dist * 0.75);
+          }
+          isFlying = true;
+          lastTickTime = performance.now();
+          requestRender();
+        },
         enterWalkMode: (street: StreetGroupId) => {
-          // Place character cleanly on the active street corridor when entering Walk Mode
           const streetModule = StreetRegistry.getStreet(street);
           const isNearActiveStreet = streetModule.containsWalkPoint(charState.x, charState.z);
           if (!isNearActiveStreet) {
             charState = createInitialCharacterState(street);
             syncCharacterTransform();
           }
-          // Snap straight behind the pedestrian at street level so the user can walk immediately
           const cam = computeThirdPersonCamera(charState);
           camera.position.set(cam.position.x, cam.position.y, cam.position.z);
           controls.target.set(cam.target.x, cam.target.y, cam.target.z);
@@ -612,7 +1143,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
       };
 
-      // Pointer click-to-select buildings/props (ignores orbit drags)
+      // Apply any saved localStorage editor state immediately on mount
+      syncEditorScene(
+        editorStateRef.current,
+        editModeRef.current,
+        editorTabRef.current,
+        gizmoModeRef.current,
+        selectedObjectIdRef.current,
+        selectedRoadTargetRef.current,
+      );
+
+      // Pointer click-to-select buildings/props/road-handles (ignores orbit & gizmo drags)
       const raycaster = new THREE.Raycaster();
       let downX = 0;
       let downY = 0;
@@ -624,10 +1165,47 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const onPointerUp = (e: PointerEvent) => {
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        if (transformControls.dragging || performance.now() - lastGizmoDragEnd < 200) return;
+
         const rect = renderer.domElement.getBoundingClientRect();
         _ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         _ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(_ndc, camera);
+
+        if (editModeRef.current) {
+          if (editorTabRef.current === 'roads') {
+            const visibleHandles = [...curvedHandleMeshes, straightHandleMesh].filter((m) => m.visible);
+            const handleHits = raycaster.intersectObjects(visibleHandles, false);
+            if (handleHits.length > 0) {
+              const hitMesh = handleHits[0].object;
+              if (hitMesh.userData.roadHandleKind === 'curved') {
+                const cur = selectedRoadTargetRef.current;
+                if (cur.kind === 'curved') {
+                  onSelectRoadTargetRef.current({
+                    kind: 'curved',
+                    id: cur.id,
+                    pointIndex: hitMesh.userData.pointIndex as 0 | 1 | 2 | 3,
+                  });
+                }
+              }
+            }
+            return;
+          }
+
+          // Edit Mode -> Objects tab: pick any building, modular asset, car, lamp, sign, or tree
+          const editHits = raycaster.intersectObjects(built.editablePickTargets, true);
+          if (editHits.length > 0) {
+            const editableId = editHits[0].object.userData.editableId as string | undefined;
+            if (editableId) {
+              onSelectEditableObjectRef.current(editableId);
+              return;
+            }
+          }
+          onSelectEditableObjectRef.current(null);
+          return;
+        }
+
+        // Standard View Mode: pick registered assets for quick Godot export
         const hits = raycaster.intersectObjects(built.pickTargets, true);
         if (hits.length > 0) {
           const assetId = hits[0].object.userData.assetId as string | undefined;
@@ -685,6 +1263,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
         controls.update();
+        skyDome.position.copy(camera.position);
         renderer.render(scene, camera);
         requestRender();
       };
@@ -709,6 +1288,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         disposed = true;
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
+        transformControls.removeEventListener('dragging-changed', onTransformDraggingChanged);
+        transformControls.removeEventListener('objectChange', onTransformObjectChange);
+        transformControls.removeEventListener('change', onTransformChange);
+        transformControls.detach();
+        transformControls.dispose();
         controls.removeEventListener('start', onControlStart);
         controls.removeEventListener('change', onControlChange);
         controls.dispose();
@@ -720,6 +1304,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         window.removeEventListener('keyup', onKeyUp);
         window.removeEventListener('resize', onResize);
         sceneApiRef.current = null;
+
+        handleSphereGeo.dispose();
+        handleEndpointMat.dispose();
+        handleControlMat.dispose();
+        handleActiveMat.dispose();
+        hullGeo.dispose();
+        hullMat.dispose();
+        pinGeo.dispose();
+        pinMat.dispose();
+        stripOutlineGeo.dispose();
+        stripOutlineMat.dispose();
 
         skyGeo.dispose();
         skyMat.dispose();
@@ -739,6 +1334,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       <div
         className="relative w-full h-full bg-sky-200"
         data-walk-mode={walkMode ? 'active' : 'orbit'}
+        data-edit-mode={editMode ? editorTab : 'off'}
       >
         <div
           ref={mountRef}

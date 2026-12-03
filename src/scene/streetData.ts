@@ -22,8 +22,10 @@ export type {
 
 export { sampleStreetCenterline } from './streets/street1/centerline';
 export {
+  sampleAmmanEastCurve,
   sampleEastStreetCenterline,
   sampleInnerStreetCenterline,
+  sampleWestZoneServiceCurve,
 } from './streets/street2/centerline';
 export { street24LocalToWorld } from './streets/street24/centerline';
 export { sampleStreet31Centerline } from './streets/street31/centerline';

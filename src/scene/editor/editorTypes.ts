@@ -1,0 +1,419 @@
+import type { RoadSample, StreetAssetMeta } from '../core/types';
+import { DEFAULT_GEO_ORIGIN, type GeoOrigin } from './geoProjection';
+import { sampleStreetCenterline } from '../streets/street1/centerline';
+
+export interface ObjectTransformOverride {
+  x: number;
+  y: number;
+  z: number;
+  rotationY: number;
+}
+
+export interface Point2D {
+  x: number;
+  z: number;
+}
+
+export type EditableCurvedRoadId =
+  | 'amman_east'
+  | 'westzone_service'
+  | 'east_street'
+  | 'street_35'
+  | 'street_31'
+  | 'street_19a'
+  | 'street_33';
+
+export interface EditableCurvedRoadSpec {
+  id: EditableCurvedRoadId;
+  label: string;
+  p0: Point2D;
+  p1: Point2D;
+  p2: Point2D;
+  p3: Point2D;
+  elevationY: number;
+  roadHalfWidth: number;
+  leftSidewalkWidth: number;
+  rightSidewalkWidth: number;
+  /** True once user edits a Street 33 Bezier point so untouched Street 33 keeps its exact analytic S-curve */
+  customCurve?: boolean;
+}
+
+export type EditableSidewalkStripId =
+  | 's26_road_main'
+  | 's26_north_hawai'
+  | 's26_north_carmel'
+  | 's26_north_mosque'
+  | 's26_south_main';
+
+export interface EditableSidewalkStripSpec {
+  id: EditableSidewalkStripId;
+  label: string;
+  kind: 'road' | 'sidewalk';
+  x: number;
+  z: number;
+  elevationY: number;
+  length: number;
+  width: number;
+  rotationY: number;
+}
+
+export interface RoadNetworkOverrides {
+  curvedRoads: Record<EditableCurvedRoadId, EditableCurvedRoadSpec>;
+  straightStrips: Record<EditableSidewalkStripId, EditableSidewalkStripSpec>;
+}
+
+export interface SceneEditorState {
+  version: 1;
+  geoOrigin: GeoOrigin;
+  objectTransforms: Record<string, ObjectTransformOverride>;
+  curvedRoads: Record<EditableCurvedRoadId, EditableCurvedRoadSpec>;
+  straightStrips: Record<EditableSidewalkStripId, EditableSidewalkStripSpec>;
+}
+
+export interface EditableObjectDescriptor {
+  id: string;
+  name: string;
+  kind: 'building' | 'vehicle' | 'prop' | 'foliage';
+  isRegisteredAsset: boolean;
+  defaultTransform: ObjectTransformOverride;
+}
+
+export type EditorTab = 'objects' | 'roads';
+export type GizmoMode = 'translate' | 'rotate';
+export type CoordDisplayMode = 'meters' | 'gps';
+
+export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v3';
+
+export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [
+  'amman_east',
+  'westzone_service',
+  'east_street',
+  'street_35',
+  'street_31',
+  'street_19a',
+  'street_33',
+];
+
+export const STRAIGHT_STRIP_IDS: readonly EditableSidewalkStripId[] = [
+  's26_road_main',
+  's26_north_hawai',
+  's26_north_carmel',
+  's26_north_mosque',
+  's26_south_main',
+];
+
+export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, EditableCurvedRoadSpec> {
+  return {
+    amman_east: {
+      id: 'amman_east',
+      label: 'Amman St (D97) East Curve',
+      p0: { x: 158.5, z: -108.8 },
+      p1: { x: 248.0, z: -85.0 },
+      p2: { x: 314.0, z: -24.0 },
+      p3: { x: 324.0, z: 98.0 },
+      elevationY: 0,
+      roadHalfWidth: 10.0,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 3.6,
+    },
+    westzone_service: {
+      id: 'westzone_service',
+      label: 'West Zone – Al Noor Service Rd',
+      p0: { x: 150.8, z: -79.82 },
+      p1: { x: 189.5, z: -69.5 },
+      p2: { x: 218.0, z: -18.0 },
+      p3: { x: 224.0, z: 68.0 },
+      elevationY: 0,
+      roadHalfWidth: 5.4,
+      leftSidewalkWidth: 3.0,
+      rightSidewalkWidth: 3.6,
+    },
+    east_street: {
+      id: 'east_street',
+      label: 'East Street Curve (Carmel)',
+      p0: { x: 112.0, z: -41.0 },
+      p1: { x: 136.0, z: -34.0 },
+      p2: { x: 138.0, z: 8.0 },
+      p3: { x: 138.0, z: 68.0 },
+      elevationY: 0,
+      roadHalfWidth: 6.0,
+      leftSidewalkWidth: 4.4,
+      rightSidewalkWidth: 4.4,
+    },
+    street_35: {
+      id: 'street_35',
+      label: 'Street 35 Connector',
+      p0: { x: 89.0, z: -47.0 },
+      p1: { x: 75.0, z: -18.0 },
+      p2: { x: 71.0, z: 18.0 },
+      p3: { x: 72.0, z: 68.0 },
+      elevationY: 0,
+      roadHalfWidth: 5.2,
+      leftSidewalkWidth: 2.8,
+      rightSidewalkWidth: 3.4,
+    },
+    street_31: {
+      id: 'street_31',
+      label: 'Street 31 Curve (Hilly Back)',
+      p0: { x: -45.5, z: -84.2 },
+      p1: { x: -56.0, z: -45.0 },
+      p2: { x: -68.5, z: 10.0 },
+      p3: { x: -68.5, z: 68.0 },
+      elevationY: 0,
+      roadHalfWidth: 4.8,
+      leftSidewalkWidth: 3.6,
+      rightSidewalkWidth: 3.6,
+    },
+    street_19a: {
+      id: 'street_19a',
+      label: '19A St Divided Boulevard',
+      p0: { x: -102.6, z: -99.6 },
+      p1: { x: -108.5, z: -32.0 },
+      p2: { x: -115.5, z: 45.0 },
+      p3: { x: -114.5, z: 152.0 },
+      elevationY: 0,
+      roadHalfWidth: 10.0,
+      leftSidewalkWidth: 4.6,
+      rightSidewalkWidth: 4.6,
+    },
+    street_33: {
+      id: 'street_33',
+      label: 'Street 33 S-Curve (Main)',
+      p0: { x: 0.0, z: 64.0 },
+      p1: { x: -5.2, z: 16.0 },
+      p2: { x: 2.5, z: -26.0 },
+      p3: { x: 16.4, z: -66.0 },
+      elevationY: 0,
+      roadHalfWidth: 5.8,
+      leftSidewalkWidth: 4.6,
+      rightSidewalkWidth: 4.8,
+      customCurve: false,
+    },
+  };
+}
+
+export function createDefaultStraightStrips(): Record<
+  EditableSidewalkStripId,
+  EditableSidewalkStripSpec
+> {
+  return {
+    s26_road_main: {
+      id: 's26_road_main',
+      label: 'Street 26 Asphalt (Straight)',
+      kind: 'road',
+      x: 78.0,
+      z: 68.0,
+      elevationY: 0,
+      length: 494.0,
+      width: 12.6,
+      rotationY: 0,
+    },
+    s26_north_hawai: {
+      id: 's26_north_hawai',
+      label: '26 St North Sidewalk (Al Hawai)',
+      kind: 'sidewalk',
+      x: 183.4,
+      z: 59.5,
+      elevationY: 0,
+      length: 70.0,
+      width: 4.4,
+      rotationY: 0,
+    },
+    s26_north_carmel: {
+      id: 's26_north_carmel',
+      label: '26 St North Sidewalk (Carmel)',
+      kind: 'sidewalk',
+      x: 107.0,
+      z: 59.5,
+      elevationY: 0,
+      length: 50.0,
+      width: 4.4,
+      rotationY: 0,
+    },
+    s26_north_mosque: {
+      id: 's26_north_mosque',
+      label: '26 St North Sidewalk (Mosque)',
+      kind: 'sidewalk',
+      x: 37.75,
+      z: 59.5,
+      elevationY: 0,
+      length: 51.5,
+      width: 4.4,
+      rotationY: 0,
+    },
+    s26_south_main: {
+      id: 's26_south_main',
+      label: '26 St South Sidewalk (Main)',
+      kind: 'sidewalk',
+      x: 100.0,
+      z: 76.5,
+      elevationY: 0,
+      length: 402.0,
+      width: 4.4,
+      rotationY: 0,
+    },
+  };
+}
+
+export function createDefaultEditorState(): SceneEditorState {
+  return {
+    version: 1,
+    geoOrigin: { ...DEFAULT_GEO_ORIGIN },
+    objectTransforms: {},
+    curvedRoads: createDefaultCurvedRoads(),
+    straightStrips: createDefaultStraightStrips(),
+  };
+}
+
+export function cloneEditorState(state: SceneEditorState): SceneEditorState {
+  return JSON.parse(JSON.stringify(state)) as SceneEditorState;
+}
+
+/**
+ * Pure cubic Bezier road centerline sampler matching all street centerline conventions.
+ * For untouched Street 33 (`customCurve === false`), delegates to the exact analytic S-curve.
+ */
+export function sampleEditableRoad(spec: EditableCurvedRoadSpec, t: number): RoadSample {
+  if (spec.id === 'street_33' && !spec.customCurve) {
+    return sampleStreetCenterline(t);
+  }
+  const u = Math.max(0, Math.min(1, t));
+  const { p0, p1, p2, p3 } = spec;
+
+  const evalPt = (s: number) => {
+    const inv = 1 - s;
+    const x =
+      inv * inv * inv * p0.x +
+      3 * inv * inv * s * p1.x +
+      3 * inv * s * s * p2.x +
+      s * s * s * p3.x;
+    const z =
+      inv * inv * inv * p0.z +
+      3 * inv * inv * s * p1.z +
+      3 * inv * s * s * p2.z +
+      s * s * s * p3.z;
+    return { x, z };
+  };
+
+  const cur = evalPt(u);
+  const prev = evalPt(Math.max(0, u - 0.002));
+  const next = evalPt(Math.min(1, u + 0.002));
+  const dx = next.x - prev.x;
+  const dz = next.z - prev.z;
+  const len = Math.hypot(dx, dz) || 1;
+  return {
+    x: cur.x,
+    z: cur.z,
+    tangentX: dx / len,
+    tangentZ: dz / len,
+    angleY: Math.atan2(dx / len, dz / len),
+  };
+}
+
+/**
+ * Returns a copy of StreetAssetMeta[] with editor object position/elevation/rotation overrides applied,
+ * so walk-mode colliders and Godot 4 .tscn exports always match edited placements.
+ */
+export function applyAssetTransformOverrides(
+  assets: readonly StreetAssetMeta[],
+  overrides: Record<string, ObjectTransformOverride>,
+): StreetAssetMeta[] {
+  return assets.map((asset) => {
+    const ov = overrides[asset.id];
+    if (!ov) return asset;
+    return {
+      ...asset,
+      position: { x: ov.x, y: ov.y, z: ov.z },
+      rotationY: ov.rotationY,
+    };
+  });
+}
+
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/**
+ * Safely parses persisted/imported JSON layout data, merging into defaults so missing fields never break loading.
+ */
+export function parseEditorState(rawJson: string): SceneEditorState | null {
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<SceneEditorState>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const base = createDefaultEditorState();
+
+    if (parsed.geoOrigin && typeof parsed.geoOrigin === 'object') {
+      const g = parsed.geoOrigin;
+      if (isFiniteNum(g.lat)) base.geoOrigin.lat = g.lat;
+      if (isFiniteNum(g.lng)) base.geoOrigin.lng = g.lng;
+      if (isFiniteNum(g.elevationMeters)) base.geoOrigin.elevationMeters = g.elevationMeters;
+      if (isFiniteNum(g.northYawRad)) base.geoOrigin.northYawRad = g.northYawRad;
+    }
+
+    if (parsed.objectTransforms && typeof parsed.objectTransforms === 'object') {
+      for (const [id, ov] of Object.entries(parsed.objectTransforms)) {
+        if (
+          ov &&
+          typeof ov === 'object' &&
+          isFiniteNum(ov.x) &&
+          isFiniteNum(ov.y) &&
+          isFiniteNum(ov.z) &&
+          isFiniteNum(ov.rotationY)
+        ) {
+          base.objectTransforms[id] = {
+            x: ov.x,
+            y: ov.y,
+            z: ov.z,
+            rotationY: ov.rotationY,
+          };
+        }
+      }
+    }
+
+    if (parsed.curvedRoads && typeof parsed.curvedRoads === 'object') {
+      for (const roadId of CURVED_ROAD_IDS) {
+        const incoming = parsed.curvedRoads[roadId];
+        if (!incoming || typeof incoming !== 'object') continue;
+        const target = base.curvedRoads[roadId];
+        for (const key of ['p0', 'p1', 'p2', 'p3'] as const) {
+          const pt = incoming[key];
+          if (pt && isFiniteNum(pt.x) && isFiniteNum(pt.z)) {
+            target[key] = { x: pt.x, z: pt.z };
+          }
+        }
+        if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
+        if (isFiniteNum(incoming.roadHalfWidth) && incoming.roadHalfWidth > 1) {
+          target.roadHalfWidth = incoming.roadHalfWidth;
+        }
+        if (isFiniteNum(incoming.leftSidewalkWidth) && incoming.leftSidewalkWidth >= 0) {
+          target.leftSidewalkWidth = incoming.leftSidewalkWidth;
+        }
+        if (isFiniteNum(incoming.rightSidewalkWidth) && incoming.rightSidewalkWidth >= 0) {
+          target.rightSidewalkWidth = incoming.rightSidewalkWidth;
+        }
+        if (typeof incoming.customCurve === 'boolean') {
+          target.customCurve = incoming.customCurve;
+        }
+      }
+    }
+
+    if (parsed.straightStrips && typeof parsed.straightStrips === 'object') {
+      for (const stripId of STRAIGHT_STRIP_IDS) {
+        const incoming = parsed.straightStrips[stripId];
+        if (!incoming || typeof incoming !== 'object') continue;
+        const target = base.straightStrips[stripId];
+        if (isFiniteNum(incoming.x)) target.x = incoming.x;
+        if (isFiniteNum(incoming.z)) target.z = incoming.z;
+        if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
+        if (isFiniteNum(incoming.length) && incoming.length > 2) target.length = incoming.length;
+        if (isFiniteNum(incoming.width) && incoming.width > 0.5) target.width = incoming.width;
+        if (isFiniteNum(incoming.rotationY)) target.rotationY = incoming.rotationY;
+      }
+    }
+
+    return base;
+  } catch {
+    return null;
+  }
+}

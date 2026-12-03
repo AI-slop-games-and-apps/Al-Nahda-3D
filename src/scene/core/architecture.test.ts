@@ -12,7 +12,7 @@ import {
   isPositionBlocked,
 } from '../character/CharacterController';
 
-test('StreetRegistry registers all 5 Dubai streets in display order with 49 unique assets', () => {
+test('StreetRegistry registers all 5 Dubai streets in display order with 54 unique assets', () => {
   const streets = StreetRegistry.getStreets();
   assert.deepEqual(
     streets.map((s) => s.id),
@@ -20,7 +20,9 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 49 uniq
   );
 
   const assets = StreetRegistry.getAllAssets();
-  assert.equal(assets.length, 49);
+  assert.equal(assets.length, 54);
+  assert.ok(assets.some((a) => a.id === 'al_reem_building'), 'Al Reem Building must be registered');
+  assert.ok(assets.some((a) => a.id === 'rta_paid_parking_plaza'), 'RTA Paid Parking plaza must be registered');
 
   const ids = new Set<string>();
   const slugs = new Set<string>();

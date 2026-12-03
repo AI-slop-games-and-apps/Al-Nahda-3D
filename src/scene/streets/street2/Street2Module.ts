@@ -10,7 +10,11 @@ import type {
   StreetGroupId,
   WalkerSpawn,
 } from '../../core/types';
-import { sampleEastStreetCenterline, sampleInnerStreetCenterline } from './centerline';
+import {
+  sampleAmmanEastCurve,
+  sampleEastStreetCenterline,
+  sampleInnerStreetCenterline,
+} from './centerline';
 import { street24LocalToWorld } from '../street24/centerline';
 import { WhiteSteppedTowerBuilding } from './buildings/WhiteSteppedTowerBuilding';
 import { AlNoorBuilding2 } from './buildings/AlNoorBuilding2';
@@ -22,6 +26,12 @@ import { AlNahdaMosqueCanopyBuilding } from './buildings/AlNahdaMosqueCanopyBuil
 import { Street35CornerTowerBuilding } from './buildings/Street35CornerTowerBuilding';
 import { AlNahdaCommunityParkAsset } from './buildings/AlNahdaCommunityParkAsset';
 import { NeighborhoodFillerBlocksAsset } from './buildings/NeighborhoodFillerBlocksAsset';
+import { SalmaTowerBuilding } from './buildings/SalmaTowerBuilding';
+import { EastFamilyTowerBuilding } from './buildings/EastFamilyTowerBuilding';
+import { EastFamilyFitGymBuilding } from './buildings/EastFamilyFitGymBuilding';
+import { EastPeachTealResidenceBuilding } from './buildings/EastPeachTealResidenceBuilding';
+import { AlReemBuilding } from './buildings/AlReemBuilding';
+import { RtaPaidParkingPlazaAsset } from './buildings/RtaPaidParkingPlazaAsset';
 
 export class Street2Module extends BaseStreetModule {
   readonly id: StreetGroupId = 'street2';
@@ -35,6 +45,12 @@ export class Street2Module extends BaseStreetModule {
     new DarAlSahilTowerBuilding(),
     new WhiteBlueSpineTowerBuilding(),
     new KallosStudioTowerBuilding(),
+    new SalmaTowerBuilding(),
+    new EastFamilyTowerBuilding(),
+    new EastFamilyFitGymBuilding(),
+    new EastPeachTealResidenceBuilding(),
+    new AlReemBuilding(),
+    new RtaPaidParkingPlazaAsset(),
     new DubaiCarmelSchoolBuilding(),
     new AlNahdaMosqueCanopyBuilding(),
     new Street35CornerTowerBuilding(),
@@ -94,8 +110,8 @@ export class Street2Module extends BaseStreetModule {
       shortLabel: 'Full Loop',
       description:
         'Elevated overview of Al Nahda 2 showing Streets 24, 33, 35, and 26, Al Nahda Community Park, Dubai Carmel School, Al Nahda Mosque, and surrounding neighborhood blocks.',
-      position: { x: 132, y: 84, z: 136 },
-      target: { x: 72, y: 10, z: 10 },
+      position: { x: 222, y: 126, z: 196 },
+      target: { x: 150, y: 8, z: 16 },
     },
     {
       id: 'park_promenade',
@@ -148,14 +164,44 @@ export class Street2Module extends BaseStreetModule {
       target: { x: 124, y: 13.5, z: -54 },
     },
     {
+      id: 'east_west_zone',
+      street: 'street2',
+      label: '26 St East (Al Hawai Twin Towers & West Zone)',
+      shortLabel: 'West Zone',
+      description:
+        'Looking east along straight Street 26 past Kallos Studio, Al Zahed Pharmaceuticals, the arched Al Hawai Twin Towers portico, New West Zone Supermarket, Family Building, and Salma Tower toward curved Amman St (D97).',
+      position: { x: 156, y: 6.2, z: 73.5 },
+      target: { x: 198, y: 10.5, z: 54.0 },
+    },
+    {
+      id: 'al_reem_parking',
+      street: 'street2',
+      label: 'Al Reem Building & RTA Paid Parking',
+      shortLabel: 'Al Reem',
+      description:
+        'View beside New West Zone Supermarket across the oval Dubai RTA Paid Parking plaza, stepped DEWA electrical substation, and Al Reem Building (Oxygen Fitness Center, Lucky SPA, and Grand Ustad Restaurant).',
+      position: { x: 214, y: 14.5, z: 54.0 },
+      target: { x: 262, y: 8.0, z: 24.0 },
+    },
+    {
+      id: 'east_salma_fitgym',
+      street: 'street2',
+      label: 'East St & 26 St (Carmel, Fit GYM & Old Lootah)',
+      shortLabel: 'East Ave',
+      description:
+        'Driving south along curved East Street between Al Gurg 212 / Al Hawai Twin Towers and Dubai Carmel School (stacked-stone wall & red-green shade sails) straight into Gaya Building (Fit GYM) and Old Lootah Building.',
+      position: { x: 138, y: 4.8, z: 32 },
+      target: { x: 134, y: 8.0, z: 92 },
+    },
+    {
       id: 'kallos_carmel',
       street: 'street2',
       label: '26 St East (Kallos & Carmel)',
       shortLabel: 'Carmel',
       description:
-        'Street 26 east junction showing Kallos Studio / Kodak podium, White Blue-Spine Tower, and Dubai Carmel School.',
-      position: { x: 138, y: 5.2, z: 66 },
-      target: { x: 152, y: 11, z: 18 },
+        'Street 26 east junction showing Kallos Studio / Kodak podium at Al Hawai Twin Towers, Al Gurg 212 Building, and Dubai Carmel School.',
+      position: { x: 138, y: 5.4, z: 68 },
+      target: { x: 164, y: 11.0, z: 42 },
     },
     {
       id: 'mosque_palm',
@@ -360,5 +406,73 @@ export class Street2Module extends BaseStreetModule {
     pickup.position.set(84.5, 0.02, 69.8);
     pickup.rotation.y = Math.PI / 2;
     layers.vehicles.add(pickup);
+
+    // Straight Street 26 East lamps (Al Hawai Twin Towers north curb & Family/Salma south curb)
+    const street26EastLamps: [number, number, number][] = [
+      [162.0, 59.2, -Math.PI / 2],
+      [194.0, 59.2, -Math.PI / 2],
+      [213.5, 59.2, -Math.PI / 2],
+      [178.0, 75.0, Math.PI / 2],
+      [210.0, 75.0, Math.PI / 2],
+    ];
+    street26EastLamps.forEach(([lx, lz, rotY], idx) => {
+      const lamp = ctx.furniture.createDubaiStreetlamp();
+      lamp.name = `dubai_streetlamp_26east_${idx + 1}`;
+      lamp.position.set(lx, 0.16, lz);
+      lamp.rotation.y = rotY;
+      layers.props.add(lamp);
+    });
+
+    // Curved Amman St (D97) East median lamps
+    [0.2, 0.48, 0.74].forEach((t, idx) => {
+      const p = sampleAmmanEastCurve(t);
+      const lamp = ctx.furniture.createDubaiStreetlamp();
+      lamp.name = `dubai_streetlamp_amman_east_${idx + 1}`;
+      lamp.position.set(p.x, 0.18, p.z);
+      lamp.rotation.y = p.angleY;
+      layers.props.add(lamp);
+    });
+
+    const carmelRta = ctx.furniture.createRtaParkingPost();
+    carmelRta.position.set(129.6, 0.16, 46.5);
+    carmelRta.rotation.y = Math.PI / 2;
+    layers.props.add(carmelRta);
+
+    // RTA Zone 241C post directly outside the arched Al Hawai Twin Towers portico
+    const hawaiRta = ctx.furniture.createRtaParkingPost();
+    hawaiRta.position.set(181.0, 0.16, 58.6);
+    hawaiRta.rotation.y = 0;
+    layers.props.add(hawaiRta);
+
+    // Parked vehicles along straight Street 26 East (Kallos, Al Zahed, Fit GYM, Family Building, Salma Tower)
+    const eastAveVehicles: [number, number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'suv_white' | 'suv_maroon', number][] = [
+      [156.5, 64.2, 'sedan_charcoal', Math.PI / 2],
+      [170.5, 64.2, 'sedan_white', Math.PI / 2],
+      [168.0, 71.8, 'suv_white', -Math.PI / 2],
+      [194.0, 71.8, 'sedan_silver', -Math.PI / 2],
+      [130.0, 72.2, 'sedan_white', Math.PI / 2],
+      [148.0, 72.2, 'suv_maroon', -Math.PI / 2],
+    ];
+    eastAveVehicles.forEach(([vx, vz, variant, rotY], idx) => {
+      const car = ctx.vehicles.createVehicle(variant);
+      car.name = `east_ave_vehicle_${idx + 1}`;
+      car.position.set(vx, 0.02, vz);
+      car.rotation.y = rotY;
+      layers.vehicles.add(car);
+    });
+
+    // White refrigerated delivery truck outside New West Zone Supermarket on the red SCHOOL zone
+    const wzTruck = ctx.vehicles.createFlatbedPickup();
+    wzTruck.name = 'west_zone_delivery_truck';
+    wzTruck.position.set(198.0, 0.02, 64.4);
+    wzTruck.rotation.y = Math.PI / 2;
+    layers.vehicles.add(wzTruck);
+
+    // White HiAce van parked beside Salma Tower & open sandy lot near curved Amman St
+    const salmaVan = ctx.vehicles.createHiAceVan();
+    salmaVan.name = 'salma_tower_hiace_van';
+    salmaVan.position.set(217.5, 0.02, 74.0);
+    salmaVan.rotation.y = -Math.PI / 2;
+    layers.vehicles.add(salmaVan);
   }
 }

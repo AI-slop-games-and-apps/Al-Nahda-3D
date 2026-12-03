@@ -3,6 +3,10 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
+import { street24LocalToWorld } from '../centerline';
+
+const MASHRABIYA_POS = street24LocalToWorld(-79.0, 22.3);
+
 /**
  * Street 24 Mashrabiya Low-Rise Residence (Al Nahda Building P527, immediately West of Damas Building).
  * 3-story warm cream contemporary Arabesque residence featuring ground-floor arched Mashrabiya
@@ -18,11 +22,11 @@ export class MashrabiyaResidenceBuilding extends BaseBuilding {
     category: 'building',
     summary:
       '3-story cream Arabesque residence immediately West of Damas Building featuring arched Mashrabiya stone wall filigree, twin chrome entrance pillars, tall vertical steel facade columns, and white X-lattice balconies.',
-    position: { x: -29.6, y: 0, z: -59.0 },
+    position: { x: MASHRABIYA_POS.x, y: 0, z: MASHRABIYA_POS.z },
     rotationY: -0.26,
     bounds: { x: 24, y: 14.5, z: 18 },
     focusCamera: { x: -15.8, y: 3.6, z: -83.8 },
-    focusTarget: { x: -31.9, y: 6.2, z: -62.2 },
+    focusTarget: { x: MASHRABIYA_POS.x, y: 6.2, z: MASHRABIYA_POS.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {

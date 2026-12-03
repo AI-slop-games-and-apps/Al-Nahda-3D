@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_GEO_ORIGIN,
+  geoToWorld,
+  metersPerDegreeLat,
+  metersPerDegreeLng,
+  worldToGeo,
+} from './geoProjection';
+import {
+  applyAssetTransformOverrides,
+  createDefaultEditorState,
+  parseEditorState,
+  sampleEditableRoad,
+} from './editorTypes';
+import { StreetRegistry } from '../core/StreetRegistry';
+import {
+  sampleAmmanEastCurve,
+  sampleEastStreetCenterline,
+  sampleWestZoneServiceCurve,
+} from '../streets/street2/centerline';
+
+test('WGS84 geoProjection round-trips world meters <-> Dubai lat/lng/elevation accurately', () => {
+  const latScale = metersPerDegreeLat(DEFAULT_GEO_ORIGIN.lat);
+  const lngScale = metersPerDegreeLng(DEFAULT_GEO_ORIGIN.lat);
+  assert.ok(latScale > 110500 && latScale < 111000, `Unexpected Dubai lat scale: ${latScale}`);
+  assert.ok(lngScale > 100000 && lngScale < 101500, `Unexpected Dubai lng scale: ${lngScale}`);
+
+  // Origin maps to default Al Nahda 2 coordinates & ground elevation
+  const originGeo = worldToGeo({ x: 0, y: 0, z: 0 });
+  assert.equal(originGeo.lat, DEFAULT_GEO_ORIGIN.lat);
+  assert.equal(originGeo.lng, DEFAULT_GEO_ORIGIN.lng);
+  assert.equal(originGeo.elevation, DEFAULT_GEO_ORIGIN.elevationMeters);
+
+  // Moving East (+X) increases longitude; moving North (-Z) increases latitude; +Y increases elevation
+  const nePoint = worldToGeo({ x: 181, y: 3.5, z: -45 });
+  assert.ok(nePoint.lng > DEFAULT_GEO_ORIGIN.lng, '+X must increase longitude (East)');
+  assert.ok(nePoint.lat > DEFAULT_GEO_ORIGIN.lat, '-Z must increase latitude (North)');
+  assert.equal(nePoint.elevation, DEFAULT_GEO_ORIGIN.elevationMeters + 3.5);
+
+  // Round-trip precision < 1 millimeter
+  const back = geoToWorld(nePoint);
+  assert.ok(Math.abs(back.x - 181) < 1e-4);
+  assert.ok(Math.abs(back.y - 3.5) < 1e-4);
+  assert.ok(Math.abs(back.z - -45) < 1e-4);
+
+  // Non-zero northYawRad rotation also round-trips cleanly
+  const rotatedOrigin = { ...DEFAULT_GEO_ORIGIN, northYawRad: 0.26 };
+  const geoRot = worldToGeo({ x: 120, y: 1.2, z: 68 }, rotatedOrigin);
+  const worldRot = geoToWorld(geoRot, rotatedOrigin);
+  assert.ok(Math.abs(worldRot.x - 120) < 1e-4);
+  assert.ok(Math.abs(worldRot.y - 1.2) < 1e-4);
+  assert.ok(Math.abs(worldRot.z - 68) < 1e-4);
+});
+
+test('default editable road specs match existing street centerlines identically', () => {
+  const state = createDefaultEditorState();
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const a1 = sampleEditableRoad(state.curvedRoads.amman_east, t);
+    const a2 = sampleAmmanEastCurve(t);
+    assert.ok(Math.abs(a1.x - a2.x) < 1e-6);
+    assert.ok(Math.abs(a1.z - a2.z) < 1e-6);
+
+    const w1 = sampleEditableRoad(state.curvedRoads.westzone_service, t);
+    const w2 = sampleWestZoneServiceCurve(t);
+    assert.ok(Math.abs(w1.x - w2.x) < 1e-6);
+    assert.ok(Math.abs(w1.z - w2.z) < 1e-6);
+
+    const e1 = sampleEditableRoad(state.curvedRoads.east_street, t);
+    const e2 = sampleEastStreetCenterline(t);
+    assert.ok(Math.abs(e1.x - e2.x) < 1e-6);
+    assert.ok(Math.abs(e1.z - e2.z) < 1e-6);
+  }
+});
+
+test('applyAssetTransformOverrides updates asset world position, elevation, and rotation for Godot export', () => {
+  const assets = StreetRegistry.getAllAssets();
+  const updated = applyAssetTransformOverrides(assets, {
+    salma_tower: { x: 201.5, y: 1.25, z: 93.0, rotationY: -1.4 },
+  });
+  const salma = updated.find((a) => a.id === 'salma_tower');
+  assert.ok(salma);
+  assert.equal(salma.position.x, 201.5);
+  assert.equal(salma.position.y, 1.25);
+  assert.equal(salma.position.z, 93.0);
+  assert.equal(salma.rotationY, -1.4);
+});
+
+test('parseEditorState round-trips valid JSON and safely ignores malformed input', () => {
+  const state = createDefaultEditorState();
+  state.objectTransforms['salma_tower'] = { x: 199.5, y: 0.5, z: 91.0, rotationY: -1.57 };
+  state.curvedRoads.amman_east.p2 = { x: 242, z: -12 };
+  state.curvedRoads.amman_east.rightSidewalkWidth = 5.0;
+  state.straightStrips.s26_north_hawai.width = 5.2;
+
+  const restored = parseEditorState(JSON.stringify(state));
+  assert.ok(restored);
+  assert.deepEqual(restored.objectTransforms['salma_tower'], {
+    x: 199.5,
+    y: 0.5,
+    z: 91.0,
+    rotationY: -1.57,
+  });
+  assert.deepEqual(restored.curvedRoads.amman_east.p2, { x: 242, z: -12 });
+  assert.equal(restored.curvedRoads.amman_east.rightSidewalkWidth, 5.0);
+  assert.equal(restored.straightStrips.s26_north_hawai.width, 5.2);
+
+  assert.equal(parseEditorState('{not valid json'), null);
+});

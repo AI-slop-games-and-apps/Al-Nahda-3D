@@ -4,32 +4,56 @@ import { SceneBuildContext } from './SceneBuildContext';
 import { StreetRegistry } from './StreetRegistry';
 import { buildStreetWalkerCharacter, type CharacterRig } from '../character/CharacterRigBuilder';
 import type { AssetStats, SceneLayerGroups, SceneLayerName } from './types';
+import { buildRoadNetwork } from '../streets/shared/RoadNetworkBuilder';
+import type {
+  EditableObjectDescriptor,
+  RoadNetworkOverrides,
+} from '../editor/editorTypes';
 
 export type { AssetStats };
+
+export interface EditableSceneObjectEntry {
+  descriptor: EditableObjectDescriptor;
+  object: THREE.Object3D;
+}
 
 export interface BuiltStreetScene {
   root: THREE.Group;
   /** Map from StreetAssetMeta.id -> canonical Object3D (with world transform) */
   assetObjects: Map<string, THREE.Object3D>;
-  /** Clickable meshes for fast raycasting (no recursive scene traversal) */
+  /** Map from any editableId (buildings, packs, contextual cars/lamps/trees) -> live Object3D */
+  editableObjects: Map<string, EditableSceneObjectEntry>;
+  /** Ordered list of editable descriptors for the Scene Editor search/selector */
+  editableDescriptors: EditableObjectDescriptor[];
+  /** Clickable meshes for fast raycasting in View Mode (registered assets only) */
   pickTargets: THREE.Object3D[];
+  /** Clickable meshes for fast raycasting in Edit Mode (registered assets + contextual vehicles/props/foliage) */
+  editablePickTargets: THREE.Object3D[];
   /** Per-asset geometry stats for the Godot Assets inspector */
   statsById: Record<string, AssetStats>;
   /** Articulated pedestrian character rig for third-person walking */
   characterRig: CharacterRig;
   totalTriangles: number;
   totalMeshes: number;
+  /** Rebuilds the road network & interlocking brick sidewalks live from edited Bezier/strip specs */
+  rebuildRoadNetwork: (overrides: RoadNetworkOverrides) => void;
   /** Switches both shared materials and building-owned illuminated signs between day and night */
   setNightMode: (isNight: boolean) => void;
   disposeGeometries: () => void;
 }
 
-function tagSubtree(obj: THREE.Object3D, assetId: string): { meshes: number; tris: number } {
+function tagSubtree(
+  obj: THREE.Object3D,
+  assetId: string | null,
+  editableId: string,
+): { meshes: number; tris: number } {
   let meshes = 0;
   let tris = 0;
-  obj.userData.assetId = assetId;
+  if (assetId) obj.userData.assetId = assetId;
+  obj.userData.editableId = editableId;
   obj.traverse((child) => {
-    child.userData.assetId = assetId;
+    if (assetId) child.userData.assetId = assetId;
+    child.userData.editableId = editableId;
     if ((child as THREE.Mesh).isMesh) {
       meshes += 1;
       const geo = (child as THREE.Mesh).geometry;
@@ -41,6 +65,14 @@ function tagSubtree(obj: THREE.Object3D, assetId: string): { meshes: number; tri
     }
   });
   return { meshes, tris: Math.round(tris) };
+}
+
+function humanizeObjectName(raw: string, fallbackPrefix: string, idx: number): string {
+  const clean = raw.trim();
+  if (!clean) return `${fallbackPrefix} #${idx}`;
+  return clean
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 /**
@@ -80,7 +112,10 @@ export function buildAlNahdaStreetScene(
   );
 
   const assetObjects = new Map<string, THREE.Object3D>();
+  const editableObjects = new Map<string, EditableSceneObjectEntry>();
+  const editableDescriptors: EditableObjectDescriptor[] = [];
   const pickTargets: THREE.Object3D[] = [];
+  const editablePickTargets: THREE.Object3D[] = [];
   const statsById: Record<string, AssetStats> = {};
 
   const registerAsset = (
@@ -95,12 +130,37 @@ export function buildAlNahdaStreetScene(
     obj.rotation.y = meta.rotationY;
     layers[layer].add(obj);
 
-    const { meshes, tris } = tagSubtree(obj, assetId);
+    const isEditableAsset = assetId !== 'street_road_network';
+    const { meshes, tris } = tagSubtree(obj, assetId, isEditableAsset ? assetId : '');
     assetObjects.set(assetId, obj);
     statsById[assetId] = { assetId, meshCount: meshes, triangleCount: tris };
 
     if (pickable) {
       pickTargets.push(obj);
+    }
+
+    if (isEditableAsset) {
+      const kind: EditableObjectDescriptor['kind'] =
+        meta.category === 'building'
+          ? 'building'
+          : meta.category === 'vehicle'
+            ? 'vehicle'
+            : 'prop';
+      const descriptor: EditableObjectDescriptor = {
+        id: assetId,
+        name: meta.name,
+        kind,
+        isRegisteredAsset: true,
+        defaultTransform: {
+          x: meta.position.x,
+          y: meta.position.y,
+          z: meta.position.z,
+          rotationY: meta.rotationY,
+        },
+      };
+      editableObjects.set(assetId, { descriptor, object: obj });
+      editableDescriptors.push(descriptor);
+      editablePickTargets.push(obj);
     }
   };
 
@@ -118,7 +178,70 @@ export function buildAlNahdaStreetScene(
   const characterRig = buildStreetWalkerCharacter(mats);
   registerAsset('street_walker_character', characterRig.root, 'props', true);
 
-  // --- 3. Compute grand scene metrics ---
+  // --- 3. Index contextual vehicles, streetlamps, signs & trees so every object is movable in Edit Mode ---
+  const contextualLayerSpecs: [THREE.Group, EditableObjectDescriptor['kind'], string][] = [
+    [layers.vehicles, 'vehicle', 'Vehicle'],
+    [layers.props, 'prop', 'Street Prop'],
+    [layers.foliage, 'foliage', 'Tree'],
+  ];
+  const seenIds = new Set<string>(editableObjects.keys());
+  let ctxCounter = 1;
+
+  for (const [layerGroup, kind, fallbackLabel] of contextualLayerSpecs) {
+    for (const child of layerGroup.children) {
+      if (child.userData.assetId) continue; // Already indexed as a registered asset
+      const baseSlug = (child.name || `${kind}_${ctxCounter}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, '_');
+      let editableId = `ctx_${baseSlug}`;
+      while (seenIds.has(editableId)) {
+        ctxCounter += 1;
+        editableId = `ctx_${baseSlug}_${ctxCounter}`;
+      }
+      seenIds.add(editableId);
+      ctxCounter += 1;
+
+      tagSubtree(child, null, editableId);
+      const descriptor: EditableObjectDescriptor = {
+        id: editableId,
+        name: humanizeObjectName(child.name, fallbackLabel, ctxCounter),
+        kind,
+        isRegisteredAsset: false,
+        defaultTransform: {
+          x: child.position.x,
+          y: child.position.y,
+          z: child.position.z,
+          rotationY: child.rotation.y,
+        },
+      };
+      editableObjects.set(editableId, { descriptor, object: child });
+      editableDescriptors.push(descriptor);
+      editablePickTargets.push(child);
+    }
+  }
+
+  // --- 4. Live Road & Sidewalk Rebuild Hook ---
+  const rebuildRoadNetwork = (overrides: RoadNetworkOverrides) => {
+    const prevRoad = assetObjects.get('street_road_network');
+    if (prevRoad) {
+      layers.infrastructure.remove(prevRoad);
+      const prevOwned = prevRoad.userData.ownedGeometries as THREE.BufferGeometry[] | undefined;
+      if (prevOwned) {
+        for (const g of prevOwned) {
+          g.dispose();
+        }
+      }
+    }
+    const nextRoad = buildRoadNetwork(ctx, overrides);
+    const meta = StreetRegistry.getAssetOrThrow('street_road_network');
+    nextRoad.name = meta.godotSlug;
+    nextRoad.position.set(meta.position.x, meta.position.y, meta.position.z);
+    nextRoad.rotation.y = meta.rotationY;
+    layers.infrastructure.add(nextRoad);
+    assetObjects.set('street_road_network', nextRoad);
+  };
+
+  // --- 5. Compute grand scene metrics ---
   let totalTriangles = 0;
   let totalMeshes = 0;
   root.traverse((obj) => {
@@ -153,11 +276,15 @@ export function buildAlNahdaStreetScene(
   return {
     root,
     assetObjects,
+    editableObjects,
+    editableDescriptors,
     pickTargets,
+    editablePickTargets,
     statsById,
     characterRig,
     totalTriangles: Math.round(totalTriangles),
     totalMeshes,
+    rebuildRoadNetwork,
     setNightMode,
     disposeGeometries,
   };

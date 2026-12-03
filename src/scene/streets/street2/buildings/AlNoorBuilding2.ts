@@ -3,6 +3,10 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
+import { street24LocalToWorld } from '../../street24/centerline';
+
+const AL_NOOR_POS = street24LocalToWorld(19.1, -24.0);
+
 /**
  * Al Noor Building 2 — Street 2 Flagship Hero Landmark (North Avenue).
  * 12-story ivory tile-grid tower with 4 petrol-teal vertical bands, curved balconies,
@@ -18,11 +22,11 @@ export class AlNoorBuilding2 extends BaseBuilding {
     category: 'building',
     summary:
       '12-story flagship ivory tile-grid tower with vertical petrol-teal bands, curved teal balconies, top-floor gridded blue-glass drum conservatories, silver podium, AL NOOR BUILDING 2 canopy, TO LET sign, and ochre-black zigzag lobby.',
-    position: { x: 74, y: 0, z: -67 },
+    position: { x: AL_NOOR_POS.x, y: 0, z: AL_NOOR_POS.z },
     rotationY: -0.26,
     bounds: { x: 30, y: 42, z: 20 },
-    focusCamera: { x: 64, y: 12.5, z: -26 },
-    focusTarget: { x: 74, y: 16, z: -67 },
+    focusCamera: { x: 64, y: 12.5, z: -32 },
+    focusTarget: { x: AL_NOOR_POS.x, y: 16, z: AL_NOOR_POS.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
@@ -123,7 +127,7 @@ export class AlNoorBuilding2 extends BaseBuilding {
       for (const wx of [1.4, 3.2]) {
         this.addBox(ctx, westWing, 1.15, 1.25, 0.2, mats.trioBlueGlass, wx, wy + 0.1, 7.12, false);
       }
-      // Amman St (-z) face (Capture30 & Capture31 right of main Al Noor 2 body)
+      // Amman St (-z) face
       this.addBox(ctx, westWing, 3.8, 0.24, 1.1, mats.alNoorWhiteCladding, -1.4, wy - 0.85, -7.35, false);
       this.addBox(ctx, westWing, 3.8, 0.78, 0.14, mats.alNoorTealBand, -1.4, wy - 0.38, -7.86, false);
       this.addBox(ctx, westWing, 3.0, 1.65, 0.22, mats.trioDarkGranite, -1.4, wy + 0.15, -7.05, false);
@@ -207,7 +211,7 @@ export class AlNoorBuilding2 extends BaseBuilding {
     this.addBox(ctx, group, tw + 0.5, 1.35, td + 0.5, mats.alNoorTileGrid, txOff, podiumH + towerH + 0.65, -0.3);
     this.addBox(ctx, group, 15, 2.4, 10, mats.alNoorSlateBand, txOff, podiumH + towerH + 2.25, -1.2);
 
-    // North (-z) Amman St Facade: stacked curved petrol-teal balconies + corner blue-glass drum (Capture30 & Capture31)
+    // North (-z) Amman St Facade: stacked curved petrol-teal balconies + corner blue-glass drum
     const northZ = -0.3 - td / 2;
     const northCurvedSlabGeo = ctx.geometries.trackUnique(
       new THREE.CylinderGeometry(2.22, 2.22, 0.24, 16, 1, false, Math.PI * 0.62, Math.PI * 0.76),

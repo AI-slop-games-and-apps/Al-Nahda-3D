@@ -3,6 +3,10 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
+import { street24LocalToWorld } from '../../street24/centerline';
+
+const PEACH_ARCHED_POS = street24LocalToWorld(-45.7, -21.5);
+
 /**
  * Peach Terracotta Residence — Street 1 North T-Junction.
  * 6-story salmon-peach apartment block with purple-trimmed arched windows,
@@ -17,11 +21,11 @@ export class PeachArchedBuilding extends BaseBuilding {
     category: 'building',
     summary:
       '6-story salmon-peach apartment block across the north T-junction with purple-trimmed arched windows and recessed balconies.',
-    position: { x: 12, y: 0, z: -86 },
+    position: { x: PEACH_ARCHED_POS.x, y: 0, z: PEACH_ARCHED_POS.z },
     rotationY: -0.26,
     bounds: { x: 34, y: 22, z: 18 },
-    focusCamera: { x: 8, y: 8, z: -50 },
-    focusTarget: { x: 12, y: 9, z: -84 },
+    focusCamera: { x: 8, y: 8, z: -54 },
+    focusTarget: { x: PEACH_ARCHED_POS.x, y: 9, z: PEACH_ARCHED_POS.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
@@ -141,7 +145,7 @@ export class PeachArchedBuilding extends BaseBuilding {
     this.addBox(ctx, group, 30.8, 1.1, 16.8, mats.peachSalmonStucco, 2.0, 20.9, 0);
     this.addBox(ctx, group, 10.5, 3.2, 8.5, mats.damasIvoryStucco, 2.5, 22.8, -1.0);
 
-    // North (-z) Amman St Facade: Sundos Al-Nahda Building (Capture31 & Capture29)
+    // North (-z) Amman St Facade: Sundos Al-Nahda Building
     for (const px of [-12.2, -4.8, 2.4, 9.6, 16.4]) {
       this.addBox(ctx, group, 1.2, 20.8, 1.0, mats.peachSalmonStucco, px, 10.4, -8.1);
     }

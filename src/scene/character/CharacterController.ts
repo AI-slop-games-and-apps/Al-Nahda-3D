@@ -53,8 +53,8 @@ export const JOG_SPEED_MPS = 5.4;
 export const CHARACTER_RADIUS = 0.52;
 
 const WORLD_MIN_X = -175;
-const WORLD_MAX_X = 188;
-const WORLD_MIN_Z = -135;
+const WORLD_MAX_X = 340;
+const WORLD_MIN_Z = -170;
 const WORLD_MAX_Z = 330;
 
 /**
@@ -80,6 +80,31 @@ export function createInitialCharacterState(street: StreetGroupId = 'street2'): 
  */
 export function buildStreetColliders(): BuildingCollider[] {
   return StreetRegistry.getAllColliders();
+}
+
+/**
+ * Applies live GUI Editor position overrides to building colliders so Walk Mode reflects moved buildings.
+ */
+export function buildStreetCollidersWithOverrides(
+  overrides?: Record<string, { x: number; y: number; z: number; rotationY: number }>,
+): BuildingCollider[] {
+  const base = StreetRegistry.getAllColliders();
+  if (!overrides) return base;
+  return base.map((c) => {
+    const ov = overrides[c.id];
+    if (!ov) return c;
+    const meta = StreetRegistry.getAsset(c.id);
+    if (!meta) return c;
+    const dx = ov.x - meta.position.x;
+    const dz = ov.z - meta.position.z;
+    return {
+      ...c,
+      minX: c.minX + dx,
+      maxX: c.maxX + dx,
+      minZ: c.minZ + dz,
+      maxZ: c.maxZ + dz,
+    };
+  });
 }
 
 export function isPositionBlocked(

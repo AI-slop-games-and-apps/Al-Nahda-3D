@@ -2,26 +2,31 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
+import { street24LocalToWorld } from '../centerline';
+
+const TWIN_WORLD_POS = street24LocalToWorld(-123, -22);
 
 /**
- * Street 24 North Twin 12-Story Cream Curved-Crown Podium Towers + Open Sandy Parking Lot.
- * Paired 12-story residential towers over a shared perforated 2-story parking podium,
- * bowed front center balconies, parabolic arched crowns, and East sandy lot with red-white railings.
+ * Street 24 / Amman St Twin 12-Story Cream Curved-Crown Podium Towers + Open Sandy Parking Lot.
+ * Paired 12-story residential towers at the SE corner of the 19A St / Amman St Roundabout
+ * over a shared 2-story retail & ventilated parking podium (Vasanta Bhavan, Alam Hawa,
+ * LIFE Pharmacy, wrap-around Naqaa Al Madina Hypermarket corner entrance, OPEN 24 HOURS Pharmacy),
+ * bowed balconies, parabolic arched crowns, and East sandy parking lot with red-white railings.
  */
 export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
     id: 'street24_twin_podium_towers',
-    name: 'Street 24 North Twin 12-Story Podium Towers',
+    name: 'Street 24 / Amman St Twin 12-Story Podium Towers',
     godotSlug: 'street24_twin_podium_towers',
     street: 'street24',
     category: 'building',
     summary:
-      'Paired 12-story cream residential towers on the North side of Street 24 with shared perforated 2-story parking podium, sweeping curved balcony bays & arched rooftop crowns, dark iron X-lattice railings, and East sandy parking lot with red-white curb railings.',
-    position: { x: -43.3, y: 0, z: -108.7 },
+      'Paired 12-story cream residential towers at the SE corner of 19A St & Amman St Roundabout with shared retail/parking podium (Vasanta Bhavan, Alam Hawa, LIFE Pharmacy, Naqaa Al Madina Hypermarket corner entrance, OPEN 24 HOURS Pharmacy), sweeping curved balcony bays, arched rooftop crowns, and East sandy parking lot.',
+    position: { x: TWIN_WORLD_POS.x, y: 0, z: TWIN_WORLD_POS.z },
     rotationY: -0.26,
     bounds: { x: 48, y: 39, z: 22 },
-    focusCamera: { x: -9.5, y: 3.8, z: -68.6 },
-    focusTarget: { x: -45.0, y: 15.0, z: -106.0 },
+    focusCamera: { x: -18.0, y: 4.5, z: -72.0 },
+    focusTarget: { x: TWIN_WORLD_POS.x, y: 15.0, z: TWIN_WORLD_POS.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
@@ -154,7 +159,7 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
           this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, htd + 1.02, false);
           this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, htd - 0.58, false);
 
-          // Mirror balconies onto North (-z) Amman St facade (Capture28)
+          // Mirror balconies onto North (-z) Amman St facade
           this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.35);
           this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, -htd - 1.02, false);
           this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, -htd + 0.58, false);
@@ -229,7 +234,7 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
     towerWest.position.set(-12.2, 0, -0.4);
     group.add(towerWest);
 
-    // North (-z) Amman St Retail Podium (Capture28):
+    // North (-z) Amman St Retail Podium:
     // East (+x / Viewer Left) -> Vasanta Bhavan | Alam Hawa Beauty Centre | LIFE Pharmacy | Naqaa Al Madina Hypermarket (-x / Viewer Right)
     const vasantaMat = ctx.signage.getOrCreate('twin_vasanta_bhavan_sign', {
       width: 640,
@@ -354,25 +359,126 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
     this.addPlane(ctx, group, 12.2, 1.55, naqaaAlMadinaMat, -16.8, 4.35, northPodZ - 0.22, Math.PI);
     this.addBox(ctx, group, 11.4, 3.1, 0.24, mats.palmInteriorGlow, -16.8, 1.75, northPodZ + 0.12, false);
 
-    // C. East open sandy parking lot + red-white roadside metal railings & vehicles
-    const lot = new THREE.Group();
-    lot.position.set(32.5, 0, 3.6);
-    this.addBox(ctx, lot, 18.5, 0.08, 16.5, mats.gravelYard, 0, 0.04, 0, false);
+    // West (-x) 19A St Roundabout Corner Podium:
+    // Wrap-around Naqaa Al Madina Hypermarket travertine corner, WELCOME recessed entrance with stairs & handrails,
+    // 2-story ventilated ivory parking slits, vertical OPEN 24 HOURS Pharmacy banner, and curving red/white Jersey barriers
+    const westFaceX = -podW / 2;
+    const westAlMadinaMat = ctx.signage.getOrCreate('twin_west_naqaa_corner_sign', {
+      width: 640,
+      height: 160,
+      emissiveColor: 0xf0fff4,
+      dayEmissiveIntensity: 0.14,
+      nightEmissiveIntensity: 0.88,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#c2a78e';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#dc2626';
+        c.font = '900 50px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('AL MADINA', cw / 2, 54);
+        c.fillStyle = '#15803d';
+        c.font = '900 40px sans-serif';
+        c.fillText('HYPERMARKET', cw / 2, 112);
+      },
+    });
+    const open24BannerMat = ctx.signage.getOrCreate('twin_open_24_pharmacy_banner', {
+      width: 256,
+      height: 512,
+      emissiveColor: 0xe0e7ff,
+      dayEmissiveIntensity: 0.14,
+      nightEmissiveIntensity: 0.88,
+      draw: (c, cw, ch) => {
+        const grad = c.createLinearGradient(0, 0, 0, ch);
+        grad.addColorStop(0, '#1e3a8a');
+        grad.addColorStop(0.62, '#3b82f6');
+        grad.addColorStop(1, '#db2777');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 8;
+        c.strokeRect(8, 8, cw - 16, ch - 16);
+        c.fillStyle = '#ffffff';
+        c.font = '900 54px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('OPEN', cw / 2, 108);
+        c.fillStyle = '#fde047';
+        c.font = '900 84px sans-serif';
+        c.fillText('24', cw / 2, 208);
+        c.fillStyle = '#ffffff';
+        c.font = '800 40px sans-serif';
+        c.fillText('HOURS', cw / 2, 290);
+        c.font = '800 32px sans-serif';
+        c.fillText('PHARMACY', cw / 2, 378);
+        c.font = '700 30px serif';
+        c.fillText('صيدلية ٢٤ ساعة', cw / 2, 438);
+      },
+    });
 
+    // Travertine stone NW corner facade + recessed WELCOME doorway & steps on West (-x) flank
+    this.addBox(ctx, group, 0.36, podH, 9.4, mats.p531TaupeStucco, westFaceX - 0.14, podH / 2, -5.2);
+    this.addPlane(ctx, group, 7.2, 1.55, westAlMadinaMat, westFaceX - 0.36, 4.4, -4.6, -Math.PI / 2);
+    this.addBox(ctx, group, 0.28, 2.9, 4.4, mats.palmInteriorGlow, westFaceX - 0.24, 1.85, -4.4, false);
+    this.addBox(ctx, group, 1.15, 0.45, 4.8, mats.compoundWallConcrete, westFaceX - 0.85, 0.22, -4.4, false);
+    this.addBox(ctx, group, 0.08, 0.92, 1.4, mats.chromeTrim, westFaceX - 0.95, 0.88, -2.2, false);
+    this.addBox(ctx, group, 0.08, 0.92, 1.4, mats.chromeTrim, westFaceX - 0.95, 0.88, -6.6, false);
+
+    // 2-story ventilated ivory parking slits along South half of West (-x) 19A St flank
+    for (const gz of [1.6, 5.0, 8.0]) {
+      this.addBox(ctx, group, 0.3, 1.1, 2.4, mats.trioDarkGranite, westFaceX - 0.08, 1.35, gz, false);
+      this.addBox(ctx, group, 0.3, 1.1, 2.4, mats.trioDarkGranite, westFaceX - 0.08, 3.45, gz, false);
+    }
+    this.addPlane(ctx, group, 1.55, 3.2, open24BannerMat, westFaceX - 0.28, 3.3, 2.2, -Math.PI / 2);
+
+    // Red-and-white roadwork Jersey barriers along the NW roundabout edge
     for (let i = 0; i < 9; i++) {
-      const rx = -8.0 + i * 2.0;
+      this.addBox(
+        ctx,
+        group,
+        1.7,
+        0.92,
+        0.68,
+        i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
+        -22.2 + i * 1.9,
+        0.46,
+        -podFrontZ - 2.4,
+      );
+    }
+    for (let i = 0; i < 6; i++) {
+      this.addBox(
+        ctx,
+        group,
+        0.68,
+        0.92,
+        1.7,
+        i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
+        westFaceX - 2.35,
+        0.46,
+        -9.6 + i * 1.9,
+      );
+    }
+
+    // C. East open sandy parking lot between Vasanta Bhavan & Sundos Al-Nahda + red-white roadside metal railings & vehicles
+    const lot = new THREE.Group();
+    lot.position.set(40.0, 0, 2.5);
+    this.addBox(ctx, lot, 33.5, 0.08, 16.5, mats.gravelYard, 0, 0.04, 0, false);
+
+    for (let i = 0; i < 16; i++) {
+      const rx = -15.0 + i * 2.0;
       const isRed = i % 2 === 0;
       this.addBox(ctx, lot, 1.96, 0.09, 0.09, isRed ? mats.barrierRed : mats.barrierWhite, rx, 0.88, 8.0, false);
       this.addBox(ctx, lot, 1.96, 0.08, 0.08, isRed ? mats.barrierWhite : mats.barrierRed, rx, 0.48, 8.0, false);
       this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, rx - 0.98, 0.47, 8.0, false);
     }
-    this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, 9.0, 0.47, 8.0, false);
+    this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, 16.0, 0.47, 8.0, false);
 
     const lotVehicles: [number, number, 'suv_white' | 'sedan_silver' | 'sedan_white'][] = [
-      [-6.2, 4.4, 'suv_white'],
-      [-2.4, 4.6, 'suv_white'],
-      [1.4, 4.4, 'sedan_silver'],
-      [5.4, 4.6, 'sedan_white'],
+      [-12.2, 4.4, 'suv_white'],
+      [-7.4, 4.6, 'suv_white'],
+      [-2.4, 4.4, 'sedan_silver'],
+      [3.4, 4.6, 'sedan_white'],
+      [10.2, 4.4, 'sedan_silver'],
     ];
     lotVehicles.forEach(([vx, vz, variant], idx) => {
       const car = ctx.vehicles.createVehicle(variant);

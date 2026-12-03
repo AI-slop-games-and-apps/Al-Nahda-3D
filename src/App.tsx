@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Package, X } from 'lucide-react';
+import { Download, Package, Pencil, X } from 'lucide-react';
 import {
   DEFAULT_LANDING_PRESET_ID,
   DEFAULT_LANDING_STREET_ID,
@@ -14,9 +14,45 @@ import type {
 import { StreetViewport, type StreetViewportHandle } from './components/StreetViewport';
 import { ControlDock } from './components/ControlDock';
 import { GodotAssetsDrawer } from './components/GodotAssetsDrawer';
+import { SceneEditorPanel, type SelectedRoadTarget } from './components/SceneEditorPanel';
 import { downloadSingleAssetTscn } from './godot/glbExporter';
+import {
+  EDITOR_STORAGE_KEY,
+  applyAssetTransformOverrides,
+  cloneEditorState,
+  createDefaultCurvedRoads,
+  createDefaultEditorState,
+  createDefaultStraightStrips,
+  parseEditorState,
+  type CoordDisplayMode,
+  type EditableCurvedRoadId,
+  type EditableCurvedRoadSpec,
+  type EditableObjectDescriptor,
+  type EditableSidewalkStripId,
+  type EditableSidewalkStripSpec,
+  type EditorTab,
+  type GizmoMode,
+  type ObjectTransformOverride,
+  type SceneEditorState,
+} from './scene/editor/editorTypes';
+import { worldToGeo, type GeoOrigin } from './scene/editor/geoProjection';
 
 type ActivePanel = 'none' | 'godot';
+
+const MAX_UNDO_HISTORY = 40;
+
+function loadInitialEditorState(): SceneEditorState {
+  try {
+    const raw = window.localStorage.getItem(EDITOR_STORAGE_KEY);
+    if (raw) {
+      const parsed = parseEditorState(raw);
+      if (parsed) return parsed;
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return createDefaultEditorState();
+}
 
 export default function App() {
   const viewportRef = useRef<StreetViewportHandle | null>(null);
@@ -28,6 +64,26 @@ export default function App() {
   const [walkMode, setWalkMode] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+
+  // Scene GUI Editor state
+  const [editMode, setEditMode] = useState(false);
+  const [editorTab, setEditorTab] = useState<EditorTab>('objects');
+  const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
+  const [coordMode, setCoordMode] = useState<CoordDisplayMode>('meters');
+  const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const [selectedRoadTarget, setSelectedRoadTarget] = useState<SelectedRoadTarget>({
+    kind: 'curved',
+    id: 'amman_east',
+    pointIndex: 1,
+  });
+
+  const [editorState, setEditorState] = useState<SceneEditorState>(loadInitialEditorState);
+  const [pastStates, setPastStates] = useState<SceneEditorState[]>([]);
+  const [futureStates, setFutureStates] = useState<SceneEditorState[]>([]);
+  const [editableDescriptors, setEditableDescriptors] = useState<EditableObjectDescriptor[]>([]);
+
+  const dragStartSnapshotRef = useRef<SceneEditorState | null>(null);
+  const lastContinuousCommitRef = useRef<number>(0);
 
   const [sceneStats, setSceneStats] = useState<{
     statsById: Record<string, AssetStats>;
@@ -42,12 +98,65 @@ export default function App() {
   const [exportBusy, setExportBusy] = useState(false);
   const [exportProgressLabel, setExportProgressLabel] = useState('');
 
-  const selectedAsset = useMemo(
-    () => (selectedAssetId ? StreetRegistry.getAsset(selectedAssetId) ?? null : null),
-    [selectedAssetId],
+  const selectedAsset = useMemo(() => {
+    if (!selectedAssetId) return null;
+    const base = StreetRegistry.getAsset(selectedAssetId);
+    if (!base) return null;
+    return applyAssetTransformOverrides([base], editorState.objectTransforms)[0];
+  }, [selectedAssetId, editorState.objectTransforms]);
+
+  // Persist editor layout edits to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(editorState));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [editorState]);
+
+  const applyEditorMutation = useCallback(
+    (updater: (prev: SceneEditorState) => SceneEditorState, commitHistory = true) => {
+      setEditorState((prev) => {
+        const next = updater(prev);
+        const now = performance.now();
+        const shouldRecord = commitHistory || now - lastContinuousCommitRef.current > 450;
+        if (shouldRecord) {
+          const snap = cloneEditorState(prev);
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+          lastContinuousCommitRef.current = now;
+        }
+        return next;
+      });
+    },
+    [],
   );
 
-  // Keyboard shortcut 'H' to toggle Zen / collapsed HUD
+  const handleUndo = useCallback(() => {
+    setPastStates((past) => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1];
+      setEditorState((curr) => {
+        setFutureStates((fut) => [cloneEditorState(curr), ...fut.slice(0, MAX_UNDO_HISTORY - 1)]);
+        return cloneEditorState(previous);
+      });
+      return past.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setFutureStates((fut) => {
+      if (fut.length === 0) return fut;
+      const next = fut[0];
+      setEditorState((curr) => {
+        setPastStates((past) => [...past.slice(-(MAX_UNDO_HISTORY - 1)), cloneEditorState(curr)]);
+        return cloneEditorState(next);
+      });
+      return fut.slice(1);
+    });
+  }, []);
+
+  // Keyboard shortcuts: 'H' toggles HUD; in Edit Mode G/R switch gizmo, Ctrl+Z/Y undo/redo, Esc clears selection
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -58,10 +167,60 @@ export default function App() {
       }
       if (e.key === 'h' || e.key === 'H') {
         setDockCollapsed((prev) => !prev);
+        return;
+      }
+      if (!editMode) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (e.key === 'g' || e.key === 'G') {
+        setGizmoMode('translate');
+      } else if (e.key === 'r' || e.key === 'R') {
+        setGizmoMode('rotate');
+      } else if (e.key === 'Escape') {
+        setSelectedObjectId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editMode, handleUndo, handleRedo]);
+
+  const handleSceneReady = useCallback(
+    (info: {
+      statsById: Record<string, AssetStats>;
+      totalTriangles: number;
+      totalMeshes: number;
+      editableDescriptors: EditableObjectDescriptor[];
+    }) => {
+      setSceneStats({
+        statsById: info.statsById,
+        totalTriangles: info.totalTriangles,
+        totalMeshes: info.totalMeshes,
+      });
+      setEditableDescriptors(info.editableDescriptors);
+    },
+    [],
+  );
+
+  const handleToggleEditMode = useCallback(() => {
+    setEditMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setActivePanel('none');
+        setWalkMode(false);
+        setSelectedAssetId(null);
+      }
+      return next;
+    });
   }, []);
 
   const handleSelectPreset = useCallback((presetId: CameraPresetId) => {
@@ -84,6 +243,7 @@ export default function App() {
     setWalkMode((prev) => {
       const next = !prev;
       if (next) {
+        setEditMode(false);
         setSelectedAssetId(null);
         viewportRef.current?.enterWalkMode(activeStreet);
       }
@@ -95,6 +255,255 @@ export default function App() {
     setSelectedAssetId(assetId);
     viewportRef.current?.focusAsset(assetId);
   }, []);
+
+  const handleSelectEditableObject = useCallback((id: string | null, focus = false) => {
+    setSelectedObjectId(id);
+    if (id && focus) {
+      viewportRef.current?.focusEditableObject(id);
+    }
+  }, []);
+
+  const handleSelectRoadTarget = useCallback((target: SelectedRoadTarget, focus = false) => {
+    setSelectedRoadTarget(target);
+    if (focus) {
+      viewportRef.current?.focusRoadTarget(target);
+    }
+  }, []);
+
+  const handleUpdateObjectTransform = useCallback(
+    (id: string, next: ObjectTransformOverride, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          objectTransforms: {
+            ...prev.objectTransforms,
+            [id]: next,
+          },
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleGizmoObjectChange = useCallback(
+    (id: string, next: ObjectTransformOverride, commit: boolean) => {
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const updated: SceneEditorState = {
+          ...prev,
+          objectTransforms: {
+            ...prev.objectTransforms,
+            [id]: next,
+          },
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleGizmoCurvedPointChange = useCallback(
+    (
+      id: EditableCurvedRoadId,
+      pointIndex: 0 | 1 | 2 | 3,
+      pt: { x: number; z: number },
+      elevationY: number,
+      commit: boolean,
+    ) => {
+      const ptKey = `p${pointIndex}` as 'p0' | 'p1' | 'p2' | 'p3';
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const currRoad = prev.curvedRoads[id];
+        const updated: SceneEditorState = {
+          ...prev,
+          curvedRoads: {
+            ...prev.curvedRoads,
+            [id]: {
+              ...currRoad,
+              customCurve: id === 'street_33' ? true : currRoad.customCurve,
+              elevationY,
+              [ptKey]: pt,
+            },
+          },
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleGizmoStraightStripChange = useCallback(
+    (
+      id: EditableSidewalkStripId,
+      x: number,
+      z: number,
+      elevationY: number,
+      commit: boolean,
+    ) => {
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const currStrip = prev.straightStrips[id];
+        const updated: SceneEditorState = {
+          ...prev,
+          straightStrips: {
+            ...prev.straightStrips,
+            [id]: {
+              ...currStrip,
+              x,
+              z,
+              elevationY,
+            },
+          },
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleResetObject = useCallback(
+    (id: string) => {
+      applyEditorMutation((prev) => {
+        if (!prev.objectTransforms[id]) return prev;
+        const nextTransforms = { ...prev.objectTransforms };
+        delete nextTransforms[id];
+        return { ...prev, objectTransforms: nextTransforms };
+      }, true);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleUpdateCurvedRoad = useCallback(
+    (id: EditableCurvedRoadId, next: EditableCurvedRoadSpec, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          curvedRoads: {
+            ...prev.curvedRoads,
+            [id]: next,
+          },
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleUpdateStraightStrip = useCallback(
+    (id: EditableSidewalkStripId, next: EditableSidewalkStripSpec, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          straightStrips: {
+            ...prev.straightStrips,
+            [id]: next,
+          },
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetCurvedRoad = useCallback(
+    (id: EditableCurvedRoadId) => {
+      const defaults = createDefaultCurvedRoads();
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          curvedRoads: {
+            ...prev.curvedRoads,
+            [id]: defaults[id],
+          },
+        }),
+        true,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetStraightStrip = useCallback(
+    (id: EditableSidewalkStripId) => {
+      const defaults = createDefaultStraightStrips();
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          straightStrips: {
+            ...prev.straightStrips,
+            [id]: defaults[id],
+          },
+        }),
+        true,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleUpdateGeoOrigin = useCallback(
+    (next: GeoOrigin) => {
+      applyEditorMutation((prev) => ({ ...prev, geoOrigin: next }), false);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetAll = useCallback(() => {
+    applyEditorMutation(() => createDefaultEditorState(), true);
+  }, [applyEditorMutation]);
+
+  const handleExportJson = useCallback(() => {
+    const editedObjectsGeo: Record<string, { lat: number; lng: number; elevation: number }> = {};
+    for (const [id, tf] of Object.entries(editorState.objectTransforms)) {
+      editedObjectsGeo[id] = worldToGeo(tf, editorState.geoOrigin);
+    }
+    const payload = {
+      ...editorState,
+      exportedAt: new Date().toISOString(),
+      editedObjectsGeo,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'al_nahda_layout_edits.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [editorState]);
+
+  const handleImportJson = useCallback(
+    (raw: string) => {
+      const parsed = parseEditorState(raw);
+      if (!parsed) return;
+      applyEditorMutation(() => parsed, true);
+    },
+    [applyEditorMutation],
+  );
 
   const handleExportAssetGlb = useCallback(async (assetId: string) => {
     await viewportRef.current?.exportAssetGlb(assetId);
@@ -130,9 +539,10 @@ export default function App() {
       data-lighting={lightingPreset}
       data-camera={activePreset}
       data-panel={activePanel}
+      data-edit-mode={editMode ? 'on' : 'off'}
     >
       {/* Top Bar: Strict 3-zone single-line header */}
-      <header className="fixed top-0 inset-x-0 h-14 z-30 bg-slate-950/92 border-b border-white/12 px-5 flex items-center justify-between gap-8">
+      <header className="fixed top-0 inset-x-0 h-14 z-30 bg-slate-950/92 border-b border-white/12 px-5 flex items-center justify-between gap-6">
         <a
           href="#top"
           onClick={(e) => {
@@ -159,7 +569,10 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => setActivePanel((p) => (p === 'godot' ? 'none' : 'godot'))}
+            onClick={() => {
+              setEditMode(false);
+              setActivePanel((p) => (p === 'godot' ? 'none' : 'godot'));
+            }}
             className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
               activePanel === 'godot'
                 ? 'text-white border-amber-400'
@@ -170,7 +583,20 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            aria-pressed={editMode}
+            onClick={handleToggleEditMode}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
+              editMode
+                ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
+                : 'bg-slate-800 text-slate-100 border-white/15 hover:bg-slate-700'
+            }`}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>{editMode ? 'Done Editing' : 'Edit'}</span>
+          </button>
           <button
             type="button"
             disabled={exportBusy}
@@ -190,13 +616,24 @@ export default function App() {
           lightingPreset={lightingPreset}
           selectedAssetId={selectedAssetId}
           walkMode={walkMode}
+          editMode={editMode}
+          editorTab={editorTab}
+          gizmoMode={gizmoMode}
+          selectedObjectId={selectedObjectId}
+          selectedRoadTarget={selectedRoadTarget}
+          editorState={editorState}
           onSelectAsset={setSelectedAssetId}
-          onSceneReady={setSceneStats}
+          onSelectEditableObject={handleSelectEditableObject}
+          onSelectRoadTarget={handleSelectRoadTarget}
+          onGizmoObjectChange={handleGizmoObjectChange}
+          onGizmoCurvedPointChange={handleGizmoCurvedPointChange}
+          onGizmoStraightStripChange={handleGizmoStraightStripChange}
+          onSceneReady={handleSceneReady}
         />
       </main>
 
-      {/* Selected Building / Prop Quick Export Chip (only shown when user clicks an object in 3D) */}
-      {selectedAsset && activePanel === 'none' && (
+      {/* Selected Building / Prop Quick Export Chip (only shown in View Mode) */}
+      {selectedAsset && activePanel === 'none' && !editMode && (
         <div className="fixed top-[72px] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -243,7 +680,7 @@ export default function App() {
         lightingPreset={lightingPreset}
         walkMode={walkMode}
         collapsed={dockCollapsed}
-        drawerOpen={activePanel !== 'none'}
+        drawerOpen={activePanel !== 'none' || editMode}
         onSelectStreet={handleSelectStreet}
         onSelectPreset={handleSelectPreset}
         onSelectLighting={setLightingPreset}
@@ -251,7 +688,39 @@ export default function App() {
         onToggleCollapsed={() => setDockCollapsed((c) => !c)}
       />
 
-      {/* Slide-Over Drawers (Closed on initial paint) */}
+      {/* Slide-Over Scene Layout & Road Editor Drawer */}
+      <SceneEditorPanel
+        open={editMode}
+        editorTab={editorTab}
+        gizmoMode={gizmoMode}
+        coordMode={coordMode}
+        editorState={editorState}
+        editableDescriptors={editableDescriptors}
+        selectedObjectId={selectedObjectId}
+        selectedRoadTarget={selectedRoadTarget}
+        canUndo={pastStates.length > 0}
+        canRedo={futureStates.length > 0}
+        onClose={() => setEditMode(false)}
+        onChangeTab={setEditorTab}
+        onChangeGizmoMode={setGizmoMode}
+        onChangeCoordMode={setCoordMode}
+        onSelectObject={handleSelectEditableObject}
+        onUpdateObjectTransform={handleUpdateObjectTransform}
+        onResetObject={handleResetObject}
+        onSelectRoadTarget={handleSelectRoadTarget}
+        onUpdateCurvedRoad={handleUpdateCurvedRoad}
+        onUpdateStraightStrip={handleUpdateStraightStrip}
+        onResetCurvedRoad={handleResetCurvedRoad}
+        onResetStraightStrip={handleResetStraightStrip}
+        onUpdateGeoOrigin={handleUpdateGeoOrigin}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onResetAll={handleResetAll}
+        onExportJson={handleExportJson}
+        onImportJson={handleImportJson}
+      />
+
+      {/* Slide-Over Godot Assets Drawer (Closed on initial paint) */}
       <GodotAssetsDrawer
         open={activePanel === 'godot'}
         selectedAssetId={selectedAssetId}
