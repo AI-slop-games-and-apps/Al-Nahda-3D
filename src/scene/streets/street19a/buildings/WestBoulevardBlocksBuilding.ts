@@ -30,9 +30,9 @@ export class WestBoulevardBlocksBuilding extends BaseBuilding {
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.mats;
 
-    // 1. Open sandy/gravel lot on the West side of 19A St opposite the curve
-    this.addBox(ctx, group, 38.0, 0.1, 52.0, mats.gravelYard, -2.0, 0.05, -50.0, false);
-    this.addBox(ctx, group, 0.45, 0.35, 50.0, mats.curbstone, 16.5, 0.18, -50.0, false);
+    // 1. Open sandy/gravel lot on the West side of 19A St opposite the curve (kept cleanly below asphalt & south of roundabout)
+    this.addBox(ctx, group, 38.0, 0.06, 40.0, mats.gravelYard, -2.0, -0.04, -43.0, false);
+    this.addBox(ctx, group, 0.45, 0.32, 39.0, mats.curbstone, 16.5, 0.14, -43.0, false);
 
     // 2. 5-Story Wide Cream-Beige Horizontal-Window Residential Block facing East onto 19A St
     const creamBlock = new THREE.Group();

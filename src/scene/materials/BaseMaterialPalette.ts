@@ -130,12 +130,12 @@ export interface BaseMaterialPalette {
   schoolBusYellow: THREE.MeshStandardMaterial;
 
   // Vehicles
-  carWhite: THREE.MeshPhysicalMaterial;
-  carSilver: THREE.MeshPhysicalMaterial;
-  carCharcoal: THREE.MeshPhysicalMaterial;
-  carBeige: THREE.MeshPhysicalMaterial;
-  carMaroon: THREE.MeshPhysicalMaterial;
-  carGlass: THREE.MeshPhysicalMaterial;
+  carWhite: THREE.MeshStandardMaterial;
+  carSilver: THREE.MeshStandardMaterial;
+  carCharcoal: THREE.MeshStandardMaterial;
+  carBeige: THREE.MeshStandardMaterial;
+  carMaroon: THREE.MeshStandardMaterial;
+  carGlass: THREE.MeshStandardMaterial;
   carTrimBlack: THREE.MeshStandardMaterial;
   carAlloyGunmetal: THREE.MeshStandardMaterial;
   carHeadlightLens: THREE.MeshStandardMaterial;
@@ -936,59 +936,53 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({ color: 0xf2b51d, roughness: 0.34, metalness: 0.18 }),
   );
 
-  // Vehicles (glossy automotive clearcoat paints + realistic trim, alloy, and lamps)
+  // Vehicles (glossy automotive PBR paints via MeshStandardMaterial + envMapIntensity for lighter fragment shaders)
   const carWhite = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xeff2f6,
-      roughness: 0.24,
-      metalness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      roughness: 0.16,
+      metalness: 0.2,
+      envMapIntensity: 1.35,
     }),
   );
   const carSilver = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xc5cdd6,
-      roughness: 0.22,
-      metalness: 0.62,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      roughness: 0.15,
+      metalness: 0.66,
+      envMapIntensity: 1.4,
     }),
   );
   const carCharcoal = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x353c45,
-      roughness: 0.22,
-      metalness: 0.56,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      roughness: 0.15,
+      metalness: 0.6,
+      envMapIntensity: 1.38,
     }),
   );
   const carBeige = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xc2b19c,
-      roughness: 0.24,
-      metalness: 0.42,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.1,
+      roughness: 0.17,
+      metalness: 0.45,
+      envMapIntensity: 1.32,
     }),
   );
   const carMaroon = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x7b1f27,
-      roughness: 0.22,
-      metalness: 0.52,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      roughness: 0.15,
+      metalness: 0.56,
+      envMapIntensity: 1.4,
     }),
   );
   const carGlass = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x26394b,
-      roughness: 0.05,
-      metalness: 0.36,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      roughness: 0.04,
+      metalness: 0.44,
+      envMapIntensity: 1.55,
     }),
   );
   const carTrimBlack = reg(

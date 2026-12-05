@@ -22,12 +22,17 @@ import {
   cloneEditorState,
   createDefaultCurvedRoads,
   createDefaultEditorState,
+  createDefaultRoundabouts,
   createDefaultStraightStrips,
+  deleteRoundaboutSpec,
+  duplicateRoundaboutSpec,
   parseEditorState,
   type CoordDisplayMode,
+  type DividerStyle,
   type EditableCurvedRoadId,
   type EditableCurvedRoadSpec,
   type EditableObjectDescriptor,
+  type EditableRoundaboutSpec,
   type EditableSidewalkStripId,
   type EditableSidewalkStripSpec,
   type EditorTab,
@@ -84,6 +89,8 @@ export default function App() {
 
   const dragStartSnapshotRef = useRef<SceneEditorState | null>(null);
   const lastContinuousCommitRef = useRef<number>(0);
+  const editorStateRef = useRef<SceneEditorState>(editorState);
+  editorStateRef.current = editorState;
 
   const [sceneStats, setSceneStats] = useState<{
     statsById: Record<string, AssetStats>;
@@ -386,6 +393,30 @@ export default function App() {
     [],
   );
 
+  const handleGizmoRoundaboutChange = useCallback(
+    (id: string, x: number, z: number, elevationY: number, commit: boolean) => {
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const updated: SceneEditorState = {
+          ...prev,
+          roundabouts: prev.roundabouts.map((rb) =>
+            rb.id === id ? { ...rb, x, z, elevationY } : rb,
+          ),
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
   const handleResetObject = useCallback(
     (id: string) => {
       applyEditorMutation((prev) => {
@@ -460,6 +491,72 @@ export default function App() {
         }),
         true,
       );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleUpdateRoundabout = useCallback(
+    (id: string, next: EditableRoundaboutSpec, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          roundabouts: prev.roundabouts.map((rb) => (rb.id === id ? next : rb)),
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleDuplicateRoundabout = useCallback(
+    (sourceId: string) => {
+      const preview = duplicateRoundaboutSpec(editorStateRef.current.roundabouts, sourceId, 14, 28);
+      if (!preview.created) return;
+      const createdId = preview.created.id;
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          roundabouts: duplicateRoundaboutSpec(prev.roundabouts, sourceId, 14, 28).nextList,
+        }),
+        true,
+      );
+      const target: SelectedRoadTarget = { kind: 'roundabout', id: createdId };
+      setSelectedRoadTarget(target);
+      setTimeout(() => viewportRef.current?.focusRoadTarget(target), 80);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleDeleteRoundabout = useCallback(
+    (targetId: string) => {
+      const remaining = deleteRoundaboutSpec(editorStateRef.current.roundabouts, targetId);
+      const nextFallback: SelectedRoadTarget =
+        remaining.length > 0
+          ? { kind: 'roundabout', id: remaining[0].id }
+          : { kind: 'curved', id: 'street_19a', pointIndex: 1 };
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          roundabouts: deleteRoundaboutSpec(prev.roundabouts, targetId),
+        }),
+        true,
+      );
+      setSelectedRoadTarget(nextFallback);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetRoundabouts = useCallback(() => {
+    const defaults = createDefaultRoundabouts();
+    applyEditorMutation((prev) => ({ ...prev, roundabouts: defaults }), true);
+    if (defaults.length > 0) {
+      setSelectedRoadTarget({ kind: 'roundabout', id: defaults[0].id });
+    }
+  }, [applyEditorMutation]);
+
+  const handleChangeDivider19aStyle = useCallback(
+    (style: DividerStyle) => {
+      applyEditorMutation((prev) => ({ ...prev, divider19aStyle: style }), true);
     },
     [applyEditorMutation],
   );
@@ -628,6 +725,7 @@ export default function App() {
           onGizmoObjectChange={handleGizmoObjectChange}
           onGizmoCurvedPointChange={handleGizmoCurvedPointChange}
           onGizmoStraightStripChange={handleGizmoStraightStripChange}
+          onGizmoRoundaboutChange={handleGizmoRoundaboutChange}
           onSceneReady={handleSceneReady}
         />
       </main>
@@ -710,6 +808,11 @@ export default function App() {
         onSelectRoadTarget={handleSelectRoadTarget}
         onUpdateCurvedRoad={handleUpdateCurvedRoad}
         onUpdateStraightStrip={handleUpdateStraightStrip}
+        onUpdateRoundabout={handleUpdateRoundabout}
+        onDuplicateRoundabout={handleDuplicateRoundabout}
+        onDeleteRoundabout={handleDeleteRoundabout}
+        onResetRoundabouts={handleResetRoundabouts}
+        onChangeDivider19aStyle={handleChangeDivider19aStyle}
         onResetCurvedRoad={handleResetCurvedRoad}
         onResetStraightStrip={handleResetStraightStrip}
         onUpdateGeoOrigin={handleUpdateGeoOrigin}

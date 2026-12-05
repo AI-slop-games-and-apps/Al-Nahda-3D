@@ -6,13 +6,16 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  CircleDot,
   Compass,
+  Copy,
   Download,
   Move,
   Redo2,
   RotateCcw,
   RotateCw,
   Route,
+  Trash2,
   Undo2,
   Upload,
   Box,
@@ -22,11 +25,14 @@ import {
   CURVED_ROAD_IDS,
   STRAIGHT_STRIP_IDS,
   createDefaultCurvedRoads,
+  createDefaultRoundabouts,
   createDefaultStraightStrips,
   type CoordDisplayMode,
+  type DividerStyle,
   type EditableCurvedRoadId,
   type EditableCurvedRoadSpec,
   type EditableObjectDescriptor,
+  type EditableRoundaboutSpec,
   type EditableSidewalkStripId,
   type EditableSidewalkStripSpec,
   type EditorTab,
@@ -44,7 +50,8 @@ import {
 
 export type SelectedRoadTarget =
   | { kind: 'curved'; id: EditableCurvedRoadId; pointIndex: 0 | 1 | 2 | 3 }
-  | { kind: 'straight'; id: EditableSidewalkStripId };
+  | { kind: 'straight'; id: EditableSidewalkStripId }
+  | { kind: 'roundabout'; id: string };
 
 interface SceneEditorPanelProps {
   open: boolean;
@@ -67,6 +74,11 @@ interface SceneEditorPanelProps {
   onSelectRoadTarget: (target: SelectedRoadTarget, focus?: boolean) => void;
   onUpdateCurvedRoad: (id: EditableCurvedRoadId, next: EditableCurvedRoadSpec, commitHistory?: boolean) => void;
   onUpdateStraightStrip: (id: EditableSidewalkStripId, next: EditableSidewalkStripSpec, commitHistory?: boolean) => void;
+  onUpdateRoundabout: (id: string, next: EditableRoundaboutSpec, commitHistory?: boolean) => void;
+  onDuplicateRoundabout: (sourceId: string) => void;
+  onDeleteRoundabout: (targetId: string) => void;
+  onResetRoundabouts: () => void;
+  onChangeDivider19aStyle: (style: DividerStyle) => void;
   onResetCurvedRoad: (id: EditableCurvedRoadId) => void;
   onResetStraightStrip: (id: EditableSidewalkStripId) => void;
   onUpdateGeoOrigin: (next: GeoOrigin) => void;
@@ -108,6 +120,11 @@ export function SceneEditorPanel({
   onSelectRoadTarget,
   onUpdateCurvedRoad,
   onUpdateStraightStrip,
+  onUpdateRoundabout,
+  onDuplicateRoundabout,
+  onDeleteRoundabout,
+  onResetRoundabouts,
+  onChangeDivider19aStyle,
   onResetCurvedRoad,
   onResetStraightStrip,
   onUpdateGeoOrigin,
@@ -150,6 +167,7 @@ export function SceneEditorPanel({
   const editedRoadCount = useMemo(() => {
     const defCurved = createDefaultCurvedRoads();
     const defStrips = createDefaultStraightStrips();
+    const defRoundabouts = createDefaultRoundabouts();
     let count = 0;
     for (const id of CURVED_ROAD_IDS) {
       if (JSON.stringify(editorState.curvedRoads[id]) !== JSON.stringify(defCurved[id])) count += 1;
@@ -157,8 +175,15 @@ export function SceneEditorPanel({
     for (const id of STRAIGHT_STRIP_IDS) {
       if (JSON.stringify(editorState.straightStrips[id]) !== JSON.stringify(defStrips[id])) count += 1;
     }
+    if (JSON.stringify(editorState.roundabouts) !== JSON.stringify(defRoundabouts)) count += 1;
+    if (editorState.divider19aStyle !== 'landscaped') count += 1;
     return count;
-  }, [editorState.curvedRoads, editorState.straightStrips]);
+  }, [
+    editorState.curvedRoads,
+    editorState.straightStrips,
+    editorState.roundabouts,
+    editorState.divider19aStyle,
+  ]);
 
   if (!open) return null;
 
@@ -206,6 +231,31 @@ export function SceneEditorPanel({
         editorState.geoOrigin,
       )
     : null;
+
+  const activeRoundabout =
+    selectedRoadTarget.kind === 'roundabout'
+      ? editorState.roundabouts.find((rb) => rb.id === selectedRoadTarget.id) ?? null
+      : null;
+
+  const activeRoundaboutGeo = activeRoundabout
+    ? worldToGeo(
+        { x: activeRoundabout.x, y: activeRoundabout.elevationY, z: activeRoundabout.z },
+        editorState.geoOrigin,
+      )
+    : null;
+
+  const nudgeRoundabout = (dx: number, dz: number) => {
+    if (!activeRoundabout) return;
+    onUpdateRoundabout(
+      activeRoundabout.id,
+      {
+        ...activeRoundabout,
+        x: Number((activeRoundabout.x + dx).toFixed(2)),
+        z: Number((activeRoundabout.z + dz).toFixed(2)),
+      },
+      true,
+    );
+  };
 
   const nudgeCurvedPoint = (dx: number, dz: number) => {
     if (!activeCurvedRoad || !activePointKey) return;
@@ -709,6 +759,321 @@ export function SceneEditorPanel({
         ) : (
           /* ================= ROADS & SIDEWALKS TAB ================= */
           <>
+            {/* Roundabouts Manager (Duplicate, Move, Resize, or Delete with Auto Road Adjustment) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Roundabouts ({editorState.roundabouts.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={onResetRoundabouts}
+                  className="text-[11px] text-slate-400 hover:text-amber-300 cursor-pointer"
+                >
+                  Restore defaults
+                </button>
+              </div>
+              <div className="max-h-28 overflow-y-auto rounded-lg border border-white/10 bg-slate-900/60 divide-y divide-white/5">
+                {editorState.roundabouts.length === 0 ? (
+                  <p className="px-2.5 py-2 text-[11px] text-slate-400">
+                    All roundabouts deleted — roads merged continuously.
+                  </p>
+                ) : (
+                  editorState.roundabouts.map((rb) => {
+                    const isSel =
+                      selectedRoadTarget.kind === 'roundabout' && selectedRoadTarget.id === rb.id;
+                    return (
+                      <button
+                        key={rb.id}
+                        type="button"
+                        onClick={() => onSelectRoadTarget({ kind: 'roundabout', id: rb.id }, true)}
+                        className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          isSel
+                            ? 'bg-sky-500/20 text-sky-200 font-semibold'
+                            : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <CircleDot className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                          <span className="truncate">{rb.label}</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                          R {rb.outerRadius.toFixed(1)}m
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Active Roundabout Inspector: Duplicate, Delete, Position, Radii & Style */}
+            {activeRoundabout && activeRoundaboutGeo && (
+              <div
+                data-testid="roundabout-inspector"
+                className="rounded-lg bg-slate-900/90 border border-sky-400/25 p-3 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-white">{activeRoundabout.label}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Roads, sidewalks & dividers auto-adjust around ring
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateRoundabout(activeRoundabout.id)}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-md cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Duplicate</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteRoundabout(activeRoundabout.id)}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-rose-100 bg-rose-700/85 hover:bg-rose-600 rounded-md cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+
+                {/* Quick Nudge Roundabout */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => nudgeRoundabout(-2, 0)}
+                    className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                  >
+                    ← 2m
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nudgeRoundabout(2, 0)}
+                    className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                  >
+                    2m →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nudgeRoundabout(0, -2)}
+                    className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                  >
+                    ↑ 2m
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nudgeRoundabout(0, 2)}
+                    className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                  >
+                    ↓ 2m
+                  </button>
+                </div>
+
+                {/* Roundabout Coordinates (Meters or Lat/Lng) */}
+                {coordMode === 'meters' ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-400">Center X (m)</span>
+                      <input
+                        type="number"
+                        step={1}
+                        value={Number(activeRoundabout.x.toFixed(2))}
+                        onChange={(e) => {
+                          const x = parseFloat(e.target.value);
+                          if (!Number.isFinite(x)) return;
+                          onUpdateRoundabout(activeRoundabout.id, { ...activeRoundabout, x });
+                        }}
+                        className="w-full px-2 py-1 text-xs font-mono bg-slate-950 border border-white/15 rounded text-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-400">Center Z (m)</span>
+                      <input
+                        type="number"
+                        step={1}
+                        value={Number(activeRoundabout.z.toFixed(2))}
+                        onChange={(e) => {
+                          const z = parseFloat(e.target.value);
+                          if (!Number.isFinite(z)) return;
+                          onUpdateRoundabout(activeRoundabout.id, { ...activeRoundabout, z });
+                        }}
+                        className="w-full px-2 py-1 text-xs font-mono bg-slate-950 border border-white/15 rounded text-white"
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2">
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-emerald-300">Roundabout Latitude (°N)</span>
+                      <input
+                        type="number"
+                        step={0.00001}
+                        value={Number(activeRoundaboutGeo.lat.toFixed(6))}
+                        onChange={(e) => {
+                          const lat = parseFloat(e.target.value);
+                          if (!Number.isFinite(lat)) return;
+                          const w = geoToWorld({ ...activeRoundaboutGeo, lat }, editorState.geoOrigin);
+                          onUpdateRoundabout(activeRoundabout.id, {
+                            ...activeRoundabout,
+                            x: Number(w.x.toFixed(2)),
+                            z: Number(w.z.toFixed(2)),
+                          });
+                        }}
+                        className="w-full px-2 py-1 text-xs font-mono bg-slate-950 border border-emerald-500/35 rounded text-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-emerald-300">Roundabout Longitude (°E)</span>
+                      <input
+                        type="number"
+                        step={0.00001}
+                        value={Number(activeRoundaboutGeo.lng.toFixed(6))}
+                        onChange={(e) => {
+                          const lng = parseFloat(e.target.value);
+                          if (!Number.isFinite(lng)) return;
+                          const w = geoToWorld({ ...activeRoundaboutGeo, lng }, editorState.geoOrigin);
+                          onUpdateRoundabout(activeRoundabout.id, {
+                            ...activeRoundabout,
+                            x: Number(w.x.toFixed(2)),
+                            z: Number(w.z.toFixed(2)),
+                          });
+                        }}
+                        className="w-full px-2 py-1 text-xs font-mono bg-slate-950 border border-emerald-500/35 rounded text-white"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {/* Outer Ring Radius, Inner Island Radius & Style */}
+                <div className="space-y-2 pt-1 border-t border-white/10">
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-400">Outer Asphalt Radius</span>
+                      <span className="font-mono text-white">
+                        {activeRoundabout.outerRadius.toFixed(1)}m
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={8}
+                      max={22}
+                      step={0.4}
+                      value={activeRoundabout.outerRadius}
+                      onChange={(e) => {
+                        const outerRadius = parseFloat(e.target.value);
+                        const islandRadius = Math.min(activeRoundabout.islandRadius, outerRadius - 2.4);
+                        onUpdateRoundabout(activeRoundabout.id, {
+                          ...activeRoundabout,
+                          outerRadius,
+                          islandRadius,
+                        });
+                      }}
+                      className="w-full accent-sky-400"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-400">Center Island Radius</span>
+                      <span className="font-mono text-white">
+                        {activeRoundabout.islandRadius.toFixed(1)}m
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={3}
+                      max={Math.max(4, activeRoundabout.outerRadius - 2.4)}
+                      step={0.3}
+                      value={activeRoundabout.islandRadius}
+                      onChange={(e) =>
+                        onUpdateRoundabout(activeRoundabout.id, {
+                          ...activeRoundabout,
+                          islandRadius: parseFloat(e.target.value),
+                        })
+                      }
+                      className="w-full accent-sky-400"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-slate-950 border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateRoundabout(
+                          activeRoundabout.id,
+                          { ...activeRoundabout, style: 'landscaped' },
+                          true,
+                        )
+                      }
+                      className={`py-1 text-[11px] font-medium rounded cursor-pointer ${
+                        activeRoundabout.style === 'landscaped'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Landscaped
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateRoundabout(
+                          activeRoundabout.id,
+                          { ...activeRoundabout, style: 'service' },
+                          true,
+                        )
+                      }
+                      className={`py-1 text-[11px] font-medium rounded cursor-pointer ${
+                        activeRoundabout.style === 'service'
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Service Mast
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-1 border-t border-white/10 text-[11px] font-mono text-slate-400">
+                  GPS: {formatGeoCompact(activeRoundaboutGeo)}
+                </div>
+              </div>
+            )}
+
+            {/* 19A St Median Divider OOP Class Selector */}
+            <div className="rounded-lg border border-white/10 bg-slate-900/70 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  19A St Divider Class
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-slate-950 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => onChangeDivider19aStyle('landscaped')}
+                  className={`py-1 px-2 text-[11px] font-medium rounded cursor-pointer ${
+                    editorState.divider19aStyle === 'landscaped'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Bushes & Lamps
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeDivider19aStyle('sand_only')}
+                  className={`py-1 px-2 text-[11px] font-medium rounded cursor-pointer ${
+                    editorState.divider19aStyle === 'sand_only'
+                      ? 'bg-amber-500 text-slate-950 font-semibold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Sand Only (Base)
+                </button>
+              </div>
+            </div>
+
             {/* Compact Road & Sidewalk Selector (keeps active curve sliders visible above the fold) */}
             <div className="space-y-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">

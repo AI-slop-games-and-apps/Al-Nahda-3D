@@ -96,6 +96,64 @@ function seededRand(seed: number): () => number {
   };
 }
 
+function fillImageDataRect(
+  data: Uint8ClampedArray,
+  canvasW: number,
+  canvasH: number,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  r: number,
+  g: number,
+  b: number,
+): void {
+  const sx = Math.max(0, x0 | 0);
+  const sy = Math.max(0, y0 | 0);
+  const ex = Math.min(canvasW, (x0 + w) | 0);
+  const ey = Math.min(canvasH, (y0 + h) | 0);
+  for (let py = sy; py < ey; py++) {
+    let idx = (py * canvasW + sx) * 4;
+    for (let px = sx; px < ex; px++) {
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+      idx += 4;
+    }
+  }
+}
+
+function blendImageDataRect(
+  data: Uint8ClampedArray,
+  canvasW: number,
+  canvasH: number,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  r: number,
+  g: number,
+  b: number,
+  alpha: number,
+): void {
+  const sx = Math.max(0, x0 | 0);
+  const sy = Math.max(0, y0 | 0);
+  const ex = Math.min(canvasW, (x0 + w) | 0);
+  const ey = Math.min(canvasH, (y0 + h) | 0);
+  const inv = 1 - alpha;
+  for (let py = sy; py < ey; py++) {
+    let idx = (py * canvasW + sx) * 4;
+    for (let px = sx; px < ex; px++) {
+      data[idx] = (r * alpha + data[idx] * inv + 0.5) | 0;
+      data[idx + 1] = (g * alpha + data[idx + 1] * inv + 0.5) | 0;
+      data[idx + 2] = (b * alpha + data[idx + 2] * inv + 0.5) | 0;
+      data[idx + 3] = 255;
+      idx += 4;
+    }
+  }
+}
+
 export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   const aniso = Math.min(8, Math.max(1, maxAnisotropy));
   const created: THREE.CanvasTexture[] = [];
@@ -124,16 +182,20 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   asphaltCtx.fillRect(0, 0, 512, 512);
 
   const randAsphalt = seededRand(101);
+  const asphaltImg = asphaltCtx.getImageData(0, 0, 512, 512);
+  const asphaltBumpImg = asphaltBumpCtx.getImageData(0, 0, 512, 512);
+  const asphaltData = asphaltImg.data;
+  const asphaltBumpData = asphaltBumpImg.data;
   for (let i = 0; i < 9000; i++) {
     const x = randAsphalt() * 512;
     const y = randAsphalt() * 512;
-    const v = Math.floor(72 + randAsphalt() * 56);
-    asphaltCtx.fillStyle = `rgba(${v},${v},${v - 2},0.34)`;
-    asphaltCtx.fillRect(x, y, 2, 2);
-    const b = Math.floor(90 + randAsphalt() * 80);
-    asphaltBumpCtx.fillStyle = `rgb(${b},${b},${b})`;
-    asphaltBumpCtx.fillRect(x, y, 2, 2);
+    const v = (72 + randAsphalt() * 56) | 0;
+    blendImageDataRect(asphaltData, 512, 512, x, y, 2, 2, v, v, v - 2, 0.34);
+    const b = (90 + randAsphalt() * 80) | 0;
+    fillImageDataRect(asphaltBumpData, 512, 512, x, y, 2, 2, b, b, b);
   }
+  asphaltCtx.putImageData(asphaltImg, 0, 0);
+  asphaltBumpCtx.putImageData(asphaltBumpImg, 0, 0);
 
   asphaltCtx.fillStyle = 'rgba(232, 224, 198, 0.72)';
   asphaltCtx.fillRect(251, 36, 10, 170);
@@ -184,13 +246,21 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   gravCtx.fillStyle = '#c8b89b';
   gravCtx.fillRect(0, 0, 256, 256);
   const randGrav = seededRand(303);
+  const gravImg = gravCtx.getImageData(0, 0, 256, 256);
+  const gravData = gravImg.data;
   for (let i = 0; i < 6000; i++) {
     const x = randGrav() * 256;
     const y = randGrav() * 256;
     const tone = randGrav();
-    gravCtx.fillStyle = tone > 0.65 ? '#dfd3ba' : tone > 0.3 ? '#b7a588' : '#9c8c72';
-    gravCtx.fillRect(x, y, 2.2, 2.2);
+    if (tone > 0.65) {
+      fillImageDataRect(gravData, 256, 256, x, y, 2, 2, 223, 211, 186);
+    } else if (tone > 0.3) {
+      fillImageDataRect(gravData, 256, 256, x, y, 2, 2, 183, 165, 136);
+    } else {
+      fillImageDataRect(gravData, 256, 256, x, y, 2, 2, 156, 140, 114);
+    }
   }
+  gravCtx.putImageData(gravImg, 0, 0);
   const gravelMap = track(finalizeTexture(gravC, true, aniso, 8, 12));
 
   // 4. Corrugated Galvanized Construction Hoarding Fence
@@ -219,13 +289,15 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   stuccoCtx.fillStyle = '#808080';
   stuccoCtx.fillRect(0, 0, 256, 256);
   const randStucco = seededRand(404);
+  const stuccoImg = stuccoCtx.getImageData(0, 0, 256, 256);
+  const stuccoData = stuccoImg.data;
   for (let i = 0; i < 6500; i++) {
     const x = randStucco() * 256;
     const y = randStucco() * 256;
-    const v = Math.floor(108 + randStucco() * 44);
-    stuccoCtx.fillStyle = `rgb(${v},${v},${v})`;
-    stuccoCtx.fillRect(x, y, 2, 2);
+    const v = (108 + randStucco() * 44) | 0;
+    fillImageDataRect(stuccoData, 256, 256, x, y, 2, 2, v, v, v);
   }
+  stuccoCtx.putImageData(stuccoImg, 0, 0);
   const stuccoBump = track(finalizeTexture(stuccoC, false, aniso, 4, 8));
 
   // 6. Ornate Islamic Mosaic Strip (Jawaher Tower)
@@ -785,21 +857,23 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   const [pm2C, pm2Ctx] = makeCanvas(256, 256);
   pm2Ctx.fillStyle = '#9c7e58';
   pm2Ctx.fillRect(0, 0, 256, 256);
+  const pm2Img = pm2Ctx.getImageData(0, 0, 256, 256);
+  const pm2Data = pm2Img.data;
+  const mulchPalette: ReadonlyArray<readonly [number, number, number]> = [
+    [123, 95, 61],
+    [180, 148, 108],
+    [100, 118, 66],
+    [140, 111, 75],
+  ];
   for (let i = 0; i < 2400; i++) {
     const x = (i * 73) % 256;
     const y = (i * 131) % 256;
     const w = 2 + (i % 4);
     const h = 2 + ((i * 3) % 3);
-    pm2Ctx.fillStyle =
-      i % 4 === 0
-        ? '#7b5f3d'
-        : i % 4 === 1
-          ? '#b4946c'
-          : i % 4 === 2
-            ? '#647642'
-            : '#8c6f4b';
-    pm2Ctx.fillRect(x, y, w, h);
+    const [r, g, b] = mulchPalette[i & 3];
+    fillImageDataRect(pm2Data, 256, 256, x, y, w, h, r, g, b);
   }
+  pm2Ctx.putImageData(pm2Img, 0, 0);
   const parkMulchSoilMap = track(finalizeTexture(pm2C, true, aniso, 0.25, 0.25));
 
   // 33. Dubai Alternating Black-and-White Painted Curbstone
@@ -873,19 +947,21 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   const [jgC, jgCtx] = makeCanvas(256, 256);
   jgCtx.fillStyle = '#92724e';
   jgCtx.fillRect(0, 0, 256, 256);
+  const jgImg = jgCtx.getImageData(0, 0, 256, 256);
+  const jgData = jgImg.data;
+  const granitePalette: ReadonlyArray<readonly [number, number, number, number]> = [
+    [42, 32, 24, 0.55],
+    [205, 178, 134, 0.45],
+    [116, 86, 54, 0.5],
+    [68, 52, 36, 0.42],
+  ];
   for (let i = 0; i < 3200; i++) {
     const x = (i * 67) % 256;
     const y = (i * 113) % 256;
-    jgCtx.fillStyle =
-      i % 4 === 0
-        ? 'rgba(42, 32, 24, 0.55)'
-        : i % 4 === 1
-          ? 'rgba(205, 178, 134, 0.45)'
-          : i % 4 === 2
-            ? 'rgba(116, 86, 54, 0.5)'
-            : 'rgba(68, 52, 36, 0.42)';
-    jgCtx.fillRect(x, y, 3, 2);
+    const [r, g, b, a] = granitePalette[i & 3];
+    blendImageDataRect(jgData, 256, 256, x, y, 3, 2, r, g, b, a);
   }
+  jgCtx.putImageData(jgImg, 0, 0);
   jgCtx.fillStyle = '#25211e';
   jgCtx.fillRect(0, 32, 256, 28);
   jgCtx.fillRect(0, 152, 256, 28);

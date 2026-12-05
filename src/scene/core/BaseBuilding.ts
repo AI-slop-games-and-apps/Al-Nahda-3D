@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BuildingCollider, SceneLayerName, StreetAssetMeta } from './types';
 import type { SceneBuildContext } from './SceneBuildContext';
+import { mergeStaticMeshesByMaterial } from './MeshOptimizer';
 
 /**
  * Abstract OOP base class for every landmark building and architectural module in Al Nahda Street 3D.
@@ -34,6 +35,11 @@ export abstract class BaseBuilding {
     const group = new THREE.Group();
     group.name = this.meta.godotSlug;
     this.build(group, ctx);
+    mergeStaticMeshesByMaterial(
+      group,
+      (geo) => ctx.geometries.trackUnique(geo),
+      { smallShadowVolumeThreshold: 0.12 },
+    );
     return group;
   }
 

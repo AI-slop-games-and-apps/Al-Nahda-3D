@@ -39,35 +39,6 @@ function makePooledBox(
   return m;
 }
 
-function createBoulevardDualLamp(ctx: SceneBuildContext): THREE.Group {
-  const mats = ctx.mats;
-  const g = new THREE.Group();
-  const base = new THREE.Mesh(ctx.geometries.cylinder(0.22, 0.28, 0.75, 8), mats.darkSteel);
-  base.position.y = 0.375;
-  base.castShadow = true;
-  g.add(base);
-
-  const pole = new THREE.Mesh(ctx.geometries.cylinder(0.09, 0.14, 8.8, 10), mats.darkSteel);
-  pole.position.y = 4.4;
-  pole.castShadow = true;
-  g.add(pole);
-
-  for (const dir of [-1, 1]) {
-    const arm = makePooledBox(ctx, 2.2, 0.09, 0.1, mats.darkSteel, dir * 1.05, 8.65, 0);
-    arm.rotation.z = dir * 0.14;
-    g.add(arm);
-
-    const strut = makePooledBox(ctx, 1.15, 0.055, 0.06, mats.darkSteel, dir * 0.52, 8.22, 0, false);
-    strut.rotation.z = dir * 0.56;
-    g.add(strut);
-
-    g.add(makePooledBox(ctx, 0.68, 0.14, 0.34, mats.darkSteel, dir * 2.08, 8.82, 0));
-    g.add(makePooledBox(ctx, 0.54, 0.06, 0.24, mats.lampEmissive, dir * 2.08, 8.73, 0, false));
-  }
-
-  return g;
-}
-
 function createNoonDeliveryBike(ctx: SceneBuildContext): THREE.Group {
   const mats = ctx.mats;
   const g = new THREE.Group();
@@ -132,12 +103,12 @@ export class Street19AModule extends BaseStreetModule {
   readonly extraAssets: readonly StreetAssetMeta[] = [
     {
       id: 'street19a_props_and_vehicles',
-      name: '19A St Median Trees, Dual Lamps & Vehicles',
+      name: '19A St Boulevard Vehicles & Street Props',
       godotSlug: 'street19a_props_and_vehicles',
       street: 'street19a',
       category: 'vehicle',
       summary:
-        '19A St divided boulevard median young trees, dual-arm dark streetlamps, 60 km/h speed limit signs, median billboard kiosk, RTA P 241C posts, brick plaza planters, and photo-matched vehicles (white Lancer, Tesla Model Y, Noon delivery motorbike, silver Sunny, white Innova, Toyota Land Cruiser, white MG SUV, and white box truck).',
+        '19A St boulevard 60 km/h speed limit signs, median billboard kiosk, RTA P 241C posts, brick plaza planters, and photo-matched vehicles (white Lancer, Tesla Model Y, Noon delivery motorbike, silver Sunny, white Innova, Toyota Land Cruiser, white MG SUV, and white box truck). Median divider bushes, trees, and dual-arm streetlamps are built separately by LandscapedMedianDivider.',
       position: { x: 0, y: 0, z: 0 },
       rotationY: 0,
       bounds: { x: 38, y: 9.5, z: 245 },
@@ -249,38 +220,10 @@ export class Street19AModule extends BaseStreetModule {
       };
     };
 
-    // 1. Dual-Arm Matte-Dark Boulevard Streetlamps along central median
-    for (const [idx, t] of [0.14, 0.29, 0.44, 0.58, 0.76, 0.91].entries()) {
-      const pt = placeOn19A(t, 0, 0.2);
-      const lamp = createBoulevardDualLamp(ctx);
-      lamp.name = `street19a_median_lamp_${idx + 1}`;
-      lamp.position.set(pt.x, pt.y, pt.z);
-      lamp.rotation.y = pt.angleY;
-      group.add(lamp);
-    }
-
-    // 2. Landscaped Young Desert Trees & Ornamental Shrubs
-    const bushGeo45 = ctx.geometries.trackUnique(new THREE.DodecahedronGeometry(0.45, 0));
+    // NOTE: 19A St median sand divider, dual-arm boulevard streetlamps, median trees/bushes,
+    // and the editable 19A roundabout are now built cleanly by RoadNetworkBuilder using
+    // LandscapedMedianDivider (subclass of sand-only BaseSandDivider) and EditableRoundaboutSpec[].
     const bushGeo42 = ctx.geometries.trackUnique(new THREE.DodecahedronGeometry(0.42, 0));
-    const bushGeo44 = ctx.geometries.trackUnique(new THREE.DodecahedronGeometry(0.44, 0));
-    const tuftGeo68 = ctx.geometries.trackUnique(new THREE.DodecahedronGeometry(0.68, 0));
-
-    for (const [idx, t] of [0.22, 0.36, 0.50, 0.54, 0.61, 0.66, 0.79, 0.84, 0.89, 0.95].entries()) {
-      const pt = placeOn19A(t, idx % 2 === 0 ? -0.35 : 0.35, 0.2);
-      const tree = ctx.furniture.createParkTree(0.52 + (idx % 3) * 0.08);
-      tree.name = `street19a_median_tree_${idx + 1}`;
-      tree.position.set(pt.x, pt.y, pt.z);
-      tree.rotation.y = idx * 1.1;
-      group.add(tree);
-
-      const bush = new THREE.Mesh(
-        bushGeo45,
-        idx % 2 === 0 ? mats.treeFoliage : mats.treeFoliageLight,
-      );
-      bush.scale.set(1.2, 0.65, 1.2);
-      bush.position.set(pt.x + pt.rightX * (idx % 2 === 0 ? 0.65 : -0.65), 0.42, pt.z + pt.rightZ * 0.5);
-      group.add(bush);
-    }
 
     // 3. Circular Red-Border "60" km/h Dubai Speed Limit Signs
     for (const [t, lateral] of [
@@ -417,77 +360,8 @@ export class Street19AModule extends BaseStreetModule {
     boxTruck.rotation.y = truckPt.angleY + Math.PI;
     group.add(boxTruck);
 
-    // 8. 19A St Landscaped Circular Roundabout Island
-    const roundabout = new THREE.Group();
-    roundabout.name = 'street19a_roundabout_island';
-    roundabout.position.set(-129.0, 0, 26.0);
-    const rbAsphalt = new THREE.Mesh(ctx.geometries.cylinder(12.2, 12.2, 0.04, 28), mats.asphalt);
-    rbAsphalt.position.y = 0.02;
-    rbAsphalt.receiveShadow = true;
-    roundabout.add(rbAsphalt);
-    const rbCurb = new THREE.Mesh(ctx.geometries.cylinder(7.6, 7.8, 0.24, 24), mats.curbstone);
-    rbCurb.position.y = 0.12;
-    rbCurb.receiveShadow = true;
-    roundabout.add(rbCurb);
-    const rbGravel = new THREE.Mesh(ctx.geometries.cylinder(7.2, 7.2, 0.26, 24), mats.gravelYard);
-    rbGravel.position.y = 0.13;
-    rbGravel.receiveShadow = true;
-    roundabout.add(rbGravel);
-    const rbHedgeGeo = ctx.geometries.trackUnique(new THREE.TorusGeometry(5.6, 0.55, 8, 22));
-    const rbHedge = new THREE.Mesh(rbHedgeGeo, mats.treeFoliageLight);
-    rbHedge.rotation.x = Math.PI / 2;
-    rbHedge.scale.set(1, 1, 0.55);
-    rbHedge.position.y = 0.42;
-    roundabout.add(rbHedge);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const tuft = new THREE.Mesh(
-        tuftGeo68,
-        i % 2 === 0 ? mats.alGurgRoseTerracotta : mats.starResTerracotta,
-      );
-      tuft.scale.set(1.15, 0.72, 1.15);
-      tuft.position.set(Math.cos(a) * 3.8, 0.52, Math.sin(a) * 3.8);
-      roundabout.add(tuft);
-    }
-    for (const [tx, tz, sc] of [
-      [2.2, -2.5, 0.62],
-      [-2.8, 1.8, 0.56],
-    ]) {
-      const rbTree = ctx.furniture.createParkTree(sc);
-      rbTree.position.set(tx, 0.22, tz);
-      roundabout.add(rbTree);
-    }
-    const rbPole = new THREE.Mesh(ctx.geometries.cylinder(0.045, 0.045, 2.7, 8), mats.chromeTrim);
-    rbPole.position.set(4.5, 1.45, -1.2);
-    roundabout.add(rbPole);
-    const rbSign = new THREE.Mesh(ctx.geometries.plane(1.4, 0.52), mats.street26CommunitySign);
-    rbSign.position.set(4.5, 2.45, -1.2);
-    rbSign.rotation.y = Math.PI / 2;
-    roundabout.add(rbSign);
-    group.add(roundabout);
-
-    // 9. 19A St South Extension Boulevard Lamps, Trees, Vehicles & West Backdrop
-    for (const [idx, lz] of [164, 198, 232, 254, 298].entries()) {
-      const lamp = createBoulevardDualLamp(ctx);
-      lamp.name = `street19a_south_lamp_${idx + 1}`;
-      lamp.position.set(-114.5, 0.2, lz);
-      group.add(lamp);
-    }
-    for (const [idx, tz] of [156, 178, 192, 214, 228, 250, 264].entries()) {
-      const tree = ctx.furniture.createParkTree(0.5 + (idx % 3) * 0.08);
-      tree.name = `street19a_south_median_tree_${idx + 1}`;
-      tree.position.set(-114.5 + (idx % 2 === 0 ? -0.35 : 0.35), 0.2, tz);
-      tree.rotation.y = idx * 0.9;
-      group.add(tree);
-
-      const bush = new THREE.Mesh(
-        bushGeo44,
-        idx % 2 === 0 ? mats.treeFoliage : mats.treeFoliageLight,
-      );
-      bush.scale.set(1.2, 0.62, 1.2);
-      bush.position.set(-114.5 + (idx % 2 === 0 ? 0.65 : -0.65), 0.42, tz + 1.2);
-      group.add(bush);
-    }
+    // 8. 19A St South Extension Vehicles & West Backdrop
+    // (19A St South median divider, lamps, bushes, and editable roundabouts live in RoadNetworkBuilder + RoadDivider)
 
     const southVehicles: [number, number, VehicleVariant, number][] = [
       [-106.2, 114.5, 'suv_white', 0],

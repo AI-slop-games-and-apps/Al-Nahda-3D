@@ -3,8 +3,10 @@ import type { RoadSample } from '../../core/types';
 import type { SceneBuildContext } from '../../core/SceneBuildContext';
 import {
   createDefaultCurvedRoads,
+  createDefaultRoundabouts,
   createDefaultStraightStrips,
   sampleEditableRoad,
+  type EditableCurvedRoadId,
   type RoadNetworkOverrides,
 } from '../../editor/editorTypes';
 import { street24LocalToWorld } from '../street24/centerline';
@@ -16,6 +18,19 @@ import {
   solveCornerFillet,
   type Vec2,
 } from './JunctionFilletGeometry';
+import {
+  computeRoundaboutCarving,
+  findCircleCutoutsOnStraightLine,
+  findRoadPairIntersections,
+  subtractIntervals,
+  type CorridorDescriptor,
+  type ParamInterval,
+  type RoundaboutCarvingResult,
+  type RoundaboutCircle,
+} from './RoadTopologySolver';
+import { BaseSandDivider, LandscapedMedianDivider } from './RoadDivider';
+import { buildEditableRoundabout } from './RoundaboutBuilder';
+import { mergeStaticMeshesByMaterial } from '../../core/MeshOptimizer';
 
 /**
  * Generates a ribbon BufferGeometry following a curved street centerline
@@ -133,6 +148,8 @@ export function buildRoadNetwork(
   const geo = ctx.geometries;
   const curved = overrides?.curvedRoads ?? createDefaultCurvedRoads();
   const strips = overrides?.straightStrips ?? createDefaultStraightStrips();
+  const roundabouts = overrides?.roundabouts ?? createDefaultRoundabouts();
+  const divider19aStyle = overrides?.divider19aStyle ?? 'landscaped';
 
   const ownedGeometries: THREE.BufferGeometry[] = [];
   const group = new THREE.Group();
@@ -165,7 +182,80 @@ export function buildRoadNetwork(
     return m;
   };
 
-  /** Helper: builds a horizontal sidewalk segment along Street 26 (X-axis) with matching road-side curbstone. */
+  /** Helper: tests whether a world point falls inside any roundabout's clearing radius. */
+  const isPointInsideAnyRoundabout = (x: number, z: number, extraMargin = 1.6): boolean => {
+    for (const rb of roundabouts) {
+      const r = rb.outerRadius + extraMargin;
+      if ((x - rb.x) ** 2 + (z - rb.z) ** 2 < r * r) return true;
+    }
+    return false;
+  };
+
+  /** Helper: builds curved road asphalt ribbon across disjoint uncarved parameter spans. */
+  const addCurvedAsphaltSpans = (
+    sampler: (t: number) => RoadSample,
+    spans: readonly ParamInterval[],
+    offsetLeft: number,
+    offsetRight: number,
+    y: number,
+    fullSegments: number,
+  ) => {
+    for (const [t0, t1] of spans) {
+      if (t1 - t0 <= 0.006) continue;
+      const segSampler = (u: number) => sampler(t0 + u * (t1 - t0));
+      const segs = Math.max(6, Math.round((t1 - t0) * fullSegments));
+      const mesh = new THREE.Mesh(
+        createCurvedRibbonGeometry(ownedGeometries, offsetLeft, offsetRight, y, segs, segSampler),
+        mats.asphalt,
+      );
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  };
+
+  /** Helper: builds curved sidewalk + vertical curb across disjoint uncarved parameter spans. */
+  const addCurvedSidewalkSpans = (
+    sampler: (t: number) => RoadSample,
+    spans: readonly ParamInterval[],
+    curbOffset: number,
+    walkWidth: number,
+    isRightSide: boolean,
+    yElev: number,
+    fullSegments: number,
+    curbMat: THREE.Material = mats.curbstone,
+  ) => {
+    if (walkWidth <= 0.05) return;
+    const offL = isRightSide ? curbOffset : curbOffset - walkWidth;
+    const offR = isRightSide ? curbOffset + walkWidth : curbOffset;
+    const curbFacingRight = !isRightSide;
+    for (const [t0, t1] of spans) {
+      if (t1 - t0 <= 0.008) continue;
+      const segSampler = (u: number) => sampler(t0 + u * (t1 - t0));
+      const segs = Math.max(6, Math.round((t1 - t0) * fullSegments));
+      const walk = new THREE.Mesh(
+        createCurvedRibbonGeometry(ownedGeometries, offL, offR, yElev + 0.16, segs, segSampler),
+        mats.brickSidewalk,
+      );
+      walk.receiveShadow = true;
+      group.add(walk);
+      group.add(
+        new THREE.Mesh(
+          createCurvedCurbGeometry(
+            ownedGeometries,
+            curbOffset,
+            yElev,
+            yElev + 0.176,
+            curbFacingRight,
+            segs,
+            segSampler,
+          ),
+          curbMat,
+        ),
+      );
+    }
+  };
+
+  /** Helper: builds a horizontal sidewalk segment along X-axis, automatically carved around all roundabouts. */
   const addS26SidewalkSegment = (
     x0: number,
     x1: number,
@@ -175,17 +265,28 @@ export function buildRoadNetwork(
     yElev = 0,
     rotY = 0,
   ) => {
-    const len = x1 - x0;
-    if (len <= 0.4 || walkWidth <= 0.05) return;
-    const midX = (x0 + x1) * 0.5;
+    if (x1 - x0 <= 0.4 || walkWidth <= 0.05) return;
     const sign = isNorthSide ? -1 : 1;
     const centerZ = zCurb + sign * (walkWidth * 0.5);
-    const slab = makeBox(len, 0.16, walkWidth, mats.brickSidewalk, midX, yElev + 0.08, centerZ, false, true);
-    if (rotY !== 0) slab.rotation.y = rotY;
-    group.add(slab);
-    const curb = makeBox(len, 0.176, 0.28, mats.curbstone, midX, yElev + 0.088, zCurb + sign * 0.14, false, true);
-    if (rotY !== 0) curb.rotation.y = rotY;
-    group.add(curb);
+
+    const cutouts: ParamInterval[] = [];
+    for (const rb of roundabouts) {
+      const clearR = rb.outerRadius + rb.approachFlareRadius * 0.85 + Math.min(2.2, walkWidth * 0.25);
+      const cut = findCircleCutoutsOnStraightLine(0, zCurb, 1, 0, x0, x1, rb.x, rb.z, clearR);
+      if (cut) cutouts.push(cut);
+    }
+    const spans = subtractIntervals([[x0, x1]], cutouts, 0.5);
+
+    for (const [sx0, sx1] of spans) {
+      const len = sx1 - sx0;
+      const midX = (sx0 + sx1) * 0.5;
+      const slab = makeBox(len, 0.16, walkWidth, mats.brickSidewalk, midX, yElev + 0.08, centerZ, false, true);
+      if (rotY !== 0) slab.rotation.y = rotY;
+      group.add(slab);
+      const curb = makeBox(len, 0.176, 0.28, mats.curbstone, midX, yElev + 0.088, zCurb + sign * 0.14, false, true);
+      if (rotY !== 0) curb.rotation.y = rotY;
+      group.add(curb);
+    }
   };
 
   /** Helper: solves & builds a rounded corner fillet where a curved street edge meets a straight curb line. */
@@ -732,74 +833,260 @@ export function buildRoadNetwork(
     fallbackLinePos: 304.2,
   });
 
+  // ==================== DYNAMIC ROAD-TO-ROAD AUTO-MERGE & ROUNDABOUT TOPOLOGY SOLVER ====================
+  const curvedCorridors: CorridorDescriptor[] = [
+    {
+      id: 'amman_east',
+      sampler: sampleAmmanEast,
+      roadHalfWidth: amman.roadHalfWidth,
+      leftSidewalkWidth: amman.leftSidewalkWidth,
+      rightSidewalkWidth: amman.rightSidewalkWidth,
+      elevationY: amman.elevationY,
+      priority: 70,
+    },
+    {
+      id: 'street_19a',
+      sampler: sampleS19A,
+      roadHalfWidth: s19a.roadHalfWidth,
+      leftSidewalkWidth: s19a.leftSidewalkWidth,
+      rightSidewalkWidth: s19a.rightSidewalkWidth,
+      elevationY: s19a.elevationY,
+      priority: 60,
+    },
+    {
+      id: 'street_33',
+      sampler: sampleS33,
+      roadHalfWidth: s33.roadHalfWidth,
+      leftSidewalkWidth: s33.leftSidewalkWidth,
+      rightSidewalkWidth: s33.rightSidewalkWidth,
+      elevationY: s33.elevationY,
+      priority: 50,
+    },
+    {
+      id: 'street_31',
+      sampler: sampleS31,
+      roadHalfWidth: s31.roadHalfWidth,
+      leftSidewalkWidth: s31.leftSidewalkWidth,
+      rightSidewalkWidth: s31.rightSidewalkWidth,
+      elevationY: s31.elevationY,
+      priority: 40,
+    },
+    {
+      id: 'street_35',
+      sampler: sampleS35,
+      roadHalfWidth: s35.roadHalfWidth,
+      leftSidewalkWidth: s35.leftSidewalkWidth,
+      rightSidewalkWidth: s35.rightSidewalkWidth,
+      elevationY: s35.elevationY,
+      leftCurbOffset: -s35ParkOuter,
+      priority: 35,
+    },
+    {
+      id: 'east_street',
+      sampler: sampleEastSt,
+      roadHalfWidth: eastSpec.roadHalfWidth,
+      leftSidewalkWidth: eastSpec.leftSidewalkWidth,
+      rightSidewalkWidth: eastSpec.rightSidewalkWidth,
+      elevationY: eastSpec.elevationY,
+      priority: 30,
+    },
+    {
+      id: 'westzone_service',
+      sampler: sampleWestZoneService,
+      roadHalfWidth: wzSpec.roadHalfWidth,
+      leftSidewalkWidth: wzSpec.leftSidewalkWidth,
+      rightSidewalkWidth: wzSpec.rightSidewalkWidth,
+      elevationY: wzSpec.elevationY,
+      priority: 25,
+    },
+  ];
+
+  // Collect per-road cutouts from ALL dynamic curved-to-curved road intersections
+  const mergeCutouts: Record<
+    EditableCurvedRoadId,
+    {
+      asphalt: ParamInterval[];
+      leftWalk: ParamInterval[];
+      rightWalk: ParamInterval[];
+      median: ParamInterval[];
+    }
+  > = {
+    amman_east: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+    street_19a: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+    street_33: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+    street_31: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+    street_35: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+    east_street: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+    westzone_service: { asphalt: [], leftWalk: [], rightWalk: [], median: [] },
+  };
+
+  for (let i = 0; i < curvedCorridors.length; i++) {
+    for (let j = i + 1; j < curvedCorridors.length; j++) {
+      const roadA = curvedCorridors[i];
+      const roadB = curvedCorridors[j];
+      const hits = findRoadPairIntersections(roadA, roadB, 42, 4.4);
+      for (const hit of hits) {
+        const idA = roadA.id as EditableCurvedRoadId;
+        const idB = roadB.id as EditableCurvedRoadId;
+        mergeCutouts[idB].asphalt.push(hit.asphaltCutoutB);
+        mergeCutouts[idA].leftWalk.push(hit.sidewalkCutoutALeft);
+        mergeCutouts[idA].rightWalk.push(hit.sidewalkCutoutARight);
+        mergeCutouts[idB].leftWalk.push(hit.sidewalkCutoutBLeft);
+        mergeCutouts[idB].rightWalk.push(hit.sidewalkCutoutBRight);
+        mergeCutouts[idA].median.push(hit.medianCutoutA);
+        mergeCutouts[idB].median.push(hit.medianCutoutB);
+
+        // Automatically curve interlocking brick sidewalks & asphalt flare at every angle where the two roads meet!
+        for (const corner of hit.corners) {
+          addRoundedCornerFillet(group, ownedGeometries, mats, {
+            vertex: corner.vertex,
+            dir1: corner.dir1,
+            dir2: corner.dir2,
+            radius: corner.radius,
+            walkWidth1: corner.walkWidth1,
+            walkWidth2: corner.walkWidth2,
+            yAsphalt: corner.yAsphalt,
+            ySidewalk: corner.ySidewalk,
+            segments: 14,
+          });
+        }
+      }
+    }
+  }
+
+  // Helper: combine base intervals + dynamic road-merge cutouts + roundabout carving + roundabout approach fillets
+  const solveCurvedRoadTopology = (params: {
+    id: EditableCurvedRoadId;
+    sampler: (t: number) => RoadSample;
+    roadHalfWidth: number;
+    leftSidewalkWidth: number;
+    rightSidewalkWidth: number;
+    elevationY: number;
+    baseLeftWalkSpans: ParamInterval[];
+    baseRightWalkSpans: ParamInterval[];
+    baseMedianSpans?: ParamInterval[];
+    leftCurbOffset?: number;
+    rightCurbOffset?: number;
+    curbMat?: THREE.Material;
+  }): RoundaboutCarvingResult => {
+    const mc = mergeCutouts[params.id];
+    const baseAsphalt = subtractIntervals([[0, 1]], mc.asphalt, 0.008);
+    const baseLeft = subtractIntervals(params.baseLeftWalkSpans, mc.leftWalk, 0.008);
+    const baseRight = subtractIntervals(params.baseRightWalkSpans, mc.rightWalk, 0.008);
+    const baseMed = params.baseMedianSpans
+      ? subtractIntervals(params.baseMedianSpans, mc.median, 0.012)
+      : [];
+
+    const carved = computeRoundaboutCarving({
+      sampler: params.sampler,
+      roadHalfWidth: params.roadHalfWidth,
+      leftSidewalkWidth: params.leftSidewalkWidth,
+      rightSidewalkWidth: params.rightSidewalkWidth,
+      elevationY: params.elevationY,
+      roundabouts: roundabouts as RoundaboutCircle[],
+      baseAsphaltSpans: baseAsphalt,
+      baseLeftWalkSpans: baseLeft,
+      baseRightWalkSpans: baseRight,
+      baseMedianSpans: baseMed,
+      leftCurbOffset: params.leftCurbOffset,
+      rightCurbOffset: params.rightCurbOffset,
+    });
+
+    // Build smooth curved interlocking brick sidewalk fillets where this road enters any roundabout!
+    for (const fillet of carved.approachFillets) {
+      addRoundedCornerFillet(group, ownedGeometries, mats, {
+        vertex: fillet.vertex,
+        dir1: fillet.roadAwayDir,
+        dir2: fillet.ringTangentDir,
+        radius: fillet.radius,
+        walkWidth1: fillet.walkWidth,
+        walkWidth2: Math.min(3.4, fillet.walkWidth),
+        yAsphalt: fillet.yAsphalt,
+        ySidewalk: fillet.ySidewalk,
+        curbMat: params.curbMat ?? mats.curbstone,
+        segments: 12,
+      });
+    }
+
+    return carved;
+  };
+
   // ==================== STREET 33 (S-CURVED MAIN STREET) ====================
   const s33Y = s33.elevationY;
-  const mainRoad = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -s33.roadHalfWidth, s33.roadHalfWidth, s33Y + 0.02, 48, sampleS33),
-    mats.asphalt,
-  );
-  mainRoad.receiveShadow = true;
-  group.add(mainRoad);
+  const s33Topo = solveCurvedRoadTopology({
+    id: 'street_33',
+    sampler: sampleS33,
+    roadHalfWidth: s33.roadHalfWidth,
+    leftSidewalkWidth: s33.leftSidewalkWidth,
+    rightSidewalkWidth: s33.rightSidewalkWidth,
+    elevationY: s33Y,
+    baseLeftWalkSpans: [[s33S26NW.tTrim, Math.max(s33S26NW.tTrim + 0.05, s33S24SW.tTrim)]],
+    baseRightWalkSpans: [[s33S26NE.tTrim, Math.max(s33S26NE.tTrim + 0.05, s33S24SE.tTrim)]],
+  });
+  addCurvedAsphaltSpans(sampleS33, s33Topo.asphaltSpans, -s33.roadHalfWidth, s33.roadHalfWidth, s33Y + 0.02, 48);
+  addCurvedSidewalkSpans(sampleS33, s33Topo.leftSidewalkSpans, -s33.roadHalfWidth, s33.leftSidewalkWidth, false, s33Y, 44);
+  addCurvedSidewalkSpans(sampleS33, s33Topo.rightSidewalkSpans, s33.roadHalfWidth, s33.rightSidewalkWidth, true, s33Y, 44);
 
-  // West interlocking red-brick sidewalk (trimmed cleanly to rounded junction tangent points at St 26 & St 24)
-  if (s33.leftSidewalkWidth > 0.05) {
-    const t0 = s33S26NW.tTrim;
-    const t1 = Math.max(t0 + 0.05, s33S24SW.tTrim);
-    const sampleS33W = (u: number) => sampleS33(t0 + u * (t1 - t0));
-    const westSidewalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        -(s33.roadHalfWidth + s33.leftSidewalkWidth),
-        -s33.roadHalfWidth,
-        s33Y + 0.16,
-        44,
-        sampleS33W,
-      ),
-      mats.brickSidewalk,
-    );
-    westSidewalk.receiveShadow = true;
-    group.add(westSidewalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, -s33.roadHalfWidth, s33Y, s33Y + 0.176, true, 44, sampleS33W),
-        mats.curbstone,
-      ),
-    );
+  // ==================== STREET 26 (SOUTH EAST–WEST CROSS AVENUE — AUTO-CARVED AROUND ROUNDABOUTS) ====================
+  const s26MinX = s26Road.x - s26Road.length * 0.5;
+  const s26MaxX = s26Road.x + s26Road.length * 0.5;
+  const s26AsphaltCutouts: ParamInterval[] = [];
+  for (const rb of roundabouts) {
+    const cutR = Math.max(rb.islandRadius + 1.4, rb.outerRadius - 0.8);
+    const cut = findCircleCutoutsOnStraightLine(0, s26Road.z, 1, 0, s26MinX, s26MaxX, rb.x, rb.z, cutR);
+    if (cut) s26AsphaltCutouts.push(cut);
+
+    // Curved approach fillets if a roundabout intersects Street 26's north or south curb
+    const flareR = Math.max(2.2, Math.min(6.0, rb.approachFlareRadius));
+    for (const [zCurb, walkW, outSign] of [
+      [s26NorthCurbZ, 4.4, -1],
+      [s26SouthCurbZ, s26Road.width > 0 ? strips.s26_south_main.width : 4.4, 1],
+    ] as [number, number, number][]) {
+      const curbHit = findCircleCutoutsOnStraightLine(
+        0,
+        zCurb,
+        1,
+        0,
+        s26MinX,
+        s26MaxX,
+        rb.x,
+        rb.z,
+        rb.outerRadius + 0.15,
+      );
+      if (!curbHit) continue;
+      for (const [edgeX, awayX] of [
+        [curbHit[0], -1],
+        [curbHit[1], 1],
+      ] as [number, number][]) {
+        const radLen = Math.hypot(edgeX - rb.x, zCurb - rb.z) || 1;
+        const rx = (edgeX - rb.x) / radLen;
+        const rz = (zCurb - rb.z) / radLen;
+        const cw: Vec2 = { x: -rz, z: rx };
+        const ccw: Vec2 = { x: rz, z: -rx };
+        const ringTan = cw.z * outSign >= ccw.z * outSign ? cw : ccw;
+        addRoundedCornerFillet(group, ownedGeometries, mats, {
+          vertex: { x: edgeX, z: zCurb },
+          dir1: { x: awayX, z: 0 },
+          dir2: ringTan,
+          radius: flareR,
+          walkWidth1: walkW,
+          walkWidth2: Math.min(3.4, walkW),
+          yAsphalt: Math.max(s26Y, rb.elevationY) + 0.022,
+          ySidewalk: Math.max(s26Y, rb.elevationY) + 0.16,
+          segments: 12,
+        });
+      }
+    }
   }
-
-  // East interlocking brick sidewalk (trimmed cleanly to rounded junction tangent points at St 26 & St 24)
-  if (s33.rightSidewalkWidth > 0.05) {
-    const t0 = s33S26NE.tTrim;
-    const t1 = Math.max(t0 + 0.05, s33S24SE.tTrim);
-    const sampleS33E = (u: number) => sampleS33(t0 + u * (t1 - t0));
-    const eastSidewalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        s33.roadHalfWidth,
-        s33.roadHalfWidth + s33.rightSidewalkWidth,
-        s33Y + 0.16,
-        44,
-        sampleS33E,
-      ),
-      mats.brickSidewalk,
-    );
-    eastSidewalk.receiveShadow = true;
-    group.add(eastSidewalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, s33.roadHalfWidth, s33Y, s33Y + 0.176, false, 44, sampleS33E),
-        mats.curbstone,
-      ),
-    );
+  const s26AsphaltSpans = subtractIntervals([[s26MinX, s26MaxX]], s26AsphaltCutouts, 1.0);
+  for (const [ax0, ax1] of s26AsphaltSpans) {
+    const southCross = new THREE.Mesh(geo.plane(ax1 - ax0, s26Road.width), mats.asphalt);
+    southCross.rotation.x = -Math.PI / 2;
+    southCross.rotation.z = s26Road.rotationY;
+    southCross.position.set((ax0 + ax1) * 0.5, s26Y + 0.016, s26Road.z);
+    southCross.receiveShadow = true;
+    group.add(southCross);
   }
-
-  // ==================== STREET 26 (SOUTH EAST–WEST CROSS AVENUE) ====================
-  const southCross = new THREE.Mesh(geo.plane(s26Road.length, s26Road.width), mats.asphalt);
-  southCross.rotation.x = -Math.PI / 2;
-  southCross.rotation.z = s26Road.rotationY;
-  southCross.position.set(s26Road.x, s26Y + 0.016, s26Road.z);
-  southCross.receiveShadow = true;
-  group.add(southCross);
 
   // Street 26 North raised interlocking brick sidewalks (each trimmed seamlessly to rounded corner fillets!)
   addS26SidewalkSegment(-170.0, s19aS26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
@@ -945,8 +1232,58 @@ export function buildRoadNetwork(
     uvMode: 'brick',
   });
 
-  // Sweeping rounded roundabout approach corners where 19A St North Stub meets the Service Road South curb (v = -39.5)
-  const rRbApproach = 5.6;
+  // Transform all editable roundabouts into Street 24 local (u, v) coordinates so Service Road,
+  // Street 24, 19A North Stub, and Main Amman St automatically adjust when roundabouts move, duplicate, or delete!
+  const s24LocalRoundabouts = roundabouts.map((rb) => {
+    const dx = rb.x - 52;
+    const dz = rb.z - -58.5;
+    // Inverse of rotation.y = -0.26 (which maps local (u, v) -> world (u*cos - v*sin, u*sin + v*cos)? Three.js rotY(a): x'=x*cos(a)+z*sin(a), z'=-x*sin(a)+z*cos(a))
+    const c = Math.cos(0.26);
+    const s = Math.sin(0.26);
+    const u = dx * c + dz * s;
+    const v = -dx * s + dz * c;
+    return { rb, u, v };
+  });
+
+  const isS24LocalInsideRoundabout = (u: number, v: number, extraMargin = 1.6): boolean => {
+    for (const lr of s24LocalRoundabouts) {
+      const r = lr.rb.outerRadius + extraMargin;
+      if ((u - lr.u) ** 2 + (v - lr.v) ** 2 < r * r) return true;
+    }
+    return false;
+  };
+
+  /** Carves a straight horizontal Service Road / Street 24 sidewalk span around any local roundabout. */
+  const addS24CarvedSidewalkSpan = (
+    u0: number,
+    u1: number,
+    vCurb: number,
+    walkWidth: number,
+    isNorthSide: boolean,
+  ) => {
+    const cutouts: ParamInterval[] = [];
+    for (const lr of s24LocalRoundabouts) {
+      const clearR = lr.rb.outerRadius + lr.rb.approachFlareRadius * 0.8 + 1.2;
+      const cut = findCircleCutoutsOnStraightLine(0, vCurb, 1, 0, u0, u1, lr.u, lr.v, clearR);
+      if (cut) cutouts.push(cut);
+    }
+    const spans = subtractIntervals([[u0, u1]], cutouts, 0.6);
+    const sign = isNorthSide ? -1 : 1;
+    for (const [su0, su1] of spans) {
+      const len = su1 - su0;
+      const midU = (su0 + su1) * 0.5;
+      street24Group.add(makeBox(len, 0.16, walkWidth, mats.brickSidewalk, midU, 0.08, vCurb + sign * (walkWidth * 0.5), false, true));
+      street24Group.add(makeBox(len, 0.176, 0.28, mats.curbstone, midU, 0.088, vCurb + sign * 0.14, false, true));
+    }
+  };
+
+  // Check if any active roundabout sits at the Service Rd / 19A Stub intersection (u=-160, v=-46)
+  const hasServiceStubRoundabout = s24LocalRoundabouts.some(
+    (lr) => Math.hypot(lr.u - -160, lr.v - -46.0) < lr.rb.outerRadius + 4.0,
+  );
+
+  // Sweeping rounded roundabout approach corners where 19A St North Stub meets Service Road South curb (v = -39.5)
+  const rRbApproach = hasServiceStubRoundabout ? 5.6 : 4.2;
   addRoundedCornerFillet(street24Group, ownedGeometries, mats, {
     vertex: { x: -149.0, z: -39.5 },
     dir1: { x: 0, z: 1 },
@@ -968,7 +1305,7 @@ export function buildRoadNetwork(
     ySidewalk: 0.16,
   });
 
-  // 19A St East & West interlocking brick sidewalks trimmed cleanly between Street 24 (v = -11.0) & Roundabout fillets (v = -33.9)
+  // 19A St East & West interlocking brick sidewalks trimmed cleanly between Street 24 & Service Rd fillets
   const stubWalkLen = 39.5 - rRbApproach - (6.5 + r19aS24);
   const stubWalkMidV = -((6.5 + r19aS24) + (39.5 - rRbApproach)) * 0.5;
   street24Group.add(makeBox(3.8, 0.16, stubWalkLen, mats.brickSidewalk, -147.1, 0.08, stubWalkMidV, false, true));
@@ -980,88 +1317,48 @@ export function buildRoadNetwork(
     street24Group.add(makeBox(2.4, 0.015, 0.55, mats.roadMarkingWhite, -148.2, 0.026, i * 1.9, false, false));
   }
 
-  // EXTRA AMMAN ST SERVICE ROAD (v = -46.0, width 13m)
-  street24Group.add(makeBox(400.0, 0.032, 13.0, mats.asphalt, -110.0, 0.009, -46.0, false, true));
+  // EXTRA AMMAN ST SERVICE ROAD (v = -46.0, width 13m) — auto-carved around any editable roundabout!
+  const srAsphaltCutouts: ParamInterval[] = [];
+  for (const lr of s24LocalRoundabouts) {
+    const cutR = Math.max(lr.rb.islandRadius + 1.4, lr.rb.outerRadius - 0.8);
+    const cut = findCircleCutoutsOnStraightLine(0, -46.0, 1, 0, -310, 90, lr.u, lr.v, cutR);
+    if (cut) srAsphaltCutouts.push(cut);
+  }
+  for (const [su0, su1] of subtractIntervals([[-310, 90]], srAsphaltCutouts, 1.0)) {
+    street24Group.add(makeBox(su1 - su0, 0.032, 13.0, mats.asphalt, (su0 + su1) * 0.5, 0.009, -46.0, false, true));
+  }
 
   // South interlocking brick promenade sidewalk right behind Dar Al Sahil, Al Noor, Madina, Tiger & Nesto
-  // Trimmed cleanly to the sweeping roundabout approach fillets (u = -143.4 east, u = -176.6 west)
-  const srEastStart = -149.0 + rRbApproach; // -143.4
+  const srEastStart = -149.0 + rRbApproach;
   const srEastEnd = 90.0;
-  const srEastLen = srEastEnd - srEastStart;
-  const srEastMid = (srEastStart + srEastEnd) * 0.5;
-  street24Group.add(makeBox(srEastLen, 0.16, 4.0, mats.brickSidewalk, srEastMid, 0.08, -37.5, false, true));
-  street24Group.add(makeBox(srEastLen, 0.176, 0.28, mats.curbstone, srEastMid, 0.088, -39.5, false, true));
+  addS24CarvedSidewalkSpan(srEastStart, srEastEnd, -39.5, 4.0, false);
 
   const srWestStart = -310.0;
-  const srWestEnd = -171.0 - rRbApproach; // -176.6
-  const srWestLen = srWestEnd - srWestStart;
-  const srWestMid = (srWestStart + srWestEnd) * 0.5;
-  street24Group.add(makeBox(srWestLen, 0.16, 4.0, mats.brickSidewalk, srWestMid, 0.08, -37.5, false, true));
-  street24Group.add(makeBox(srWestLen, 0.176, 0.28, mats.curbstone, srWestMid, 0.088, -39.5, false, true));
+  const srWestEnd = -171.0 - rRbApproach;
+  addS24CarvedSidewalkSpan(srWestStart, srWestEnd, -39.5, 4.0, false);
 
-  // Service Road white dashed center divider & yellow curb lines
+  // Service Road white dashed center divider & yellow curb lines (automatically cleared around any roundabout!)
   for (let u = -302; u <= 84; u += 8.5) {
-    if (Math.abs(u - -160) < 16) continue;
+    if (isS24LocalInsideRoundabout(u, -46.0, 2.2)) continue;
     street24Group.add(makeBox(3.6, 0.015, 0.2, mats.roadMarkingWhite, u, 0.029, -46.0, false, false));
   }
-  street24Group.add(makeBox(srEastLen, 0.015, 0.22, mats.roadMarkingYellow, srEastMid, 0.029, -39.75, false, false));
-  street24Group.add(makeBox(srWestLen, 0.015, 0.22, mats.roadMarkingYellow, srWestMid, 0.029, -39.75, false, false));
+  const srYellowCutouts = s24LocalRoundabouts
+    .map((lr) => findCircleCutoutsOnStraightLine(0, -39.75, 1, 0, -310, 90, lr.u, lr.v, lr.rb.outerRadius + 2.4))
+    .filter((c): c is ParamInterval => c !== null);
+  for (const [yu0, yu1] of subtractIntervals([[srWestStart, srWestEnd], [srEastStart, srEastEnd]], srYellowCutouts, 1.0)) {
+    street24Group.add(makeBox(yu1 - yu0, 0.015, 0.22, mats.roadMarkingYellow, (yu0 + yu1) * 0.5, 0.029, -39.75, false, false));
+  }
 
-  // Zebra pedestrian crosswalks on the Service Road
+  // Zebra pedestrian crosswalks on the Service Road (automatically skipped if covered by a roundabout)
   for (const zu of [84, -140, -180, -214]) {
+    if (isS24LocalInsideRoundabout(zu, -46.0, 1.2)) continue;
     for (let zi = -2; zi <= 2; zi++) {
       street24Group.add(makeBox(2.8, 0.016, 0.55, mats.roadMarkingWhite, zu, 0.031, -46.0 + zi * 2.1, false, false));
     }
   }
 
-  // 19A ST ROUNDABOUT — LOCATED DIRECTLY ON THE SERVICE ROAD (u = -160, v = -46.0)
-  const rbU = -160;
-  const rbV = -46.0;
-  const rbOuterMesh = new THREE.Mesh(ctx.geometries.cylinder(13.8, 13.8, 0.04, 36), mats.asphalt);
-  rbOuterMesh.position.set(rbU, 0.014, rbV);
-  rbOuterMesh.receiveShadow = true;
-  street24Group.add(rbOuterMesh);
-
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const dash = makeBox(1.8, 0.016, 0.22, mats.roadMarkingWhite, rbU + Math.cos(a) * 10.0, 0.036, rbV + Math.sin(a) * 10.0, false, false);
-    dash.rotation.y = -a + Math.PI / 2;
-    street24Group.add(dash);
-  }
-
-  const rbCurb = new THREE.Mesh(ctx.geometries.cylinder(6.2, 6.5, 0.22, 32), mats.curbstone);
-  rbCurb.position.set(rbU, 0.11, rbV);
-  rbCurb.receiveShadow = true;
-  street24Group.add(rbCurb);
-
-  const rbInterlockRing = new THREE.Mesh(ctx.geometries.cylinder(5.9, 5.9, 0.24, 32), mats.brickSidewalk);
-  rbInterlockRing.position.set(rbU, 0.12, rbV);
-  rbInterlockRing.receiveShadow = true;
-  street24Group.add(rbInterlockRing);
-
-  const rbLawn = new THREE.Mesh(ctx.geometries.cylinder(4.9, 5.1, 0.34, 28), mats.parkEpdmGreen);
-  rbLawn.position.set(rbU, 0.19, rbV);
-  rbLawn.receiveShadow = true;
-  street24Group.add(rbLawn);
-
-  const rbTree = ctx.furniture.createParkTree(1.55);
-  rbTree.position.set(rbU - 1.1, 0.28, rbV + 0.6);
-  street24Group.add(rbTree);
-
-  const rbBush = ctx.furniture.createParkTree(0.92);
-  rbBush.position.set(rbU + 1.9, 0.26, rbV - 1.4);
-  street24Group.add(rbBush);
-
-  street24Group.add(makeBox(0.32, 11.4, 0.32, mats.darkSteel, rbU + 0.3, 5.8, rbV - 0.3, true, false));
-  for (let armIdx = 0; armIdx < 4; armIdx++) {
-    const angle = (armIdx * Math.PI) / 2 + Math.PI / 4;
-    const armGroup = new THREE.Group();
-    armGroup.position.set(rbU + 0.3, 11.2, rbV - 0.3);
-    armGroup.rotation.y = angle;
-    armGroup.add(makeBox(2.0, 0.12, 0.12, mats.darkSteel, 1.0, 0.0, 0, false, false));
-    armGroup.add(makeBox(0.56, 0.16, 0.32, mats.lampEmissive, 1.95, 0.08, 0, false, false));
-    street24Group.add(armGroup);
-  }
+  // NOTE: Editable Service Road roundabout & all other roundabouts are rendered dynamically in world space
+  // via buildEditableRoundabout(...) at the end of buildRoadNetwork so they can be moved, duplicated, or deleted!
 
   // Divider / RTA Bus-Bay & Angled Parking Islands separating the Service Road (v = -52.5) from Main Amman St D97 (v = -66.0)
   // Built as rounded-corner interlocking brick islands with wrapped curved concrete curbstone & inset parking core!
@@ -1136,7 +1433,8 @@ export function buildRoadNetwork(
 
   // White lane dashes along both carriageways of Main Amman St D97
   for (let u = -296; u <= 84; u += 10) {
-    if (Math.abs(u - rbU) < 12) continue;
+    if (Math.abs(u - -160) < 12) continue;
+    if (isS24LocalInsideRoundabout(u, -76.0, 2.0)) continue;
     street24Group.add(makeBox(4.2, 0.015, 0.22, mats.roadMarkingWhite, u, 0.028, -70.8, false, false));
     street24Group.add(makeBox(4.2, 0.015, 0.22, mats.roadMarkingWhite, u, 0.028, -81.2, false, false));
   }
@@ -1145,51 +1443,44 @@ export function buildRoadNetwork(
 
   // ==================== CURVED WEST ZONE – AL NOOR SERVICE ROAD CONNECTOR ====================
   const wzY = wzSpec.elevationY;
-  const wzRoad = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -wzSpec.roadHalfWidth, wzSpec.roadHalfWidth, wzY + 0.024, 40, sampleWestZoneService),
-    mats.asphalt,
-  );
-  wzRoad.receiveShadow = true;
-  group.add(wzRoad);
+  const nwN = 0.642;
+  const nwS = 0.692;
+  const swN = 0.738;
+  const swS = 0.784;
+  const rDrive = 2.3;
+  const dtTrim = 0.011;
 
-  if (wzSpec.rightSidewalkWidth > 0.05) {
-    const sampleWzInner = (u: number) => sampleWestZoneService(u * wzS26NW.tTrim);
-    const wzInnerWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        wzSpec.roadHalfWidth,
-        wzSpec.roadHalfWidth + wzSpec.rightSidewalkWidth,
-        wzY + 0.16,
-        36,
-        sampleWzInner,
-      ),
-      mats.brickSidewalk,
-    );
-    wzInnerWalk.receiveShadow = true;
-    group.add(wzInnerWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, wzSpec.roadHalfWidth, wzY, wzY + 0.176, false, 36, sampleWzInner),
-        mats.curbstone,
-      ),
-    );
-  }
+  const wzTopo = solveCurvedRoadTopology({
+    id: 'westzone_service',
+    sampler: sampleWestZoneService,
+    roadHalfWidth: wzSpec.roadHalfWidth,
+    leftSidewalkWidth: wzSpec.leftSidewalkWidth,
+    rightSidewalkWidth: wzSpec.rightSidewalkWidth,
+    elevationY: wzY,
+    baseLeftWalkSpans: [
+      [0.0, nwN - dtTrim],
+      [nwS + dtTrim, swN - dtTrim],
+      [swS + dtTrim, wzS26NE.tTrim],
+    ],
+    baseRightWalkSpans: [[0.0, wzS26NW.tTrim]],
+  });
+
+  addCurvedAsphaltSpans(sampleWestZoneService, wzTopo.asphaltSpans, -wzSpec.roadHalfWidth, wzSpec.roadHalfWidth, wzY + 0.024, 40);
+  addCurvedSidewalkSpans(sampleWestZoneService, wzTopo.rightSidewalkSpans, wzSpec.roadHalfWidth, wzSpec.rightSidewalkWidth, true, wzY, 36);
+  addCurvedSidewalkSpans(sampleWestZoneService, wzTopo.leftSidewalkSpans, -wzSpec.roadHalfWidth, wzSpec.leftSidewalkWidth, false, wzY, 40);
+
   if (wzSpec.leftSidewalkWidth > 0.05) {
-    // Split East interlocking brick sidewalk cleanly around the two RTA Paid Parking West driveway throats
-    // (NW exit t ∈ [0.642, 0.692] and SW entrance t ∈ [0.738, 0.784]) with rounded driveway corner fillets
     const addWzDrivewayCorner = (tEdge: number, awaySign: 1 | -1, radius: number) => {
       const p = sampleWestZoneService(tEdge);
+      if (isPointInsideAnyRoundabout(p.x, p.z, 2.0)) return;
       const rightX = -p.tangentZ;
       const rightZ = p.tangentX;
-      // East curb sits at -roadHalfWidth; outward direction into parking driveway is (-rightX, -rightZ)
       const curbX = p.x + rightX * (-wzSpec.roadHalfWidth);
       const curbZ = p.z + rightZ * (-wzSpec.roadHalfWidth);
-      const roadDir = { x: p.tangentX * awaySign, z: p.tangentZ * awaySign };
-      const driveDir = { x: -rightX, z: -rightZ };
       addRoundedCornerFillet(group, ownedGeometries, mats, {
         vertex: { x: curbX, z: curbZ },
-        dir1: roadDir,
-        dir2: driveDir,
+        dir1: { x: p.tangentX * awaySign, z: p.tangentZ * awaySign },
+        dir2: { x: -rightX, z: -rightZ },
         radius,
         walkWidth1: wzSpec.leftSidewalkWidth,
         walkWidth2: 2.2,
@@ -1198,54 +1489,16 @@ export function buildRoadNetwork(
         segments: 12,
       });
     };
-
-    const nwN = 0.642;
-    const nwS = 0.692;
-    const swN = 0.738;
-    const swS = 0.784;
-    const rDrive = 2.3;
-    // Approximate dt corresponding to rDrive (~2.3m over ~215m road length ≈ 0.011)
-    const dtTrim = 0.011;
-
     addWzDrivewayCorner(nwN, -1, rDrive);
     addWzDrivewayCorner(nwS, 1, rDrive);
     addWzDrivewayCorner(swN, -1, rDrive);
     addWzDrivewayCorner(swS, 1, rDrive);
-
-    const wzOuterRanges: [number, number][] = [
-      [0.0, nwN - dtTrim],
-      [nwS + dtTrim, swN - dtTrim],
-      [swS + dtTrim, wzS26NE.tTrim],
-    ];
-    for (const [t0, t1] of wzOuterRanges) {
-      if (t1 - t0 <= 0.008) continue;
-      const segSampler = (u: number) => sampleWestZoneService(t0 + u * (t1 - t0));
-      const segs = Math.max(6, Math.round((t1 - t0) * 40));
-      const wzOuterWalk = new THREE.Mesh(
-        createCurvedRibbonGeometry(
-          ownedGeometries,
-          -(wzSpec.roadHalfWidth + wzSpec.leftSidewalkWidth),
-          -wzSpec.roadHalfWidth,
-          wzY + 0.16,
-          segs,
-          segSampler,
-        ),
-        mats.brickSidewalk,
-      );
-      wzOuterWalk.receiveShadow = true;
-      group.add(wzOuterWalk);
-      group.add(
-        new THREE.Mesh(
-          createCurvedCurbGeometry(ownedGeometries, -wzSpec.roadHalfWidth, wzY, wzY + 0.176, true, segs, segSampler),
-          mats.curbstone,
-        ),
-      );
-    }
   }
   for (let i = 1; i <= 15; i++) {
     const t = i / 16;
     if (t > 0.88) continue;
     const p = sampleWestZoneService(t);
+    if (isPointInsideAnyRoundabout(p.x, p.z, 1.8)) continue;
     const dash = makeBox(0.2, 0.015, 3.4, mats.roadMarkingWhite, p.x, wzY + 0.034, p.z, false, false);
     dash.rotation.y = p.angleY;
     group.add(dash);
@@ -1273,19 +1526,28 @@ export function buildRoadNetwork(
 
   // ==================== CURVED AMMAN ST (D97) EAST DUAL CARRIAGEWAY ====================
   const ammanY = amman.elevationY;
-  const ammanEastRoad = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -amman.roadHalfWidth, amman.roadHalfWidth, ammanY + 0.023, 44, sampleAmmanEast),
-    mats.asphalt,
-  );
-  ammanEastRoad.receiveShadow = true;
-  group.add(ammanEastRoad);
+  const ammanTopo = solveCurvedRoadTopology({
+    id: 'amman_east',
+    sampler: sampleAmmanEast,
+    roadHalfWidth: amman.roadHalfWidth,
+    leftSidewalkWidth: amman.leftSidewalkWidth,
+    rightSidewalkWidth: amman.rightSidewalkWidth,
+    elevationY: ammanY,
+    baseLeftWalkSpans: [[0.0, 1.0]],
+    baseRightWalkSpans: [
+      [0.0, ammanS26NW.tTrim],
+      [ammanS26SW.tTrim, 1.0],
+    ],
+    baseMedianSpans: [
+      [0.0, 0.865],
+      [0.945, 1.0],
+    ],
+  });
 
-  // Curved central brick median split cleanly at Street 26 with rounded bullnose end caps
-  const ammanMedianRanges: [number, number][] = [
-    [0.0, 0.865],
-    [0.945, 1.0],
-  ];
-  for (const [t0, t1] of ammanMedianRanges) {
+  addCurvedAsphaltSpans(sampleAmmanEast, ammanTopo.asphaltSpans, -amman.roadHalfWidth, amman.roadHalfWidth, ammanY + 0.023, 44);
+
+  // Curved central brick median (auto-split at Street 26 + any crossing roads or roundabouts, with rounded bullnose caps!)
+  for (const [t0, t1] of ammanTopo.medianSpans) {
     const segSampler = (u: number) => sampleAmmanEast(t0 + u * (t1 - t0));
     const segs = Math.max(8, Math.round((t1 - t0) * 44));
     const medianTop = new THREE.Mesh(
@@ -1296,35 +1558,19 @@ export function buildRoadNetwork(
     group.add(medianTop);
     group.add(new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, -1.2, ammanY, ammanY + 0.18, false, segs, segSampler), mats.curbstone));
     group.add(new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, 1.2, ammanY, ammanY + 0.18, true, segs, segSampler), mats.curbstone));
+    if (t0 > 0.008) {
+      addCurvedMedianBullnose(group, ownedGeometries, sampleAmmanEast(t0), -1, 1.2, ammanY, ammanY + 0.18, mats.brickSidewalk, mats.curbstone, 'brick');
+    }
+    if (t1 < 0.992) {
+      addCurvedMedianBullnose(group, ownedGeometries, sampleAmmanEast(t1), 1, 1.2, ammanY, ammanY + 0.18, mats.brickSidewalk, mats.curbstone, 'brick');
+    }
   }
-  addCurvedMedianBullnose(group, ownedGeometries, sampleAmmanEast(0.865), 1, 1.2, ammanY, ammanY + 0.18, mats.brickSidewalk, mats.curbstone, 'brick');
-  addCurvedMedianBullnose(group, ownedGeometries, sampleAmmanEast(0.945), -1, 1.2, ammanY, ammanY + 0.18, mats.brickSidewalk, mats.curbstone, 'brick');
 
-  // Curved inner (South/West) brick promenade sidewalk trimmed cleanly to the rounded Street 26 corners
-  const ammanInnerWalkRanges: [number, number][] = [
-    [0.0, ammanS26NW.tTrim],
-    [ammanS26SW.tTrim, 1.0],
-  ];
-  for (const [t0, t1] of ammanInnerWalkRanges) {
+  addCurvedSidewalkSpans(sampleAmmanEast, ammanTopo.rightSidewalkSpans, amman.roadHalfWidth, amman.rightSidewalkWidth, true, ammanY, 44);
+  for (const [t0, t1] of ammanTopo.rightSidewalkSpans) {
     if (t1 - t0 <= 0.01) continue;
     const segSampler = (u: number) => sampleAmmanEast(t0 + u * (t1 - t0));
     const segs = Math.max(6, Math.round((t1 - t0) * 44));
-    if (amman.rightSidewalkWidth > 0.05) {
-      const innerWalk = new THREE.Mesh(
-        createCurvedRibbonGeometry(
-          ownedGeometries,
-          amman.roadHalfWidth,
-          amman.roadHalfWidth + amman.rightSidewalkWidth,
-          ammanY + 0.16,
-          segs,
-          segSampler,
-        ),
-        mats.brickSidewalk,
-      );
-      innerWalk.receiveShadow = true;
-      group.add(innerWalk);
-      group.add(new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, amman.roadHalfWidth, ammanY, ammanY + 0.176, false, segs, segSampler), mats.curbstone));
-    }
     group.add(
       new THREE.Mesh(
         createCurvedRibbonGeometry(ownedGeometries, amman.roadHalfWidth - 0.38, amman.roadHalfWidth - 0.14, ammanY + 0.032, segs, segSampler),
@@ -1332,34 +1578,14 @@ export function buildRoadNetwork(
       ),
     );
   }
-
-  if (amman.leftSidewalkWidth > 0.05) {
-    const outerWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        -(amman.roadHalfWidth + amman.leftSidewalkWidth),
-        -amman.roadHalfWidth,
-        ammanY + 0.16,
-        44,
-        sampleAmmanEast,
-      ),
-      mats.brickSidewalk,
-    );
-    outerWalk.receiveShadow = true;
-    group.add(outerWalk);
-  }
-  group.add(
-    new THREE.Mesh(
-      createCurvedCurbGeometry(ownedGeometries, -amman.roadHalfWidth, ammanY, ammanY + 0.176, true, 44, sampleAmmanEast),
-      mats.curbstone,
-    ),
-  );
+  addCurvedSidewalkSpans(sampleAmmanEast, ammanTopo.leftSidewalkSpans, -amman.roadHalfWidth, amman.leftSidewalkWidth, false, ammanY, 44);
 
   const ammanLaneOff = Math.max(2.6, amman.roadHalfWidth * 0.52);
   for (let i = 1; i <= 20; i++) {
     const t = i / 21;
     if (t > 0.865 && t < 0.945) continue;
     const p = sampleAmmanEast(t);
+    if (isPointInsideAnyRoundabout(p.x, p.z, 2.0)) continue;
     const rightX = -p.tangentZ;
     const rightZ = p.tangentX;
     for (const laneOff of [-ammanLaneOff, ammanLaneOff]) {
@@ -1381,129 +1607,48 @@ export function buildRoadNetwork(
 
   // ==================== STREET 2 EAST STREET CURVED AVENUE ====================
   const eastY = eastSpec.elevationY;
-  const eastRoad = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -eastSpec.roadHalfWidth, eastSpec.roadHalfWidth, eastY + 0.022, 40, sampleEastSt),
-    mats.asphalt,
-  );
-  eastRoad.receiveShadow = true;
-  group.add(eastRoad);
-
-  if (eastSpec.leftSidewalkWidth > 0.05) {
-    const sampleEastOuter = (u: number) => sampleEastSt(u * eastS26NE.tTrim);
-    const eastOuterWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        -(eastSpec.roadHalfWidth + eastSpec.leftSidewalkWidth),
-        -eastSpec.roadHalfWidth,
-        eastY + 0.16,
-        38,
-        sampleEastOuter,
-      ),
-      mats.brickSidewalk,
-    );
-    eastOuterWalk.receiveShadow = true;
-    group.add(eastOuterWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, -eastSpec.roadHalfWidth, eastY, eastY + 0.176, true, 38, sampleEastOuter),
-        mats.curbstone,
-      ),
-    );
-  }
-
-  if (eastSpec.rightSidewalkWidth > 0.05) {
-    const sampleEastInner = (u: number) => sampleEastSt(u * eastS26NW.tTrim);
-    const eastInnerWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        eastSpec.roadHalfWidth,
-        eastSpec.roadHalfWidth + eastSpec.rightSidewalkWidth,
-        eastY + 0.16,
-        38,
-        sampleEastInner,
-      ),
-      mats.brickSidewalk,
-    );
-    eastInnerWalk.receiveShadow = true;
-    group.add(eastInnerWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, eastSpec.roadHalfWidth, eastY, eastY + 0.176, false, 38, sampleEastInner),
-        mats.curbstone,
-      ),
-    );
-  }
+  const eastTopo = solveCurvedRoadTopology({
+    id: 'east_street',
+    sampler: sampleEastSt,
+    roadHalfWidth: eastSpec.roadHalfWidth,
+    leftSidewalkWidth: eastSpec.leftSidewalkWidth,
+    rightSidewalkWidth: eastSpec.rightSidewalkWidth,
+    elevationY: eastY,
+    baseLeftWalkSpans: [[0.0, eastS26NE.tTrim]],
+    baseRightWalkSpans: [[0.0, eastS26NW.tTrim]],
+  });
+  addCurvedAsphaltSpans(sampleEastSt, eastTopo.asphaltSpans, -eastSpec.roadHalfWidth, eastSpec.roadHalfWidth, eastY + 0.022, 40);
+  addCurvedSidewalkSpans(sampleEastSt, eastTopo.leftSidewalkSpans, -eastSpec.roadHalfWidth, eastSpec.leftSidewalkWidth, false, eastY, 38);
+  addCurvedSidewalkSpans(sampleEastSt, eastTopo.rightSidewalkSpans, eastSpec.roadHalfWidth, eastSpec.rightSidewalkWidth, true, eastY, 38);
 
   // ==================== STREET 35 CONTINUOUS CURVED CONNECTOR ====================
   const s35Y = s35.elevationY;
-  const innerRoad = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -s35.roadHalfWidth, s35.roadHalfWidth, s35Y + 0.023, 38, sampleS35),
-    mats.asphalt,
-  );
-  innerRoad.receiveShadow = true;
-  group.add(innerRoad);
+  const s35Topo = solveCurvedRoadTopology({
+    id: 'street_35',
+    sampler: sampleS35,
+    roadHalfWidth: s35.roadHalfWidth,
+    leftSidewalkWidth: s35.leftSidewalkWidth,
+    rightSidewalkWidth: s35.rightSidewalkWidth,
+    elevationY: s35Y,
+    leftCurbOffset: -s35ParkOuter,
+    baseLeftWalkSpans: [[s35S24SE.tTrim, Math.max(s35S24SE.tTrim + 0.05, s35S26NE.tTrim)]],
+    baseRightWalkSpans: [[s35S24SW.tTrim, Math.max(s35S24SW.tTrim + 0.05, s35S26NW.tTrim)]],
+  });
+  addCurvedAsphaltSpans(sampleS35, s35Topo.asphaltSpans, -s35.roadHalfWidth, s35.roadHalfWidth, s35Y + 0.023, 38);
+  addCurvedSidewalkSpans(sampleS35, s35Topo.rightSidewalkSpans, s35.roadHalfWidth, s35.rightSidewalkWidth, true, s35Y, 34);
 
-  if (s35.rightSidewalkWidth > 0.05) {
-    const t0 = s35S24SW.tTrim;
-    const t1 = Math.max(t0 + 0.05, s35S26NW.tTrim);
-    const sampleS35W = (u: number) => sampleS35(t0 + u * (t1 - t0));
-    const innerWestWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        s35.roadHalfWidth,
-        s35.roadHalfWidth + s35.rightSidewalkWidth,
-        s35Y + 0.16,
-        34,
-        sampleS35W,
-      ),
-      mats.brickSidewalk,
-    );
-    innerWestWalk.receiveShadow = true;
-    group.add(innerWestWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, s35.roadHalfWidth, s35Y, s35Y + 0.176, false, 34, sampleS35W),
-        mats.curbstone,
-      ),
-    );
-  }
-
-  // East parking apron + sidewalk along Carmel School west wall (trimmed cleanly to rounded corners!)
-  const sampleS35Parking = (u: number) => sampleS35(0.05 + u * 0.90);
-  const innerEastParking = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -s35ParkOuter, -s35.roadHalfWidth, s35Y + 0.024, 34, sampleS35Parking),
-    mats.asphalt,
-  );
-  innerEastParking.receiveShadow = true;
-  group.add(innerEastParking);
-  if (s35.leftSidewalkWidth > 0.05) {
-    const t0 = s35S24SE.tTrim;
-    const t1 = Math.max(t0 + 0.05, s35S26NE.tTrim);
-    const sampleS35E = (u: number) => sampleS35(t0 + u * (t1 - t0));
-    const innerEastWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        -(s35ParkOuter + s35.leftSidewalkWidth),
-        -s35ParkOuter,
-        s35Y + 0.16,
-        34,
-        sampleS35E,
-      ),
-      mats.brickSidewalk,
-    );
-    innerEastWalk.receiveShadow = true;
-    group.add(innerEastWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, -s35ParkOuter, s35Y, s35Y + 0.176, true, 34, sampleS35E),
-        mats.curbstone,
-      ),
-    );
-  }
+  // East parking apron + sidewalk along Carmel School west wall (trimmed cleanly around merges & roundabouts!)
+  const s35ParkSpans = subtractIntervals([[0.05, 0.95]], [
+    ...mergeCutouts.street_35.asphalt,
+    ...s35Topo.markingCutouts,
+  ], 0.01);
+  addCurvedAsphaltSpans(sampleS35, s35ParkSpans, -s35ParkOuter, -s35.roadHalfWidth, s35Y + 0.024, 34);
+  addCurvedSidewalkSpans(sampleS35, s35Topo.leftSidewalkSpans, -s35ParkOuter, s35.leftSidewalkWidth, false, s35Y, 34);
 
   for (let i = 0; i < 12; i++) {
     const t = 0.2 + i * 0.048;
     const p = sampleS35(t);
+    if (isPointInsideAnyRoundabout(p.x, p.z, 2.0)) continue;
     const rightX = -p.tangentZ;
     const rightZ = p.tangentX;
     const stripe = makeBox(3.8, 0.015, 0.12, mats.roadMarkingWhite, p.x - rightX * (s35.roadHalfWidth + 2.2), s35Y + 0.04, p.z - rightZ * (s35.roadHalfWidth + 2.2), false, false);
@@ -1514,6 +1659,7 @@ export function buildRoadNetwork(
   for (let i = 1; i < 11; i++) {
     const t = i / 11;
     const p = sampleS35(t);
+    if (isPointInsideAnyRoundabout(p.x, p.z, 1.8)) continue;
     const dash = makeBox(0.16, 0.015, 3.2, mats.roadMarkingWhite, p.x, s35Y + 0.034, p.z, false, false);
     dash.rotation.y = p.angleY;
     group.add(dash);
@@ -1536,145 +1682,35 @@ export function buildRoadNetwork(
 
   // ==================== STREET 31 CONTINUOUS CURVED CORRIDOR ====================
   const s31Y = s31.elevationY;
-  const street31Road = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -s31.roadHalfWidth, s31.roadHalfWidth, s31Y + 0.024, 46, sampleS31),
-    mats.asphalt,
-  );
-  street31Road.receiveShadow = true;
-  group.add(street31Road);
-
-  if (s31.leftSidewalkWidth > 0.05) {
-    const t0 = s31S24SE.tTrim;
-    const t1 = Math.max(t0 + 0.05, s31S26NE.tTrim);
-    const sampleS31E = (u: number) => sampleS31(t0 + u * (t1 - t0));
-    const s31EastWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        -(s31.roadHalfWidth + s31.leftSidewalkWidth),
-        -s31.roadHalfWidth,
-        s31Y + 0.16,
-        42,
-        sampleS31E,
-      ),
-      mats.brickSidewalk,
-    );
-    s31EastWalk.receiveShadow = true;
-    group.add(s31EastWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, -s31.roadHalfWidth, s31Y, s31Y + 0.176, true, 42, sampleS31E),
-        mats.blackWhiteCurb,
-      ),
-    );
-  }
-
-  if (s31.rightSidewalkWidth > 0.05) {
-    const t0 = s31S24SW.tTrim;
-    const t1 = Math.max(t0 + 0.05, s31S26NW.tTrim);
-    const sampleS31W = (u: number) => sampleS31(t0 + u * (t1 - t0));
-    const s31WestWalk = new THREE.Mesh(
-      createCurvedRibbonGeometry(
-        ownedGeometries,
-        s31.roadHalfWidth,
-        s31.roadHalfWidth + s31.rightSidewalkWidth,
-        s31Y + 0.16,
-        42,
-        sampleS31W,
-      ),
-      mats.brickSidewalk,
-    );
-    s31WestWalk.receiveShadow = true;
-    group.add(s31WestWalk);
-    group.add(
-      new THREE.Mesh(
-        createCurvedCurbGeometry(ownedGeometries, s31.roadHalfWidth, s31Y, s31Y + 0.176, false, 42, sampleS31W),
-        mats.blackWhiteCurb,
-      ),
-    );
-  }
+  const s31Topo = solveCurvedRoadTopology({
+    id: 'street_31',
+    sampler: sampleS31,
+    roadHalfWidth: s31.roadHalfWidth,
+    leftSidewalkWidth: s31.leftSidewalkWidth,
+    rightSidewalkWidth: s31.rightSidewalkWidth,
+    elevationY: s31Y,
+    baseLeftWalkSpans: [[s31S24SE.tTrim, Math.max(s31S24SE.tTrim + 0.05, s31S26NE.tTrim)]],
+    baseRightWalkSpans: [[s31S24SW.tTrim, Math.max(s31S24SW.tTrim + 0.05, s31S26NW.tTrim)]],
+    curbMat: mats.blackWhiteCurb,
+  });
+  addCurvedAsphaltSpans(sampleS31, s31Topo.asphaltSpans, -s31.roadHalfWidth, s31.roadHalfWidth, s31Y + 0.024, 46);
+  addCurvedSidewalkSpans(sampleS31, s31Topo.leftSidewalkSpans, -s31.roadHalfWidth, s31.leftSidewalkWidth, false, s31Y, 42, mats.blackWhiteCurb);
+  addCurvedSidewalkSpans(sampleS31, s31Topo.rightSidewalkSpans, s31.roadHalfWidth, s31.rightSidewalkWidth, true, s31Y, 42, mats.blackWhiteCurb);
 
   for (let i = 1; i < 13; i++) {
     const t = 0.08 + (i / 14) * 0.72;
     const p = sampleS31(t);
+    if (isPointInsideAnyRoundabout(p.x, p.z, 1.8)) continue;
     const dash = makeBox(0.16, 0.015, 3.0, mats.roadMarkingWhite, p.x, s31Y + 0.036, p.z, false, false);
     dash.rotation.y = p.angleY;
     group.add(dash);
   }
-  group.add(makeBox(0.18, 0.016, 16.5, mats.roadMarkingYellow, -68.4, s31Y + 0.038, 53.5, false, false));
+  if (!isPointInsideAnyRoundabout(-68.4, 53.5, 2.0)) {
+    group.add(makeBox(0.18, 0.016, 16.5, mats.roadMarkingYellow, -68.4, s31Y + 0.038, 53.5, false, false));
+  }
 
-  // ==================== 19A ST DIVIDED BOULEVARD ====================
+  // ==================== 19A ST DIVIDED BOULEVARD (SEPARATE OOP DIVIDER CLASS + MERGED STREETLAMPS & BUSHES) ====================
   const s19aY = s19a.elevationY;
-  const s19aAsphalt = new THREE.Mesh(
-    createCurvedRibbonGeometry(ownedGeometries, -s19a.roadHalfWidth, s19a.roadHalfWidth, s19aY + 0.025, 58, sampleS19A),
-    mats.asphalt,
-  );
-  s19aAsphalt.receiveShadow = true;
-  group.add(s19aAsphalt);
-
-  const s19aMedianRanges: [number, number][] = [
-    [0.055, 0.684],
-    [0.752, 0.992],
-  ];
-  for (const [t0, t1] of s19aMedianRanges) {
-    const segSampler = (u: number) => sampleS19A(t0 + u * (t1 - t0));
-    const segs = Math.max(18, Math.round((t1 - t0) * 56));
-
-    const medianSand = new THREE.Mesh(
-      createCurvedRibbonGeometry(ownedGeometries, -2.1, 2.1, s19aY + 0.2, segs, segSampler),
-      mats.gravelYard,
-    );
-    medianSand.receiveShadow = true;
-    group.add(medianSand);
-    group.add(
-      new THREE.Mesh(
-        createCurvedRibbonGeometry(ownedGeometries, -2.1, -1.65, s19aY + 0.208, segs, segSampler),
-        mats.treeFoliageLight,
-      ),
-    );
-    group.add(
-      new THREE.Mesh(
-        createCurvedRibbonGeometry(ownedGeometries, 1.65, 2.1, s19aY + 0.208, segs, segSampler),
-        mats.treeFoliageLight,
-      ),
-    );
-    group.add(new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, -2.1, s19aY, s19aY + 0.2, false, segs, segSampler), mats.curbstone));
-    group.add(new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, 2.1, s19aY, s19aY + 0.2, true, segs, segSampler), mats.curbstone));
-
-    // Rounded bullnose end caps on every 19A St median break!
-    addCurvedMedianBullnose(group, ownedGeometries, sampleS19A(t0), -1, 2.1, s19aY, s19aY + 0.2, mats.gravelYard, mats.curbstone, 'gravel');
-    addCurvedMedianBullnose(group, ownedGeometries, sampleS19A(t1), 1, 2.1, s19aY, s19aY + 0.2, mats.gravelYard, mats.curbstone, 'gravel');
-  }
-
-  // 19A St West interlocking sidewalk (trimmed cleanly to Street 24 SW & Street 26 NW/SW rounded corners!)
-  const s19aWestWalkRanges: [number, number][] = [
-    [s19aS24SW.tTrim, s19aS26NW.tTrim],
-    [s19aS26SW.tTrim, 1.0],
-  ];
-  if (s19a.rightSidewalkWidth > 0.05) {
-    for (const [t0, t1] of s19aWestWalkRanges) {
-      if (t1 - t0 <= 0.01) continue;
-      const segSampler = (u: number) => sampleS19A(t0 + u * (t1 - t0));
-      const segs = Math.max(14, Math.round((t1 - t0) * 56));
-      const westWalk = new THREE.Mesh(
-        createCurvedRibbonGeometry(
-          ownedGeometries,
-          s19a.roadHalfWidth,
-          s19a.roadHalfWidth + s19a.rightSidewalkWidth,
-          s19aY + 0.16,
-          segs,
-          segSampler,
-        ),
-        mats.brickSidewalk,
-      );
-      westWalk.receiveShadow = true;
-      group.add(westWalk);
-      group.add(
-        new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, s19a.roadHalfWidth, s19aY, s19aY + 0.176, false, segs, segSampler), mats.curbstone),
-      );
-    }
-  }
-
-  // 19A St East interlocking sidewalk (trimmed cleanly to Street 24 SE, gravel lot gap, Street 26 NE/SE & Street 25 NE rounded corner!)
   const s19aS25NE = buildCurvedToLineCorner({
     sampler: sampleS19A,
     edgeOffset: -s19a.roadHalfWidth,
@@ -1694,34 +1730,57 @@ export function buildRoadNetwork(
     fallbackLinePos: 4.2,
   });
 
-  const s19aEastWalkRanges: [number, number][] = [
-    [s19aS24SE.tTrim, 0.27],
-    [0.355, s19aS26NE.tTrim],
-    [s19aS26SE.tTrim, s19aS25NE.tTrim],
-  ];
-  if (s19a.leftSidewalkWidth > 0.05) {
-    for (const [t0, t1] of s19aEastWalkRanges) {
-      if (t1 - t0 <= 0.01) continue;
-      const segSampler = (u: number) => sampleS19A(t0 + u * (t1 - t0));
-      const segs = Math.max(12, Math.round((t1 - t0) * 56));
-      const eastWalk = new THREE.Mesh(
-        createCurvedRibbonGeometry(
-          ownedGeometries,
-          -(s19a.roadHalfWidth + s19a.leftSidewalkWidth),
-          -s19a.roadHalfWidth,
-          s19aY + 0.16,
-          segs,
-          segSampler,
-        ),
-        mats.brickSidewalk,
-      );
-      eastWalk.receiveShadow = true;
-      group.add(eastWalk);
-      group.add(
-        new THREE.Mesh(createCurvedCurbGeometry(ownedGeometries, -s19a.roadHalfWidth, s19aY, s19aY + 0.176, true, segs, segSampler), mats.blackWhiteCurb),
-      );
-    }
-  }
+  const s19aTopo = solveCurvedRoadTopology({
+    id: 'street_19a',
+    sampler: sampleS19A,
+    roadHalfWidth: s19a.roadHalfWidth,
+    leftSidewalkWidth: s19a.leftSidewalkWidth,
+    rightSidewalkWidth: s19a.rightSidewalkWidth,
+    elevationY: s19aY,
+    baseLeftWalkSpans: [
+      [s19aS24SE.tTrim, 0.27],
+      [0.355, s19aS26NE.tTrim],
+      [s19aS26SE.tTrim, s19aS25NE.tTrim],
+    ],
+    baseRightWalkSpans: [
+      [s19aS24SW.tTrim, s19aS26NW.tTrim],
+      [s19aS26SW.tTrim, 1.0],
+    ],
+    baseMedianSpans: [
+      [0.055, 0.684],
+      [0.752, 0.992],
+    ],
+    curbMat: mats.curbstone,
+  });
+
+  addCurvedAsphaltSpans(sampleS19A, s19aTopo.asphaltSpans, -s19a.roadHalfWidth, s19a.roadHalfWidth, s19aY + 0.025, 58);
+
+  // Separate OOP Divider Class:
+  // - BaseSandDivider (parent class): sand + curbstones + rounded bullnoses ONLY (zero trees, bushes, or streetlamps)
+  // - LandscapedMedianDivider (child class): inherits sand divider & merges 19A St dual streetlamps + bushes/trees with the road!
+  const street19aDivider: BaseSandDivider =
+    divider19aStyle === 'sand_only'
+      ? new BaseSandDivider('street19a_curved')
+      : new LandscapedMedianDivider('street19a_curved', {
+          lampSpacingMeters: 36,
+          foliageSpacingMeters: 20,
+          endMarginMeters: 5.0,
+          lampHeight: 9.6,
+        });
+
+  const s19aDividerMesh = street19aDivider.buildCurved(ctx, ownedGeometries, {
+    sampler: sampleS19A,
+    spans: s19aTopo.medianSpans,
+    halfWidth: 2.1,
+    elevationY: s19aY,
+    topHeight: 0.2,
+    fullSegments: 56,
+    capEnds: true,
+  });
+  group.add(s19aDividerMesh);
+
+  addCurvedSidewalkSpans(sampleS19A, s19aTopo.rightSidewalkSpans, s19a.roadHalfWidth, s19a.rightSidewalkWidth, true, s19aY, 56, mats.curbstone);
+  addCurvedSidewalkSpans(sampleS19A, s19aTopo.leftSidewalkSpans, -s19a.roadHalfWidth, s19a.leftSidewalkWidth, false, s19aY, 56, mats.blackWhiteCurb);
 
   // Wide Open Unpaved Gravel / Dirt Parking Lot between 19A St and Street 31
   group.add(makeBox(35.0, 0.12, 18.8, mats.gravelYard, -80.8, 0.05, -27.5, false, true));
@@ -1741,12 +1800,13 @@ export function buildRoadNetwork(
   // Wide red-brick pedestrian forecourt plaza outside Apricot-Peach Curved Building & Nahda Gardens corner
   group.add(makeBox(11.5, 0.16, 35.0, mats.brickSidewalk, -98.5, 0.08, 42.0, false, true));
 
-  // Dashed white lane dividers in both 19A St carriageways
+  // Dashed white lane dividers in both 19A St carriageways (auto-cleared around roundabouts!)
   const s19aLaneOff = Math.max(3.5, s19a.roadHalfWidth * 0.61);
   for (let i = 1; i < 24; i++) {
     const t = 0.05 + (i / 25) * 0.92;
     if (t > 0.68 && t < 0.755) continue;
     const p = sampleS19A(t);
+    if (isPointInsideAnyRoundabout(p.x, p.z, 2.0)) continue;
     const rightX = -p.tangentZ;
     const rightZ = p.tangentX;
     for (const laneOff of [-s19aLaneOff, s19aLaneOff]) {
@@ -1767,27 +1827,63 @@ export function buildRoadNetwork(
   }
 
   // ==================== 19A ST SOUTH EXTENSION (STREET 25 & STREET 32 JUNCTIONS) ====================
-  const s19aSouthRoad = new THREE.Mesh(geo.plane(20.0, 158.5), mats.asphalt);
-  s19aSouthRoad.rotation.x = -Math.PI / 2;
-  s19aSouthRoad.position.set(-114.5, 0.024, 230.75);
-  s19aSouthRoad.receiveShadow = true;
-  group.add(s19aSouthRoad);
+  const s19aSouthAsphaltCuts: ParamInterval[] = [];
+  const s19aSouthMedianCuts: ParamInterval[] = [];
+  for (const rb of roundabouts) {
+    const aCut = findCircleCutoutsOnStraightLine(
+      -114.5,
+      0,
+      0,
+      1,
+      151.5,
+      310.0,
+      rb.x,
+      rb.z,
+      Math.max(rb.islandRadius + 1.4, rb.outerRadius - 0.8),
+    );
+    if (aCut) s19aSouthAsphaltCuts.push(aCut);
+    const mCut = findCircleCutoutsOnStraightLine(
+      -114.5,
+      0,
+      0,
+      1,
+      152.0,
+      275.5,
+      rb.x,
+      rb.z,
+      rb.outerRadius + 2.6,
+    );
+    if (mCut) s19aSouthMedianCuts.push(mCut);
+  }
+  for (const [z0, z1] of subtractIntervals([[151.5, 310.0]], s19aSouthAsphaltCuts, 1.0)) {
+    const s19aSouthRoad = new THREE.Mesh(geo.plane(20.0, z1 - z0), mats.asphalt);
+    s19aSouthRoad.rotation.x = -Math.PI / 2;
+    s19aSouthRoad.position.set(-114.5, 0.024, (z0 + z1) * 0.5);
+    s19aSouthRoad.receiveShadow = true;
+    group.add(s19aSouthRoad);
+  }
 
-  // 19A South center median with rounded semicircular bullnose ends!
-  addRoundedRectIsland(group, ownedGeometries, {
-    cx: -114.5,
-    cz: 213.75,
-    width: 4.2,
-    depth: 123.5,
-    cornerRadius: 2.08,
-    yTop: 0.2,
-    topMat: mats.gravelYard,
-    curbMat: mats.curbstone,
-    curbWidth: 0.22,
-    uvMode: 'gravel',
-  });
-  group.add(makeBox(0.45, 0.21, 118.0, mats.treeFoliageLight, -112.6, 0.105, 213.75, false, true));
-  group.add(makeBox(0.45, 0.21, 118.0, mats.treeFoliageLight, -116.4, 0.105, 213.75, false, true));
+  // 19A South center divider built via the same OOP BaseSandDivider / LandscapedMedianDivider class!
+  const s19aSouthDivider: BaseSandDivider =
+    divider19aStyle === 'sand_only'
+      ? new BaseSandDivider('street19a_south')
+      : new LandscapedMedianDivider('street19a_south', {
+          lampSpacingMeters: 34,
+          foliageSpacingMeters: 18,
+          endMarginMeters: 5.5,
+          lampHeight: 9.6,
+        });
+  const s19aSouthMedianSpans = subtractIntervals([[152.0, 275.5]], s19aSouthMedianCuts, 6.0);
+  group.add(
+    s19aSouthDivider.buildStraight(ctx, ownedGeometries, {
+      axis: 'z',
+      fixedCoord: -114.5,
+      spans: s19aSouthMedianSpans,
+      width: 4.2,
+      elevationY: 0,
+      topHeight: 0.2,
+    }),
+  );
 
   // Street 25 SE rounded corner fillet (19A East curb x = -104.5 meets Street 25 South curb z = 151.0)
   const rS25 = 4.2;
@@ -1897,12 +1993,14 @@ export function buildRoadNetwork(
     group.add(makeBox(3.6, 0.015, 0.18, mats.roadMarkingWhite, sx, 0.036, 285.75, false, false));
   }
 
-  // Dashed lane center markings along South Avenue West & East Street
+  // Dashed lane center markings along South Avenue West & East Street (auto-cleared around roundabouts!)
   for (let sx = -148; sx <= 128; sx += 9.5) {
     if (sx > -126 && sx < -102) continue;
+    if (isPointInsideAnyRoundabout(sx, 68, 2.0)) continue;
     group.add(makeBox(3.8, 0.015, 0.16, mats.roadMarkingWhite, sx, 0.03, 68, false, false));
   }
   for (let ez = -14; ez <= 56; ez += 9.0) {
+    if (isPointInsideAnyRoundabout(138, ez, 2.0)) continue;
     group.add(makeBox(0.16, 0.015, 3.6, mats.roadMarkingWhite, 138, 0.032, ez, false, false));
   }
 
@@ -1934,6 +2032,37 @@ export function buildRoadNetwork(
   diag2.rotation.y = -0.5;
   damasBox.add(diag2);
   group.add(damasBox);
+
+  // ==================== DYNAMIC EDITABLE ROUNDABOUTS ====================
+  for (const rb of roundabouts) {
+    group.add(buildEditableRoundabout(ctx, ownedGeometries, rb));
+  }
+
+  // Merge all static road ribbons, curbs, hundreds of lane dashes, dividers & roundabout rings by material
+  // and immediately dispose intermediate per-build geometries that were absorbed into merged buffers.
+  const mergedOwned: THREE.BufferGeometry[] = [];
+  mergeStaticMeshesByMaterial(
+    group,
+    (geo) => mergedOwned.push(geo),
+    { smallShadowVolumeThreshold: 0.12 },
+  );
+
+  const liveGeometries = new Set<THREE.BufferGeometry>();
+  group.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      liveGeometries.add((obj as THREE.Mesh).geometry);
+    }
+  });
+  const survivingOwned: THREE.BufferGeometry[] = [];
+  for (const geo of ownedGeometries) {
+    if (liveGeometries.has(geo)) {
+      survivingOwned.push(geo);
+    } else {
+      geo.dispose();
+    }
+  }
+  survivingOwned.push(...mergedOwned);
+  group.userData.ownedGeometries = survivingOwned;
 
   return group;
 }

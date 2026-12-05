@@ -1,6 +1,10 @@
 import type { RoadSample, StreetAssetMeta } from '../core/types';
 import { DEFAULT_GEO_ORIGIN, type GeoOrigin } from './geoProjection';
 import { sampleStreetCenterline } from '../streets/street1/centerline';
+import { street24LocalToWorld } from '../streets/street24/centerline';
+
+export type RoundaboutStyle = 'service' | 'landscaped';
+export type DividerStyle = 'landscaped' | 'sand_only';
 
 export interface ObjectTransformOverride {
   x: number;
@@ -57,9 +61,27 @@ export interface EditableSidewalkStripSpec {
   rotationY: number;
 }
 
+export interface EditableRoundaboutSpec {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  elevationY: number;
+  /** Outer circulating asphalt radius in meters */
+  outerRadius: number;
+  /** Inner curbed island radius in meters */
+  islandRadius: number;
+  /** Curved approach fillet radius where roads meet the roundabout */
+  approachFlareRadius: number;
+  /** 'landscaped' = 19A St green/flower island; 'service' = Amman Service Rd mast + interlock island */
+  style: RoundaboutStyle;
+}
+
 export interface RoadNetworkOverrides {
   curvedRoads: Record<EditableCurvedRoadId, EditableCurvedRoadSpec>;
   straightStrips: Record<EditableSidewalkStripId, EditableSidewalkStripSpec>;
+  roundabouts?: EditableRoundaboutSpec[];
+  divider19aStyle?: DividerStyle;
 }
 
 export interface SceneEditorState {
@@ -68,6 +90,8 @@ export interface SceneEditorState {
   objectTransforms: Record<string, ObjectTransformOverride>;
   curvedRoads: Record<EditableCurvedRoadId, EditableCurvedRoadSpec>;
   straightStrips: Record<EditableSidewalkStripId, EditableSidewalkStripSpec>;
+  roundabouts: EditableRoundaboutSpec[];
+  divider19aStyle: DividerStyle;
 }
 
 export interface EditableObjectDescriptor {
@@ -255,6 +279,73 @@ export function createDefaultStraightStrips(): Record<
   };
 }
 
+export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
+  const serviceRbWorld = street24LocalToWorld(-160, -46.0);
+  return [
+    {
+      id: 'rb_service_19a',
+      label: '19A Service Rd Roundabout',
+      x: Number(serviceRbWorld.x.toFixed(2)),
+      z: Number(serviceRbWorld.z.toFixed(2)),
+      elevationY: 0,
+      outerRadius: 13.8,
+      islandRadius: 6.4,
+      approachFlareRadius: 5.2,
+      style: 'service',
+    },
+    {
+      id: 'rb_19a_mid',
+      label: '19A St Landscaped Roundabout',
+      x: -129.0,
+      z: 26.0,
+      elevationY: 0,
+      outerRadius: 12.2,
+      islandRadius: 7.6,
+      approachFlareRadius: 4.2,
+      style: 'landscaped',
+    },
+  ];
+}
+
+export function duplicateRoundaboutSpec(
+  roundabouts: readonly EditableRoundaboutSpec[],
+  sourceId: string,
+  offsetX = 18,
+  offsetZ = 18,
+): { nextList: EditableRoundaboutSpec[]; created: EditableRoundaboutSpec | null } {
+  const source = roundabouts.find((rb) => rb.id === sourceId);
+  if (!source) return { nextList: [...roundabouts], created: null };
+
+  const existingIds = new Set(roundabouts.map((rb) => rb.id));
+  let suffix = 2;
+  let newId = `${source.id}_copy_${suffix}`;
+  while (existingIds.has(newId)) {
+    suffix += 1;
+    newId = `${source.id}_copy_${suffix}`;
+  }
+
+  const baseName = source.label.replace(/\s+#\d+$/, '');
+  const copyCount = roundabouts.filter((rb) => rb.label.startsWith(baseName)).length + 1;
+  const created: EditableRoundaboutSpec = {
+    ...source,
+    id: newId,
+    label: `${baseName} #${copyCount}`,
+    x: Number((source.x + offsetX).toFixed(2)),
+    z: Number((source.z + offsetZ).toFixed(2)),
+  };
+  return {
+    nextList: [...roundabouts, created],
+    created,
+  };
+}
+
+export function deleteRoundaboutSpec(
+  roundabouts: readonly EditableRoundaboutSpec[],
+  targetId: string,
+): EditableRoundaboutSpec[] {
+  return roundabouts.filter((rb) => rb.id !== targetId);
+}
+
 export function createDefaultEditorState(): SceneEditorState {
   return {
     version: 1,
@@ -262,6 +353,8 @@ export function createDefaultEditorState(): SceneEditorState {
     objectTransforms: {},
     curvedRoads: createDefaultCurvedRoads(),
     straightStrips: createDefaultStraightStrips(),
+    roundabouts: createDefaultRoundabouts(),
+    divider19aStyle: 'landscaped',
   };
 }
 
@@ -410,6 +503,42 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         if (isFiniteNum(incoming.width) && incoming.width > 0.5) target.width = incoming.width;
         if (isFiniteNum(incoming.rotationY)) target.rotationY = incoming.rotationY;
       }
+    }
+
+    if (Array.isArray(parsed.roundabouts)) {
+      const validRoundabouts: EditableRoundaboutSpec[] = [];
+      for (const item of parsed.roundabouts) {
+        if (!item || typeof item !== 'object') continue;
+        if (typeof item.id !== 'string' || !item.id.trim()) continue;
+        if (
+          !isFiniteNum(item.x) ||
+          !isFiniteNum(item.z) ||
+          !isFiniteNum(item.outerRadius) ||
+          !isFiniteNum(item.islandRadius)
+        ) {
+          continue;
+        }
+        const outerRadius = Math.max(6, Math.min(30, item.outerRadius));
+        const islandRadius = Math.max(2, Math.min(outerRadius - 2.2, item.islandRadius));
+        validRoundabouts.push({
+          id: item.id,
+          label: typeof item.label === 'string' && item.label.trim() ? item.label : item.id,
+          x: item.x,
+          z: item.z,
+          elevationY: isFiniteNum(item.elevationY) ? item.elevationY : 0,
+          outerRadius,
+          islandRadius,
+          approachFlareRadius: isFiniteNum(item.approachFlareRadius)
+            ? Math.max(1.5, Math.min(8, item.approachFlareRadius))
+            : 4.2,
+          style: item.style === 'service' ? 'service' : 'landscaped',
+        });
+      }
+      base.roundabouts = validRoundabouts;
+    }
+
+    if (parsed.divider19aStyle === 'sand_only' || parsed.divider19aStyle === 'landscaped') {
+      base.divider19aStyle = parsed.divider19aStyle;
     }
 
     return base;

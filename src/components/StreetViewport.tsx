@@ -21,6 +21,7 @@ import {
   buildAlNahdaStreetScene,
   type BuiltStreetScene,
 } from '../scene/core/StreetSceneOrchestrator';
+import { raycastWithBoundsPrefilter } from '../scene/core/MeshOptimizer';
 import { applyCharacterPose } from '../scene/character/CharacterRigBuilder';
 import {
   buildStreetCollidersWithOverrides,
@@ -81,6 +82,13 @@ interface StreetViewportProps {
   ) => void;
   onGizmoStraightStripChange: (
     id: EditableSidewalkStripId,
+    x: number,
+    z: number,
+    elevationY: number,
+    commit: boolean,
+  ) => void;
+  onGizmoRoundaboutChange: (
+    id: string,
     x: number,
     z: number,
     elevationY: number,
@@ -220,6 +228,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       onGizmoObjectChange,
       onGizmoCurvedPointChange,
       onGizmoStraightStripChange,
+      onGizmoRoundaboutChange,
       onSceneReady,
     },
     ref,
@@ -240,6 +249,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     onGizmoCurvedPointChangeRef.current = onGizmoCurvedPointChange;
     const onGizmoStraightStripChangeRef = useRef(onGizmoStraightStripChange);
     onGizmoStraightStripChangeRef.current = onGizmoStraightStripChange;
+    const onGizmoRoundaboutChangeRef = useRef(onGizmoRoundaboutChange);
+    onGizmoRoundaboutChangeRef.current = onGizmoRoundaboutChange;
     const onSceneReadyRef = useRef(onSceneReady);
     onSceneReadyRef.current = onSceneReady;
 
@@ -382,6 +393,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      const markShadowsDirty = () => {
+        if (renderer.shadowMap.enabled) {
+          renderer.shadowMap.needsUpdate = true;
+        }
+      };
       renderer.domElement.style.display = 'block';
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -561,6 +578,23 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       stripOutlineLine.visible = false;
       roadHandlesGroup.add(stripOutlineLine);
 
+      // Roundabout 3D drag handle + outer ring preview outline
+      const roundaboutHandleMesh = new THREE.Mesh(handleSphereGeo, handleActiveMat);
+      roundaboutHandleMesh.userData.roadHandleKind = 'roundabout';
+      roundaboutHandleMesh.renderOrder = 10;
+      roundaboutHandleMesh.visible = false;
+      roadHandlesGroup.add(roundaboutHandleMesh);
+
+      const RB_RING_SEGS = 48;
+      const rbRingPositions = new Float32Array((RB_RING_SEGS + 1) * 3);
+      const rbRingGeo = new THREE.BufferGeometry();
+      rbRingGeo.setAttribute('position', new THREE.BufferAttribute(rbRingPositions, 3));
+      const rbRingMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+      const rbRingLine = new THREE.Line(rbRingGeo, rbRingMat);
+      rbRingLine.frustumCulled = false;
+      rbRingLine.visible = false;
+      roadHandlesGroup.add(rbRingLine);
+
       function updateCurvedVisuals(
         pts: readonly { x: number; z: number }[],
         elevationY: number,
@@ -594,6 +628,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         pinLines.visible = true;
         straightHandleMesh.visible = false;
         stripOutlineLine.visible = false;
+        roundaboutHandleMesh.visible = false;
+        rbRingLine.visible = false;
       }
 
       function updateStraightVisuals(
@@ -607,6 +643,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         for (const m of curvedHandleMeshes) m.visible = false;
         hullLine.visible = false;
         pinLines.visible = false;
+        roundaboutHandleMesh.visible = false;
+        rbRingLine.visible = false;
 
         straightHandleMesh.visible = true;
         if (!skipHandlePos) {
@@ -625,6 +663,35 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         attr.setXYZ(4, cx - hl, oy, cz - hw);
         attr.needsUpdate = true;
         stripOutlineLine.visible = true;
+      }
+
+      function updateRoundaboutVisuals(
+        x: number,
+        z: number,
+        outerRadius: number,
+        elevationY: number,
+        skipHandlePos = false,
+      ) {
+        for (const m of curvedHandleMeshes) m.visible = false;
+        hullLine.visible = false;
+        pinLines.visible = false;
+        straightHandleMesh.visible = false;
+        stripOutlineLine.visible = false;
+
+        roundaboutHandleMesh.visible = true;
+        if (!skipHandlePos) {
+          roundaboutHandleMesh.position.set(x, elevationY + ROAD_HANDLE_Y_OFFSET, z);
+        }
+        const cx = roundaboutHandleMesh.position.x;
+        const cz = roundaboutHandleMesh.position.z;
+        const oy = elevationY + 0.32;
+        const attr = rbRingGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i <= RB_RING_SEGS; i++) {
+          const a = (i / RB_RING_SEGS) * Math.PI * 2;
+          attr.setXYZ(i, cx + Math.cos(a) * outerRadius, oy, cz + Math.sin(a) * outerRadius);
+        }
+        attr.needsUpdate = true;
+        rbRingLine.visible = true;
       }
 
       function updateSelectionBoxForObject(obj: THREE.Object3D | null) {
@@ -692,6 +759,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         built.characterRig.root.position.set(charState.x, charState.y, charState.z);
         built.characterRig.root.rotation.y = charState.yaw;
         applyCharacterPose(built.characterRig, computeCharacterPose(charState));
+        markShadowsDirty();
         container?.setAttribute(
           'data-character-pos',
           `${charState.x.toFixed(2)},${charState.z.toFixed(2)}`,
@@ -821,6 +889,44 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         });
       }
 
+      let pendingRoadDragRebuild: {
+        overrides: Parameters<BuiltStreetScene['rebuildRoadNetwork']>[0];
+        sig: string;
+      } | null = null;
+      let roadRebuildRafId = 0;
+
+      const flushPendingRoadDragRebuild = () => {
+        if (roadRebuildRafId) {
+          cancelAnimationFrame(roadRebuildRafId);
+          roadRebuildRafId = 0;
+        }
+        if (!pendingRoadDragRebuild) return;
+        const job = pendingRoadDragRebuild;
+        pendingRoadDragRebuild = null;
+        built.rebuildRoadNetwork(job.overrides);
+        lastRoadSignature = job.sig;
+        markShadowsDirty();
+        requestRender();
+      };
+
+      const scheduleRoadDragRebuild = (
+        overrides: Parameters<BuiltStreetScene['rebuildRoadNetwork']>[0],
+        sig: string,
+        immediate: boolean,
+      ) => {
+        pendingRoadDragRebuild = { overrides, sig };
+        if (immediate) {
+          flushPendingRoadDragRebuild();
+          return;
+        }
+        if (!roadRebuildRafId) {
+          roadRebuildRafId = requestAnimationFrame(() => {
+            roadRebuildRafId = 0;
+            flushPendingRoadDragRebuild();
+          });
+        }
+      };
+
       // Emit gizmo transform or road handle changes to React & live Three.js road builder
       function emitActiveGizmoState(commit: boolean) {
         if (!editModeRef.current) return;
@@ -831,6 +937,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const objId = selectedObjectIdRef.current;
           if (!objId) return;
           updateSelectionBoxForObject(attached);
+          markShadowsDirty();
           onGizmoObjectChangeRef.current(
             objId,
             {
@@ -844,7 +951,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           return;
         }
 
-        // Roads & Sidewalks handle drag
+        // Roads & Sidewalks handle drag (coalesced to max 1 rebuild per animation frame during drag)
         const roadTarget = selectedRoadTargetRef.current;
         const state = editorStateRef.current;
         if (roadTarget.kind === 'curved') {
@@ -863,14 +970,19 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             [key]: nextPt,
           };
           const nextCurved = { ...state.curvedRoads, [spec.id]: nextSpec };
-          built.rebuildRoadNetwork({
+          const nextOverrides = {
             curvedRoads: nextCurved,
             straightStrips: state.straightStrips,
-          });
-          lastRoadSignature = JSON.stringify({
+            roundabouts: state.roundabouts,
+            divider19aStyle: state.divider19aStyle,
+          };
+          const nextSig = JSON.stringify({
             c: nextCurved,
             s: state.straightStrips,
+            r: state.roundabouts,
+            d: state.divider19aStyle,
           });
+          scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
           updateCurvedVisuals(
             [nextSpec.p0, nextSpec.p1, nextSpec.p2, nextSpec.p3],
             nextElev,
@@ -878,23 +990,52 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             ptIdx,
           );
           onGizmoCurvedPointChangeRef.current(roadTarget.id, ptIdx, nextPt, nextElev, commit);
-        } else {
+        } else if (roadTarget.kind === 'straight') {
           const strip = state.straightStrips[roadTarget.id];
           const nextX = Number(attached.position.x.toFixed(2));
           const nextZ = Number(attached.position.z.toFixed(2));
           const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
           const nextStrip = { ...strip, x: nextX, z: nextZ, elevationY: nextElev };
           const nextStrips = { ...state.straightStrips, [strip.id]: nextStrip };
-          built.rebuildRoadNetwork({
+          const nextOverrides = {
             curvedRoads: state.curvedRoads,
             straightStrips: nextStrips,
-          });
-          lastRoadSignature = JSON.stringify({
+            roundabouts: state.roundabouts,
+            divider19aStyle: state.divider19aStyle,
+          };
+          const nextSig = JSON.stringify({
             c: state.curvedRoads,
             s: nextStrips,
+            r: state.roundabouts,
+            d: state.divider19aStyle,
           });
+          scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
           updateStraightVisuals(nextX, nextZ, strip.length, strip.width, nextElev, true);
           onGizmoStraightStripChangeRef.current(roadTarget.id, nextX, nextZ, nextElev, commit);
+        } else {
+          const rb = state.roundabouts.find((item) => item.id === roadTarget.id);
+          if (!rb) return;
+          const nextX = Number(attached.position.x.toFixed(2));
+          const nextZ = Number(attached.position.z.toFixed(2));
+          const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
+          const nextRoundabouts = state.roundabouts.map((item) =>
+            item.id === rb.id ? { ...item, x: nextX, z: nextZ, elevationY: nextElev } : item,
+          );
+          const nextOverrides = {
+            curvedRoads: state.curvedRoads,
+            straightStrips: state.straightStrips,
+            roundabouts: nextRoundabouts,
+            divider19aStyle: state.divider19aStyle,
+          };
+          const nextSig = JSON.stringify({
+            c: state.curvedRoads,
+            s: state.straightStrips,
+            r: nextRoundabouts,
+            d: state.divider19aStyle,
+          });
+          scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
+          updateRoundaboutVisuals(nextX, nextZ, rb.outerRadius, nextElev, true);
+          onGizmoRoundaboutChangeRef.current(rb.id, nextX, nextZ, nextElev, commit);
         }
       }
 
@@ -944,26 +1085,43 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         selRoad: SelectedRoadTarget,
       ) {
         // 1. Apply object transform overrides to all editable objects (skip currently dragged object)
+        let anyTransformChanged = false;
         const draggedObj = transformControls.dragging ? transformControls.object : null;
         for (const [id, entry] of built.editableObjects.entries()) {
           if (entry.object === draggedObj) continue;
           const target = state.objectTransforms[id] ?? entry.descriptor.defaultTransform;
-          entry.object.position.set(target.x, target.y, target.z);
-          entry.object.rotation.y = target.rotationY;
+          if (
+            entry.object.position.x !== target.x ||
+            entry.object.position.y !== target.y ||
+            entry.object.position.z !== target.z ||
+            entry.object.rotation.y !== target.rotationY
+          ) {
+            entry.object.position.set(target.x, target.y, target.z);
+            entry.object.rotation.y = target.rotationY;
+            anyTransformChanged = true;
+          }
+        }
+        if (anyTransformChanged) {
+          markShadowsDirty();
         }
         streetColliders = buildStreetCollidersWithOverrides(state.objectTransforms);
 
-        // 2. Rebuild road & sidewalk network only if road geometry overrides changed
+        // 2. Rebuild road & sidewalk network only if road geometry, roundabouts, or divider overrides changed
         const nextRoadSig = JSON.stringify({
           c: state.curvedRoads,
           s: state.straightStrips,
+          r: state.roundabouts,
+          d: state.divider19aStyle,
         });
-        if (nextRoadSig !== lastRoadSignature) {
+        if (nextRoadSig !== lastRoadSignature && !transformControls.dragging) {
           built.rebuildRoadNetwork({
             curvedRoads: state.curvedRoads,
             straightStrips: state.straightStrips,
+            roundabouts: state.roundabouts,
+            divider19aStyle: state.divider19aStyle,
           });
           lastRoadSignature = nextRoadSig;
+          markShadowsDirty();
         }
 
         // 3. Configure TransformControls & Road Handle Helpers
@@ -1020,7 +1178,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             if (transformControls.object !== activeHandle) {
               transformControls.attach(activeHandle);
             }
-          } else {
+          } else if (selRoad.kind === 'straight') {
             const strip = state.straightStrips[selRoad.id];
             const skipPos = transformControls.dragging && transformControls.object === straightHandleMesh;
             updateStraightVisuals(
@@ -1033,6 +1191,20 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             );
             if (transformControls.object !== straightHandleMesh) {
               transformControls.attach(straightHandleMesh);
+            }
+          } else {
+            const rb = state.roundabouts.find((item) => item.id === selRoad.id);
+            if (rb) {
+              const skipPos =
+                transformControls.dragging && transformControls.object === roundaboutHandleMesh;
+              updateRoundaboutVisuals(rb.x, rb.z, rb.outerRadius, rb.elevationY, skipPos);
+              if (transformControls.object !== roundaboutHandleMesh) {
+                transformControls.attach(roundaboutHandleMesh);
+              }
+            } else {
+              roundaboutHandleMesh.visible = false;
+              rbRingLine.visible = false;
+              transformControls.detach();
             }
           }
         }
@@ -1064,6 +1236,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           hemiLight.intensity = cfg.hemiIntensity;
           renderer.toneMappingExposure = cfg.exposure;
           built.setNightMode(cfg.isNight);
+          markShadowsDirty();
           requestRender();
         },
         highlightAsset: (assetId: string | null) => {
@@ -1114,11 +1287,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             const dist = Math.max(42, Math.min(98, span * 0.56));
             _camGoalTarget.set(midX, spec.elevationY + 1, midZ);
             _camGoalPos.set(midX - dist * 0.45, Math.max(38, dist * 0.68), midZ + dist * 0.72);
-          } else {
+          } else if (target.kind === 'straight') {
             const strip = state.straightStrips[target.id];
             const dist = Math.max(36, Math.min(84, strip.length * 0.52));
             _camGoalTarget.set(strip.x, strip.elevationY + 0.5, strip.z);
             _camGoalPos.set(strip.x, Math.max(32, dist * 0.65), strip.z + dist * 0.75);
+          } else {
+            const rb = state.roundabouts.find((item) => item.id === target.id);
+            if (!rb) return;
+            const dist = Math.max(32, rb.outerRadius * 3.2);
+            _camGoalTarget.set(rb.x, rb.elevationY + 0.5, rb.z);
+            _camGoalPos.set(rb.x - dist * 0.45, Math.max(26, dist * 0.72), rb.z + dist * 0.75);
           }
           isFlying = true;
           lastTickTime = performance.now();
@@ -1193,7 +1372,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
 
           // Edit Mode -> Objects tab: pick any building, modular asset, car, lamp, sign, or tree
-          const editHits = raycaster.intersectObjects(built.editablePickTargets, true);
+          const editHits = raycastWithBoundsPrefilter(raycaster, built.editablePickTargets);
           if (editHits.length > 0) {
             const editableId = editHits[0].object.userData.editableId as string | undefined;
             if (editableId) {
@@ -1206,7 +1385,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
 
         // Standard View Mode: pick registered assets for quick Godot export
-        const hits = raycaster.intersectObjects(built.pickTargets, true);
+        const hits = raycastWithBoundsPrefilter(raycaster, built.pickTargets);
         if (hits.length > 0) {
           const assetId = hits[0].object.userData.assetId as string | undefined;
           if (assetId) {
@@ -1281,12 +1460,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       renderer.domElement.addEventListener('webglcontextlost', onContextLost);
       renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-      // Trigger initial paint
+      // Trigger initial paint (with initial shadow map bake)
+      markShadowsDirty();
       requestRender();
 
       return () => {
         disposed = true;
         cancelAnimationFrame(frameId);
+        cancelAnimationFrame(roadRebuildRafId);
         clearTimeout(frameId);
         transformControls.removeEventListener('dragging-changed', onTransformDraggingChanged);
         transformControls.removeEventListener('objectChange', onTransformObjectChange);
@@ -1315,6 +1496,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         pinMat.dispose();
         stripOutlineGeo.dispose();
         stripOutlineMat.dispose();
+        rbRingGeo.dispose();
+        rbRingMat.dispose();
 
         skyGeo.dispose();
         skyMat.dispose();

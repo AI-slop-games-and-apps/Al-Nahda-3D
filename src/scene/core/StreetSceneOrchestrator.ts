@@ -5,6 +5,7 @@ import { StreetRegistry } from './StreetRegistry';
 import { buildStreetWalkerCharacter, type CharacterRig } from '../character/CharacterRigBuilder';
 import type { AssetStats, SceneLayerGroups, SceneLayerName } from './types';
 import { buildRoadNetwork } from '../streets/shared/RoadNetworkBuilder';
+import { mergeStaticMeshesByMaterial } from './MeshOptimizer';
 import type {
   EditableObjectDescriptor,
   RoadNetworkOverrides,
@@ -130,6 +131,15 @@ export function buildAlNahdaStreetScene(
     obj.rotation.y = meta.rotationY;
     layers[layer].add(obj);
 
+    // Merge static meshes by material inside modular packs (skipping animated walker & already-merged buildings)
+    if (assetId !== 'street_walker_character' && assetId !== 'street_road_network') {
+      mergeStaticMeshesByMaterial(
+        obj,
+        (geo) => ctx.geometries.trackUnique(geo),
+        { smallShadowVolumeThreshold: 0.12 },
+      );
+    }
+
     const isEditableAsset = assetId !== 'street_road_network';
     const { meshes, tris } = tagSubtree(obj, assetId, isEditableAsset ? assetId : '');
     assetObjects.set(assetId, obj);
@@ -200,6 +210,14 @@ export function buildAlNahdaStreetScene(
       }
       seenIds.add(editableId);
       ctxCounter += 1;
+
+      if (child instanceof THREE.Group) {
+        mergeStaticMeshesByMaterial(
+          child,
+          (geo) => ctx.geometries.trackUnique(geo),
+          { smallShadowVolumeThreshold: 0.12 },
+        );
+      }
 
       tagSubtree(child, null, editableId);
       const descriptor: EditableObjectDescriptor = {
