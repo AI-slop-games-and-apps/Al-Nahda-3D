@@ -6,8 +6,10 @@ import type { StreetAssetMeta } from '../../../core/types';
 /**
  * Damas Building — Street 1 / Street 24 North-West Corner.
  * 4-story warm ivory stucco residence with SE corner bay windows, curved archway garage
- * with barrier arm & water tank, Street 24 north facade with charity bin, dark green tiled gables,
- * and building-owned Al Bateel Real Estate banner.
+ * with barrier arm, Street 24 north facade with charity bin, Al Bateel Real Estate banner,
+ * and photo-accurate rooftop (IMG_155712..155724): emerald-green Spanish barrel-tile mansard copings,
+ * sunken blue-tiled swimming pool with dolphin mosaic, twin cylindrical water tanks + blue pressure pumps,
+ * wire-mesh parabolic C-band satellite dishes, and neat perimeter rows of split-AC outdoor condensers.
  */
 export class DamasBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
@@ -17,7 +19,7 @@ export class DamasBuilding extends BaseBuilding {
     street: 'street1',
     category: 'building',
     summary:
-      '4-story warm ivory residential block with corner bay windows, wrought-iron balconies, and arched garage entrance with barrier.',
+      '4-story warm ivory residential block with corner bay windows, green barrel-tile roof copings, rooftop dolphin-mosaic swimming pool, twin water tanks, mesh satellite dishes, and arched garage entrance.',
     position: { x: -7.5, y: 0, z: -47 },
     rotationY: -0.26,
     bounds: { x: 18, y: 15.5, z: 24 },
@@ -52,7 +54,7 @@ export class DamasBuilding extends BaseBuilding {
     });
 
     // Main 4-story ivory stucco volume
-    this.addBox(ctx, group, 16.0, 14.4, 23.0, mats.damasIvoryStucco, 0, 7.2, 0);
+    this.addBox(ctx, group, 16.0, 14.2, 23.0, mats.damasIvoryStucco, 0, 7.1, 0);
     this.addBox(ctx, group, 14.5, 2.3, 0.45, mats.compoundWallConcrete, -0.5, 1.15, 12.6);
 
     // Ground-floor curved archway car-park entrance facing East (+X street)
@@ -163,17 +165,84 @@ export class DamasBuilding extends BaseBuilding {
     // Green "Al Bateel Real Estate LLC" rooftop banner on upper NE corner
     this.addPlane(ctx, group, 5.2, 1.35, alBateelBannerMat, 4.6, 13.7, nfZ - 1.28, Math.PI);
 
-    // Rooftop eaves trim, dark emerald-green tiled hipped gables & mechanical units
-    this.addBox(ctx, group, 16.8, 0.65, 23.8, mats.damasIvoryStucco, 0, 14.7, 0);
-    this.addBox(ctx, group, 17.1, 0.35, 24.1, mats.damasRoofTileGreen, 0, 15.15, 0);
-    for (const gz of [-9.2, -4.4, 1.6, 9.2]) {
-      const gable = this.addCone(ctx, group, 2.35, 1.45, mats.damasRoofTileGreen, 7.8, 15.85, gz, 4);
-      gable.rotation.y = Math.PI / 4;
+    // =========================================================================
+    // PHOTO-ACCURATE ROOFTOP (IMG_155712, IMG_155718, IMG_155721, IMG_155724)
+    // =========================================================================
+    const roofY = 14.2;
+
+    // 1. Weathered grey waterproofing concrete roof deck + stepped ivory perimeter parapet walls
+    this.addBox(ctx, group, 15.6, 0.18, 22.6, mats.rooftopConcrete, 0, roofY + 0.09, 0, false);
+    this.addBox(ctx, group, 16.4, 1.15, 0.45, mats.damasIvoryStucco, 0, roofY + 0.58, -11.35);
+    this.addBox(ctx, group, 16.4, 1.15, 0.45, mats.damasIvoryStucco, 0, roofY + 0.58, 11.35);
+    this.addBox(ctx, group, 0.45, 1.15, 22.4, mats.damasIvoryStucco, 7.98, roofY + 0.58, 0);
+    this.addBox(ctx, group, 0.45, 1.15, 22.4, mats.damasIvoryStucco, -7.98, roofY + 0.58, 0);
+
+    // Sloped emerald-green Spanish barrel-tile mansard parapet copings (IMG_155712 & IMG_155718)
+    for (const mz of [-8.8, -3.2, 2.4, 8.4]) {
+      const eastCope = this.addBox(ctx, group, 1.05, 0.22, 3.8, mats.damasRoofTileGreen, 8.32, roofY + 1.05, mz, false);
+      eastCope.rotation.z = -0.45;
     }
-    for (const gx of [4.6, -4.6]) {
-      const nGable = this.addCone(ctx, group, 3.2, 1.55, mats.damasRoofTileGreen, gx, 15.85, nfZ - 0.3, 4);
-      nGable.rotation.y = Math.PI / 4;
+    for (const mx of [-4.6, 4.6]) {
+      const northCope = this.addBox(ctx, group, 5.4, 0.22, 1.05, mats.damasRoofTileGreen, mx, roofY + 1.05, -11.68, false);
+      northCope.rotation.x = -0.45;
     }
-    this.addBox(ctx, group, 4.2, 1.4, 5.2, mats.compoundWallConcrete, -2.5, 15.6, -2.0);
+
+    // 2. Rooftop Swimming Pool with Jumping Dolphin Mosaic & Terracotta Sun Deck (IMG_155718 & IMG_155721)
+    const poolX = 1.6;
+    const poolZ = -2.2;
+    this.addBox(ctx, group, 6.6, 0.55, 10.6, mats.damasIvoryStucco, poolX, roofY + 0.35, poolZ);
+    this.addBox(ctx, group, 6.2, 0.08, 10.2, mats.alGurgRoseTerracotta, poolX, roofY + 0.64, poolZ, false);
+    // White pool coping rim & blue dolphin-mosaic pool water
+    this.addBox(ctx, group, 4.1, 0.1, 7.8, mats.alNoorWhiteCladding, poolX, roofY + 0.69, poolZ, false);
+    const poolSurface = this.addPlane(ctx, group, 3.7, 7.4, mats.rooftopPoolWater, poolX, roofY + 0.75, poolZ);
+    poolSurface.rotation.x = -Math.PI / 2;
+    // Stainless steel pool entry ladder
+    for (const lx of [poolX - 0.28, poolX + 0.28]) {
+      this.addCylinder(ctx, group, 0.03, 0.03, 0.65, mats.chromeTrim, lx, roofY + 0.98, poolZ - 3.65, 6, false);
+    }
+
+    // 3. Twin Large White Cylindrical Water Tanks + Blue Pressure-Booster Tanks (IMG_155721 & IMG_155724)
+    for (const tz of [4.8, 7.2]) {
+      this.addCylinder(ctx, group, 1.15, 1.15, 2.25, mats.damasWaterTank, -3.4, roofY + 1.25, tz, 18);
+      this.addCylinder(ctx, group, 0.38, 0.38, 0.25, mats.alNoorSlateBand, -3.4, roofY + 2.45, tz, 12, false);
+    }
+    // Twin blue pressure booster vessels & dark PVC pipe manifold beside water tanks
+    for (const bz of [5.4, 6.3]) {
+      this.addCylinder(ctx, group, 0.26, 0.26, 0.72, mats.charityBinBlue, -1.4, roofY + 0.52, bz, 10, false);
+    }
+    this.addBox(ctx, group, 0.14, 0.14, 4.6, mats.darkSteel, -1.9, roofY + 0.28, 5.8, false);
+
+    // 4. Twin Wire-Mesh Parabolic C-Band Satellite Dishes (IMG_155721 & IMG_155724)
+    const dishGeo = ctx.geometries.trackUnique(
+      new THREE.SphereGeometry(1.35, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.36),
+    );
+    for (const [dx, dz, tiltZ] of [
+      [-4.6, -5.8, 0.55],
+      [-4.8, -8.8, 0.48],
+    ] as const) {
+      this.addCylinder(ctx, group, 0.08, 0.1, 1.2, mats.darkSteel, dx, roofY + 0.75, dz, 8, false);
+      const dish = new THREE.Mesh(dishGeo, mats.palmWireMesh);
+      dish.rotation.x = Math.PI - 0.45;
+      dish.rotation.z = tiltZ;
+      dish.position.set(dx, roofY + 1.55, dz);
+      group.add(dish);
+    }
+
+    // 5. Neat Double Rows of Split-AC Outdoor Condenser Units + Conduit Trunking (IMG_155712..155724)
+    for (let i = 0; i < 7; i++) {
+      const az = -9.6 + i * 1.95;
+      this.addBox(ctx, group, 0.42, 0.68, 0.92, mats.acCondenserUnit, 6.85, roofY + 0.52, az, false);
+      if (i % 2 === 0) {
+        this.addBox(ctx, group, 0.42, 0.68, 0.92, mats.acCondenserUnit, 5.75, roofY + 0.52, az, false);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const ax = -5.6 + i * 2.1;
+      this.addBox(ctx, group, 0.92, 0.68, 0.42, mats.acCondenserUnit, ax, roofY + 0.52, 9.9, false);
+    }
+    this.addBox(ctx, group, 0.16, 0.12, 14.5, mats.darkSteel, 7.35, roofY + 0.24, -3.5, false);
+
+    // Stairwell access housing on SW roof
+    this.addBox(ctx, group, 3.6, 2.1, 4.2, mats.damasIvoryStucco, -5.2, roofY + 1.15, 0.6);
   }
 }

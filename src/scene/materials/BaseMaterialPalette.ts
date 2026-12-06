@@ -45,8 +45,19 @@ export interface BaseMaterialPalette {
   alNoorZigzagMarble: THREE.MeshStandardMaterial;
   alNoorTileGrid: THREE.MeshStandardMaterial;
   alNoorTealBand: THREE.MeshStandardMaterial;
+  alNoorDarkSlateParapet: THREE.MeshStandardMaterial;
+  alNoorTealBalconyGlass: THREE.MeshStandardMaterial;
   alNoorConservatoryGlass: THREE.MeshStandardMaterial;
   alNoorToLetSign: THREE.MeshStandardMaterial;
+
+  whiteCompositeGrid: THREE.MeshStandardMaterial;
+  silverCompositeGrid: THREE.MeshStandardMaterial;
+  emeraldRibbonGlass: THREE.MeshStandardMaterial;
+  sapphireCurtainWall: THREE.MeshStandardMaterial;
+  bronzeBalconyGlass: THREE.MeshStandardMaterial;
+  rooftopConcrete: THREE.MeshStandardMaterial;
+  acCondenserUnit: THREE.MeshStandardMaterial;
+  rooftopPoolWater: THREE.MeshStandardMaterial;
 
   darAlSahilPanel: THREE.MeshStandardMaterial;
   darAlSahilOchreStucco: THREE.MeshStandardMaterial;
@@ -249,25 +260,38 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
 
   // Shared Architectural Finishes
   const trioAluminum = reg(
-    new THREE.MeshStandardMaterial({ color: 0x878e96, roughness: 0.36, metalness: 0.62 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x8b939c,
+      roughness: 0.32,
+      metalness: 0.68,
+      envMapIntensity: 1.25,
+    }),
   );
   const trioDarkGranite = reg(
-    new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.28, metalness: 0.22 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x262a30,
+      roughness: 0.3,
+      metalness: 0.2,
+      envMapIntensity: 1.1,
+    }),
   );
   const trioBlueGlass = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x4c7999,
-      roughness: 0.1,
-      metalness: 0.32,
+      color: 0xffffff,
+      map: textures.blueCasementWindowMap,
+      roughness: 0.12,
+      metalness: 0.36,
+      envMapIntensity: 1.4,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
   );
   const jawaherSandStucco = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xcab892,
+      color: 0xd1bf9a,
+      map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
-      bumpScale: 0.02,
+      bumpScale: 0.022,
       roughness: 0.84,
       metalness: 0.02,
     }),
@@ -282,100 +306,141 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
   );
   const jawaherBlueGlass = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x285586,
+      color: 0xdbeafe,
+      map: textures.blueCasementWindowMap,
       roughness: 0.12,
       metalness: 0.42,
+      envMapIntensity: 1.45,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
   );
   const alGurgCreamStucco = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xeee1cc,
+      color: 0xf2e7d5,
+      map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
-      bumpScale: 0.02,
+      bumpScale: 0.024,
       roughness: 0.82,
       metalness: 0.02,
     }),
   );
   const alGurgRoseTerracotta = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xb9857d,
+      color: 0xa66058,
+      map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
-      bumpScale: 0.02,
-      roughness: 0.78,
+      bumpScale: 0.024,
+      roughness: 0.76,
       metalness: 0.04,
     }),
   );
   const alGurgWindowBrown = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x5c4432,
+      color: 0xffffff,
+      map: textures.brownCasementWindowMap,
       roughness: 0.16,
-      metalness: 0.28,
+      metalness: 0.3,
+      envMapIntensity: 1.32,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
   );
   const compoundWallConcrete = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xded7cb,
+      color: 0xe3dcd0,
+      map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
-      bumpScale: 0.025,
+      bumpScale: 0.028,
       roughness: 0.88,
       metalness: 0.0,
     }),
   );
   const damasIvoryStucco = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xece4d3,
+      color: 0xf1eadb,
+      map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
-      bumpScale: 0.02,
+      bumpScale: 0.022,
       roughness: 0.82,
       metalness: 0.02,
     }),
   );
   const damasWindowGreen = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x456058,
+      color: 0xffffff,
+      map: textures.greenCasementWindowMap,
       roughness: 0.14,
-      metalness: 0.3,
+      metalness: 0.34,
+      envMapIntensity: 1.38,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
   );
   const damasWaterTank = reg(
-    new THREE.MeshStandardMaterial({ color: 0xe9edf0, roughness: 0.4, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ color: 0xeceff2, roughness: 0.36, metalness: 0.06 }),
   );
   const damasRoofTileGreen = reg(
-    new THREE.MeshStandardMaterial({ color: 0x1e5c45, roughness: 0.52, metalness: 0.12 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.greenBarrelRoofTileMap,
+      bumpMap: textures.stuccoBump,
+      bumpScale: 0.02,
+      roughness: 0.44,
+      metalness: 0.12,
+    }),
   );
   const peachSalmonStucco = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xe2a58e,
+      color: 0xdc9f8b,
+      map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
-      bumpScale: 0.02,
-      roughness: 0.82,
+      bumpScale: 0.022,
+      roughness: 0.8,
       metalness: 0.02,
     }),
   );
   const peachPurpleTrim = reg(
-    new THREE.MeshStandardMaterial({ color: 0x6f5a7b, roughness: 0.7, metalness: 0.06 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x7a5c68,
+      bumpMap: textures.stuccoBump,
+      bumpScale: 0.015,
+      roughness: 0.68,
+      metalness: 0.06,
+    }),
   );
   const peachGreenScreen = reg(
-    new THREE.MeshStandardMaterial({ color: 0x5f8564, roughness: 0.62, metalness: 0.08 }),
+    new THREE.MeshStandardMaterial({ color: 0x567d62, roughness: 0.58, metalness: 0.1 }),
   );
 
   const alNoorWhiteCladding = reg(
-    new THREE.MeshStandardMaterial({ color: 0xf0efe9, roughness: 0.56, metalness: 0.1 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xf3f4f6,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.012,
+      roughness: 0.46,
+      metalness: 0.14,
+      envMapIntensity: 1.15,
+    }),
   );
   const alNoorSlateBand = reg(
-    new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.48, metalness: 0.24 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.silverCompositeGridMap,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.014,
+      roughness: 0.44,
+      metalness: 0.28,
+      envMapIntensity: 1.2,
+    }),
   );
   const alNoorCobaltGlass = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x265b8c,
+      color: 0xffffff,
+      map: textures.sapphireCurtainWallMap,
       roughness: 0.1,
-      metalness: 0.45,
+      metalness: 0.48,
+      envMapIntensity: 1.5,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
@@ -384,27 +449,58 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.alNoorZigzagMarbleMap,
-      roughness: 0.34,
-      metalness: 0.12,
+      roughness: 0.3,
+      metalness: 0.14,
     }),
   );
   const alNoorTileGrid = reg(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.alNoorTileGridMap,
-      roughness: 0.58,
-      metalness: 0.08,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.016,
+      roughness: 0.48,
+      metalness: 0.16,
+      envMapIntensity: 1.18,
     }),
   );
   const alNoorTealBand = reg(
-    new THREE.MeshStandardMaterial({ color: 0x2c6473, roughness: 0.44, metalness: 0.18 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.tealCompositeGridMap,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.015,
+      roughness: 0.38,
+      metalness: 0.28,
+      envMapIntensity: 1.25,
+    }),
+  );
+  const alNoorDarkSlateParapet = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x35424e,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.014,
+      roughness: 0.42,
+      metalness: 0.26,
+      envMapIntensity: 1.2,
+    }),
+  );
+  const alNoorTealBalconyGlass = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.tealBalconyGlassMap,
+      roughness: 0.15,
+      metalness: 0.36,
+      envMapIntensity: 1.4,
+    }),
   );
   const alNoorConservatoryGlass = reg(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.alNoorConservatoryGlassMap,
-      roughness: 0.16,
-      metalness: 0.42,
+      roughness: 0.12,
+      metalness: 0.46,
+      envMapIntensity: 1.5,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
@@ -418,22 +514,107 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
 
+  const whiteCompositeGrid = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.whiteCompositeGridMap,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.015,
+      roughness: 0.5,
+      metalness: 0.14,
+      envMapIntensity: 1.15,
+    }),
+  );
+  const silverCompositeGrid = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.silverCompositeGridMap,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.015,
+      roughness: 0.44,
+      metalness: 0.28,
+      envMapIntensity: 1.22,
+    }),
+  );
+  const emeraldRibbonGlass = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.emeraldRibbonGlassMap,
+      roughness: 0.12,
+      metalness: 0.42,
+      envMapIntensity: 1.45,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+  const sapphireCurtainWall = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.sapphireCurtainWallMap,
+      roughness: 0.09,
+      metalness: 0.5,
+      envMapIntensity: 1.55,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+    }),
+  );
+  const bronzeBalconyGlass = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x61493a,
+      roughness: 0.14,
+      metalness: 0.34,
+      transparent: true,
+      opacity: 0.78,
+      envMapIntensity: 1.35,
+    }),
+  );
+  const rooftopConcrete = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.rooftopConcreteMap,
+      bumpMap: textures.stuccoBump,
+      bumpScale: 0.025,
+      roughness: 0.9,
+      metalness: 0.02,
+    }),
+  );
+  const acCondenserUnit = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.acCondenserFrontMap,
+      roughness: 0.52,
+      metalness: 0.22,
+    }),
+  );
+  const rooftopPoolWater = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.rooftopPoolMosaicMap,
+      roughness: 0.16,
+      metalness: 0.18,
+      envMapIntensity: 1.4,
+    }),
+  );
+
   const darAlSahilPanel = reg(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.darAlSahilPanelMap,
-      roughness: 0.42,
-      metalness: 0.28,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.012,
+      roughness: 0.4,
+      metalness: 0.3,
     }),
   );
   const darAlSahilOchreStucco = reg(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.darAlSahilOchreGridMap,
-      bumpMap: textures.stuccoBump,
-      bumpScale: 0.018,
-      roughness: 0.78,
-      metalness: 0.04,
+      bumpMap: textures.acpPanelBump,
+      bumpScale: 0.016,
+      roughness: 0.56,
+      metalness: 0.12,
+      envMapIntensity: 1.12,
     }),
   );
   const kallosBrownStone = reg(
@@ -643,13 +824,34 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
 
   // Neighborhood Filler Massing
   const fillerLimestone = reg(
-    new THREE.MeshStandardMaterial({ color: 0xe3dac9, roughness: 0.86, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xe8e0d0,
+      map: textures.weatheredStuccoMap,
+      bumpMap: textures.stuccoBump,
+      bumpScale: 0.02,
+      roughness: 0.85,
+      metalness: 0.02,
+    }),
   );
   const fillerSandstone = reg(
-    new THREE.MeshStandardMaterial({ color: 0xd5c2a8, roughness: 0.88, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xdac8af,
+      map: textures.weatheredStuccoMap,
+      bumpMap: textures.stuccoBump,
+      bumpScale: 0.02,
+      roughness: 0.87,
+      metalness: 0.02,
+    }),
   );
   const fillerAlabaster = reg(
-    new THREE.MeshStandardMaterial({ color: 0xeae8e1, roughness: 0.82, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xefede6,
+      map: textures.weatheredStuccoMap,
+      bumpMap: textures.stuccoBump,
+      bumpScale: 0.018,
+      roughness: 0.8,
+      metalness: 0.04,
+    }),
   );
   const fillerSlateRoof = reg(
     new THREE.MeshStandardMaterial({ color: 0x6f7c88, roughness: 0.72, metalness: 0.14 }),
@@ -1059,6 +1261,12 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     jawaherBlueGlass.emissiveIntensity = isNight ? 0.38 : 0;
     alNoorCobaltGlass.emissive.setHex(isNight ? 0x99d1ff : 0x000000);
     alNoorCobaltGlass.emissiveIntensity = isNight ? 0.35 : 0;
+    alNoorConservatoryGlass.emissive.setHex(isNight ? 0x99d6ff : 0x000000);
+    alNoorConservatoryGlass.emissiveIntensity = isNight ? 0.32 : 0;
+    emeraldRibbonGlass.emissive.setHex(isNight ? 0xd9f5c8 : 0x000000);
+    emeraldRibbonGlass.emissiveIntensity = isNight ? 0.42 : 0;
+    sapphireCurtainWall.emissive.setHex(isNight ? 0x8cc6ff : 0x000000);
+    sapphireCurtainWall.emissiveIntensity = isNight ? 0.36 : 0;
     fillerGlassStrip.emissive.setHex(isNight ? 0xffd494 : 0x000000);
     fillerGlassStrip.emissiveIntensity = isNight ? 0.26 : 0;
     boulevardBillboard.emissive.setHex(isNight ? 0xffc88a : 0x000000);
@@ -1101,8 +1309,18 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     alNoorZigzagMarble,
     alNoorTileGrid,
     alNoorTealBand,
+    alNoorDarkSlateParapet,
+    alNoorTealBalconyGlass,
     alNoorConservatoryGlass,
     alNoorToLetSign,
+    whiteCompositeGrid,
+    silverCompositeGrid,
+    emeraldRibbonGlass,
+    sapphireCurtainWall,
+    bronzeBalconyGlass,
+    rooftopConcrete,
+    acCondenserUnit,
+    rooftopPoolWater,
     darAlSahilPanel,
     darAlSahilOchreStucco,
     kallosBrownStone,

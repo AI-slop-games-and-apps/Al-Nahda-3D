@@ -150,8 +150,8 @@ export class Street2Module extends BaseStreetModule {
       shortLabel: 'Al Noor 2',
       description:
         'Street 24 facing White Stepped Substation Tower (left), Al Noor Building 2 (center), the wide open sandy space to its east, and Golden-Ochre Dar Al Sahil Building beyond.',
-      position: { x: 64, y: 16.0, z: -6 },
-      target: { x: 84, y: 16.5, z: -66 },
+      position: { x: 58, y: 18.5, z: -2 },
+      target: { x: 76, y: 12.0, z: -66 },
     },
     {
       id: 'dar_al_sahil',
@@ -327,7 +327,20 @@ export class Street2Module extends BaseStreetModule {
       layers.vehicles.add(car);
     });
 
-    // Street 35 Corner Island Trees & Lush Shade Trees East of Dar Al Sahil
+    // Parked white HiAce vans along Street 24 curb outside Al Noor 2 & Dar Al Sahil (IMG_155703 & IMG_155706)
+    const s24HiAceVans: [number, number][] = [
+      [42.5, -4.4],
+      [49.5, -4.4],
+      [4.5, 4.4],
+    ];
+    s24HiAceVans.forEach(([u, v], idx) => {
+      const pt = street24LocalToWorld(u, v);
+      const van = ctx.vehicles.createHiAceVan();
+      van.name = `street24_alnoor_hiace_${idx + 1}`;
+      van.position.set(pt.x, 0.02, pt.z);
+      van.rotation.y = Math.PI / 2 - 0.26 + (v < 0 ? 0 : Math.PI);
+      layers.vehicles.add(van);
+    });
     const innerParkTrees: [number, number, number][] = [
       [60.5, 53.0, 1.45],
       [63.5, 56.5, 1.25],

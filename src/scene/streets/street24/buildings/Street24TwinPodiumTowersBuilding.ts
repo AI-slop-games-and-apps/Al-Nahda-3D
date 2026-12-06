@@ -153,16 +153,25 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
 
       for (let f = 0; f < 10; f++) {
         const y = podH + 1.85 + f * 3.05;
+        const isUpperGlassFloor = f >= 7;
 
         for (const bx of [-6.6, 6.6]) {
-          this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, htd + 0.35);
-          this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, htd + 1.02, false);
-          this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, htd - 0.58, false);
+          if (isUpperGlassFloor) {
+            // Upper 3 stories feature gridded blue-teal curtain-wall corner glass bays (IMG_155721 & IMG_155724)
+            this.addBox(ctx, t, 5.7, 2.35, 0.34, mats.alNoorConservatoryGlass, bx, y + 0.05, htd + 0.18, false);
+            this.addBox(ctx, t, 5.9, 0.36, 0.55, mats.damasIvoryStucco, bx, y - 1.15, htd + 0.24);
+            this.addBox(ctx, t, 5.7, 2.35, 0.34, mats.alNoorConservatoryGlass, bx, y + 0.05, -htd - 0.18, false);
+            this.addBox(ctx, t, 5.9, 0.36, 0.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.24);
+          } else {
+            this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, htd + 0.35);
+            this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, htd + 1.02, false);
+            this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, htd - 0.58, false);
 
-          // Mirror balconies onto North (-z) Amman St facade
-          this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.35);
-          this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, -htd - 1.02, false);
-          this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, -htd + 0.58, false);
+            // Mirror balconies onto North (-z) Amman St facade
+            this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.35);
+            this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, -htd - 1.02, false);
+            this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, -htd + 0.58, false);
+          }
         }
 
         const bowSlab = new THREE.Mesh(bowSlabGeo, mats.damasIvoryStucco);
@@ -203,6 +212,11 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
 
       const roofY = podH + towerH;
       this.addBox(ctx, t, tw + 0.7, 1.15, td + 0.7, mats.damasIvoryStucco, 0, roofY + 0.55, 0);
+      this.addBox(ctx, t, tw - 0.2, 0.14, td - 0.2, mats.rooftopConcrete, 0, roofY + 1.15, 0, false);
+      this.addBox(ctx, t, 7.4, 2.2, 6.2, mats.damasIvoryStucco, 0, roofY + 2.1, 0);
+      for (const acX of [-6.2, -4.4, 4.4, 6.2]) {
+        this.addBox(ctx, t, 0.9, 0.68, 0.4, mats.acCondenserUnit, acX, roofY + 1.52, 5.4, false);
+      }
 
       const southCrown = new THREE.Mesh(southCrownGeo, mats.damasIvoryStucco);
       southCrown.rotation.x = Math.PI / 2;

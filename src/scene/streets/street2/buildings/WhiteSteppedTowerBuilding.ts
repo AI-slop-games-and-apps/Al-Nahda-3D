@@ -9,8 +9,12 @@ const WHITE_STEPPED_POS = street24LocalToWorld(-14.2, -21.5);
 
 /**
  * White Stepped Substation Tower — Street 2 North Avenue (west of Al Noor Building 2).
- * 3-tier wedding-cake stepped off-white composite tile panel grid tower with
- * central charcoal-grey recessed balcony channel, rooftop drum, and under-podium louvered substation.
+ * Modeled directly from reference photography (IMG_155709 & IMG_155712):
+ * - Forecourt 1-story white flat-roofed DEWA substation pavilion with white louvered double doors
+ * - Shaded open-pilotis ground-floor car parking undercroft with square white columns & right boom barrier
+ * - 3-tier wedding-cake stepped off-white square ACP tower with cool dove-grey horizontal spandrel bands,
+ *   twin-column dark-grey central recessed balcony stack (split by a central vertical pier),
+ *   Tier-2 cantilevered corner mini-balconies, and curved penthouse colonnade drum terrace
  */
 export class WhiteSteppedTowerBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
@@ -20,7 +24,7 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
     street: 'street2',
     category: 'building',
     summary:
-      '13-story crisp white gridded residential tower with curved silver balconies, under-podium white louvered electrical substation, and barrier ramp.',
+      '13-story crisp off-white 3-tier stepped ACP residential tower west of Al Noor 2 with dove-grey spandrel bands, twin-bay central recessed balcony channel, forecourt white DEWA substation pavilion, open pilotis parking, and curved penthouse colonnade.',
     position: { x: WHITE_STEPPED_POS.x, y: 0, z: WHITE_STEPPED_POS.z },
     rotationY: -0.26,
     bounds: { x: 22, y: 42, z: 18 },
@@ -32,106 +36,140 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
     const mats = ctx.materials;
     const w = 21.4;
     const d = 17.6;
-    const podiumH = 4.6;
+    const podiumH = 4.5;
 
-    // Ground-floor dark under-podium car parking core + right-side perimeter columns
-    this.addBox(ctx, group, w - 1.2, podiumH, d - 1.0, mats.trioDarkGranite, 0.5, podiumH / 2, -0.4);
-    for (const px of [0.6, 4.8, 9.9]) {
-      this.addBox(ctx, group, 1.1, podiumH, 1.1, mats.alNoorWhiteCladding, px, podiumH / 2, d / 2 - 0.55);
+    // 1. Shaded Open-Pilotis Ground-Floor Car Parking Undercroft + White Structural Columns (IMG_155709)
+    this.addBox(ctx, group, w - 1.6, podiumH, d - 2.4, mats.trioDarkGranite, 0.4, podiumH / 2, -1.0);
+    for (const px of [-9.8, -5.0, -0.2, 4.8, 9.8]) {
+      this.addBox(ctx, group, 0.92, podiumH, 0.92, mats.alNoorWhiteCladding, px, podiumH / 2, d / 2 - 1.55);
     }
 
-    // White louvered electrical substation tucked cleanly under the front-left ground podium (flush with facade)
-    this.addBox(ctx, group, 10.4, 4.4, 5.4, mats.alNoorWhiteCladding, -5.1, 2.2, d / 2 - 2.75);
-    for (const lx of [-8.2, -5.1, -2.0]) {
-      this.addBox(ctx, group, 2.3, 2.9, 0.2, mats.louverDoor, lx, 1.8, d / 2 + 0.02, false);
+    // Standalone Forecourt 1-Story White Flat-Roofed DEWA Substation Pavilion on Front-Left (IMG_155709)
+    const subX = -5.4;
+    const subZ = d / 2 - 1.45;
+    this.addBox(ctx, group, 10.6, 3.85, 4.8, mats.alNoorWhiteCladding, subX, 1.92, subZ);
+    this.addBox(ctx, group, 10.9, 0.24, 5.1, mats.silverCompositeGrid, subX, 3.96, subZ);
+    this.addBox(ctx, group, 10.3, 0.1, 4.5, mats.rooftopConcrete, subX, 4.1, subZ, false);
+    for (const lx of [-8.4, -4.6]) {
+      this.addBox(ctx, group, 2.6, 2.55, 0.18, mats.louverDoor, lx, 1.5, subZ + 2.42, false);
     }
+    this.addBox(ctx, group, 1.4, 2.1, 0.16, mats.louverDoor, -1.6, 1.45, subZ + 2.42, false);
 
-    // Right-side concrete parking entrance apron & barrier gate tucked cleanly behind sidewalk
-    this.addBox(ctx, group, 4.8, 0.24, 3.2, mats.compoundWallConcrete, 7.4, 0.12, d / 2 - 0.4);
-    this.addBox(ctx, group, 0.35, 1.15, 0.35, mats.barrierRed, 5.2, 0.58, d / 2 + 0.35);
-    this.addBox(ctx, group, 4.2, 0.09, 0.09, mats.barrierWhite, 7.4, 0.98, d / 2 + 0.35, false);
+    // Right-side concrete parking entrance apron, low white boundary wall & boom barrier (IMG_155709)
+    this.addBox(ctx, group, 5.2, 0.18, 3.4, mats.compoundWallConcrete, 7.2, 0.09, d / 2 - 0.4);
+    this.addBox(ctx, group, 3.8, 1.45, 0.35, mats.alNoorWhiteCladding, 3.2, 0.72, d / 2 + 0.55);
+    this.addBox(ctx, group, 0.32, 1.1, 0.32, mats.barrierRed, 5.3, 0.55, d / 2 + 0.45);
+    this.addBox(ctx, group, 3.9, 0.09, 0.09, mats.barrierWhite, 7.3, 0.95, d / 2 + 0.45, false);
 
-    // 3-tier wedding-cake stepped off-white panel-grid tower
+    // 2. Three-Tier Wedding-Cake Stepped Off-White Square ACP Panel Tower (IMG_155709)
     const tiers = [
-      { y0: podiumH, floors: 4, tw: 21.4, td: 17.2 },
-      { y0: podiumH + 11.6, floors: 4, tw: 19.8, td: 16.0 },
-      { y0: podiumH + 23.2, floors: 4, tw: 17.6, td: 14.6 },
+      { y0: podiumH, floors: 4, tw: 21.4, td: 16.8, cornerBalconies: false },
+      { y0: podiumH + 11.4, floors: 5, tw: 19.4, td: 15.6, cornerBalconies: true },
+      { y0: podiumH + 25.65, floors: 4, tw: 17.0, td: 14.2, cornerBalconies: false },
     ];
 
     for (const tier of tiers) {
-      const th = tier.floors * 2.9;
+      const fH = 2.85;
+      const th = tier.floors * fH;
       const midY = tier.y0 + th / 2;
-      const fz = tier.td / 2 - 0.3;
+      const fz = tier.td / 2 - 0.6;
 
-      this.addBox(ctx, group, tier.tw, th, tier.td, mats.alNoorTileGrid, 0, midY, -0.3);
-      this.addBox(ctx, group, tier.tw + 0.45, 0.38, tier.td + 0.45, mats.alNoorWhiteCladding, 0, tier.y0 + th, -0.3);
-      this.addBox(ctx, group, 5.4, th - 0.1, 0.48, mats.trioAluminum, 0, midY, fz - 0.06, false);
+      // Main crisp off-white square ACP panel mass + dove-grey horizontal tier spandrel bands
+      this.addBox(ctx, group, tier.tw, th, tier.td, mats.whiteCompositeGrid, 0, midY, -0.6);
+      this.addBox(ctx, group, tier.tw + 0.16, 0.62, tier.td + 0.16, mats.silverCompositeGrid, 0, tier.y0 + 0.31, -0.6, false);
+      this.addBox(ctx, group, tier.tw + 0.38, 0.46, tier.td + 0.38, mats.silverCompositeGrid, 0, tier.y0 + th - 0.18, -0.6);
+
+      // Central recessed dark-grey double balcony channel + central vertical dividing pier (IMG_155709)
+      this.addBox(ctx, group, 6.2, th - 0.1, 0.75, mats.trioDarkGranite, 0, midY, fz - 0.25, false);
+      this.addBox(ctx, group, 0.52, th + 0.1, 0.85, mats.silverCompositeGrid, 0, midY, fz - 0.05);
 
       for (let f = 0; f < tier.floors; f++) {
-        const y = tier.y0 + f * 2.9 + 1.45;
-        this.addBox(ctx, group, 5.2, 0.24, 0.95, mats.alNoorSlateBand, 0, y - 1.15, fz + 0.25, false);
-        this.addBox(ctx, group, 5.1, 0.85, 0.1, mats.darkIronLattice, 0, y - 0.62, fz + 0.66, false);
-        this.addBox(ctx, group, 4.2, 1.55, 0.2, mats.trioBlueGlass, 0, y + 0.1, fz + 0.08, false);
+        const y = tier.y0 + f * fH + 1.42;
 
-        const outerX = tier.tw / 2 - 1.9;
-        const innerX = 4.6;
-        for (const wx of [-outerX, -innerX, innerX, outerX]) {
-          this.addBox(ctx, group, 1.55, 1.45, 0.2, mats.trioBlueGlass, wx, y + 0.05, fz + 0.06, false);
-          this.addBox(ctx, group, 1.55, 1.45, 0.2, mats.trioBlueGlass, wx, y + 0.05, -tier.td / 2 - 0.36, false);
+        // Subtle mid-tier horizontal dove-grey band every 2nd floor
+        if (f === 2) {
+          this.addBox(ctx, group, tier.tw + 0.12, 0.42, tier.td + 0.12, mats.silverCompositeGrid, 0, tier.y0 + f * fH, -0.6, false);
         }
 
+        // Twin left & right central recessed balconies (-1.62 and +1.62) with silver slabs & dark railings
+        for (const bx of [-1.62, 1.62]) {
+          this.addBox(ctx, group, 2.68, 0.24, 1.05, mats.silverCompositeGrid, bx, y - 1.12, fz + 0.16, false);
+          this.addBox(ctx, group, 2.62, 0.86, 0.1, mats.darkIronLattice, bx, y - 0.58, fz + 0.64, false);
+          this.addBox(ctx, group, 2.15, 1.62, 0.18, mats.trioBlueGlass, bx, y + 0.08, fz - 0.12, false);
+        }
+
+        // Flanking paired square casement windows on left & right wings
+        const outerX = tier.tw / 2 - 1.85;
+        const innerX = 4.95;
+        for (const wx of [-outerX, -innerX, innerX, outerX]) {
+          this.addBox(ctx, group, 1.42, 1.32, 0.2, mats.trioBlueGlass, wx, y + 0.06, fz + 0.05, false);
+          this.addBox(ctx, group, 1.42, 1.32, 0.2, mats.trioBlueGlass, wx, y + 0.06, -tier.td / 2 - 0.65, false);
+        }
+
+        // Tier-2 signature cantilevered corner mini-balconies on West & East edges (IMG_155709)
+        if (tier.cornerBalconies && f < 4) {
+          for (const sx of [-1, 1]) {
+            const cbx = sx * (tier.tw / 2 - 0.55);
+            this.addBox(ctx, group, 1.45, 0.22, 1.35, mats.silverCompositeGrid, cbx, y - 1.08, fz + 0.45, false);
+            this.addBox(ctx, group, 1.4, 0.82, 0.09, mats.darkIronLattice, cbx, y - 0.56, fz + 1.08, false);
+          }
+        }
+
+        // Side flank windows
         for (const sx of [-1, 1]) {
-          for (const sz of [-4.2, -1.0, 2.2, 5.0]) {
-            this.addBox(ctx, group, 0.2, 1.35, 1.75, mats.trioBlueGlass, sx * (tier.tw / 2 + 0.05), y + 0.05, sz, false);
+          for (const sz of [-4.6, -1.4, 1.8, 4.6]) {
+            this.addBox(ctx, group, 0.2, 1.28, 1.55, mats.trioBlueGlass, sx * (tier.tw / 2 + 0.05), y + 0.06, sz, false);
           }
         }
       }
     }
 
-    // Rooftop mechanical crown, circular penthouse drum & dramatic sloped triangular Amman St spire
-    const roofY = podiumH + 34.8;
-    this.addBox(ctx, group, 18.0, 0.9, 15.0, mats.alNoorWhiteCladding, 0, roofY + 0.45, -0.3);
-    this.addCylinder(ctx, group, 4.6, 4.6, 2.8, mats.alNoorTileGrid, -1.2, roofY + 2.2, -1.0, 20);
-    this.addBox(ctx, group, 7.2, 2.9, 6.4, mats.alNoorWhiteCladding, 3.2, roofY + 2.25, -1.2);
+    // 3. Rooftop Terrace, Curved Semi-Circular Penthouse Colonnade Drum & Mechanical Crown (IMG_155709 & IMG_155712)
+    const roofY = podiumH + 37.05;
+    this.addBox(ctx, group, 17.4, 0.72, 14.6, mats.alNoorWhiteCladding, 0, roofY + 0.36, -0.6);
+    this.addBox(ctx, group, 16.6, 0.14, 13.8, mats.rooftopConcrete, 0, roofY + 0.75, -0.6, false);
 
-    // Signature sloped triangular rooftop spire facing Amman St
-    const spireShape = new THREE.Shape();
-    spireShape.moveTo(-7.8, 0);
-    spireShape.lineTo(7.8, 0);
-    spireShape.lineTo(-4.8, 7.8);
-    spireShape.closePath();
-    const spireGeo = ctx.geometries.trackUnique(
-      new THREE.ExtrudeGeometry(spireShape, { depth: 1.4, bevelEnabled: false }),
-    );
-    const spireMesh = new THREE.Mesh(spireGeo, mats.alNoorWhiteCladding);
-    spireMesh.position.set(0, roofY + 0.8, -7.8);
-    spireMesh.castShadow = true;
-    group.add(spireMesh);
+    // Semi-circular colonnaded penthouse drum on upper-west roof + rectangular louvered mechanical crown
+    this.addCylinder(ctx, group, 4.8, 4.8, 2.35, mats.whiteCompositeGrid, -2.2, roofY + 1.9, -0.8, 20);
+    this.addCylinder(ctx, group, 5.15, 5.15, 0.26, mats.alNoorWhiteCladding, -2.2, roofY + 3.15, -0.8, 20);
+    for (let a = 0; a < 7; a++) {
+      const ang = Math.PI * 0.65 + (a / 6) * Math.PI * 1.1;
+      this.addCylinder(
+        ctx,
+        group,
+        0.16,
+        0.16,
+        2.3,
+        mats.alNoorWhiteCladding,
+        -2.2 + Math.cos(ang) * 4.95,
+        roofY + 1.9,
+        -0.8 + Math.sin(ang) * 4.95,
+        8,
+        false,
+      );
+    }
+    this.addBox(ctx, group, 7.6, 2.65, 6.2, mats.alNoorWhiteCladding, 2.2, roofY + 2.05, -1.0);
+    this.addBox(ctx, group, 6.2, 1.45, 4.8, mats.silverCompositeGrid, 0.4, roofY + 4.05, -1.0);
+    for (const acX of [-4.2, -1.4, 2.4, 4.8]) {
+      this.addBox(ctx, group, 0.88, 0.66, 0.38, mats.acCondenserUnit, acX, roofY + 1.12, 5.3, false);
+    }
 
-    // Cobalt-blue horizontal architectural spandrel bands & lower curved blue-glass bay on North (-z) Amman St face
+    // Cobalt-blue horizontal spandrel bands & lower curved blue-glass bay on North (-Z) Amman St face
     for (let b = 0; b < 11; b++) {
       const by = podiumH + 2.2 + b * 3.0;
-      const bw = b < 4 ? 21.5 : b < 8 ? 19.9 : 17.7;
-      const bz = b < 4 ? -8.98 : b < 8 ? -8.38 : -7.68;
+      const bw = b < 4 ? 21.5 : b < 9 ? 19.5 : 17.1;
+      const bz = b < 4 ? -9.05 : b < 9 ? -8.45 : -7.75;
       this.addBox(ctx, group, bw, 0.72, 0.22, mats.alNoorCobaltGlass, 0, by, bz, false);
     }
 
-    // Lower curved reflective blue-glass bay on North (-z) & West (-x) corner
     const northGlassCurveGeo = ctx.geometries.trackUnique(
       new THREE.CylinderGeometry(3.8, 3.8, 12.6, 18, 1, false, Math.PI * 0.55, Math.PI * 0.9),
     );
     const northGlassCurve = new THREE.Mesh(northGlassCurveGeo, mats.alNoorCobaltGlass);
-    northGlassCurve.position.set(-4.2, podiumH + 6.4, -7.6);
+    northGlassCurve.position.set(-4.2, podiumH + 6.4, -7.8);
     group.add(northGlassCurve);
 
-    const westGlassCurveGeo = ctx.geometries.trackUnique(
-      new THREE.CylinderGeometry(3.4, 3.4, 24.0, 18, 1, false, Math.PI, Math.PI),
-    );
-    const westGlassCurve = new THREE.Mesh(westGlassCurveGeo, mats.alNoorCobaltGlass);
-    westGlassCurve.position.set(-10.1, podiumH + 12.2, -0.8);
-    group.add(westGlassCurve);
-
-    // Ground-floor Amman St (-z) storefront: bright green PAK SARGODHA RESTAURANT
+    // 4. Ground-Floor Amman St (-Z) Storefront: Bright Green PAK SARGODHA RESTAURANT
     const pakSargodhaMat = ctx.signage.getOrCreate('white_stepped_pak_sargodha_sign', {
       width: 768,
       height: 160,
@@ -154,8 +192,8 @@ export class WhiteSteppedTowerBuilding extends BaseBuilding {
         c.fillText('PAK SARGODHA RESTAURANT', cw / 2, 108);
       },
     });
-    this.addBox(ctx, group, 14.4, 1.55, 0.4, mats.trioDarkGranite, 1.2, 3.85, -d / 2 - 0.15);
-    this.addPlane(ctx, group, 14.0, 1.4, pakSargodhaMat, 1.2, 3.85, -d / 2 - 0.38, Math.PI);
-    this.addBox(ctx, group, 13.4, 2.75, 0.24, mats.palmInteriorGlow, 1.2, 1.55, -d / 2 - 0.12, false);
+    this.addBox(ctx, group, 14.4, 1.55, 0.4, mats.trioDarkGranite, 1.2, 3.75, -d / 2 - 0.15);
+    this.addPlane(ctx, group, 14.0, 1.4, pakSargodhaMat, 1.2, 3.75, -d / 2 - 0.38, Math.PI);
+    this.addBox(ctx, group, 13.4, 2.65, 0.24, mats.palmInteriorGlow, 1.2, 1.5, -d / 2 - 0.12, false);
   }
 }

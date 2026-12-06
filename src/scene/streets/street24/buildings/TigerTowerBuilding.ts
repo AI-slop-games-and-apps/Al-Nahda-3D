@@ -89,12 +89,15 @@ export class TigerTowerBuilding extends BaseBuilding {
         c.fill();
         c.restore();
 
-        // Bold TIGER lettering
+        // Bold bilingual TIGER / تايجر lettering matching IMG_155703 & IMG_155706
         c.fillStyle = '#0f172a';
-        c.font = '900 84px sans-serif';
+        c.font = '900 58px sans-serif';
         c.textAlign = 'left';
         c.textBaseline = 'middle';
-        c.fillText('TIGER', 178, ch / 2 + 4);
+        c.fillText('TIGER', 164, ch / 2 + 6);
+        c.font = '900 52px serif';
+        c.textAlign = 'right';
+        c.fillText('تايجر', cw - 24, ch / 2 + 4);
       },
     });
 
@@ -288,8 +291,15 @@ export class TigerTowerBuilding extends BaseBuilding {
     this.addPlane(ctx, group, 1.24, 1.24, roundPharmacyMat, hw + 1.35, 4.2, -9.94, Math.PI);
     this.addPlane(ctx, group, 1.24, 1.24, roundPharmacyMat, hw + 1.35, 4.2, -9.66, 0);
 
-    // 3. Main 14-story cool metallic-silver & ivory residential tower shaft
-    this.addBox(ctx, group, w, towerH, d, mats.alNoorTileGrid, 0, podiumH + towerH / 2, 0);
+    // 3. Main 14-story deep sapphire reflective curtain-wall & silver-striped residential tower shaft (IMG_155703 & IMG_155706)
+    this.addBox(ctx, group, w, towerH, d, mats.sapphireCurtainWall, 0, podiumH + towerH / 2, 0);
+
+    // Horizontal silver-white spandrel bands along South & West curtain-wall flanks (IMG_155703)
+    for (let s = 0; s < 13; s++) {
+      const sy = podiumH + 1.4 + s * 2.95;
+      this.addBox(ctx, group, 11.4, 0.46, 0.24, mats.alNoorWhiteCladding, -5.8, sy, hd + 0.06, false);
+      this.addBox(ctx, group, 0.24, 0.46, d - 1.6, mats.alNoorWhiteCladding, -hw - 0.06, sy, 0, false);
+    }
 
     // Corner vertical silver aluminum cladding piers
     for (const cx of [-hw + 0.7, hw - 0.7]) {
@@ -360,11 +370,14 @@ export class TigerTowerBuilding extends BaseBuilding {
     this.addBox(ctx, group, w + 0.8, 1.8, d + 0.8, mats.alNoorWhiteCladding, 0, roofY + 0.9, 0);
     this.addBox(ctx, group, w - 5.0, 2.8, d - 5.0, mats.alNoorSlateBand, 0, roofY + 2.8, 0);
 
-    // Large rooftop TIGER signboards on North (-z) Roundabout face & East (+x) 19A St face
+    // Large rooftop TIGER تايجر signboards on North (-z), East (+x), and South (+z facing Al Noor 2 & Park, IMG_155703)
     this.addBox(ctx, group, 14.4, 3.6, 0.55, mats.alNoorWhiteCladding, 0, roofY + 2.5, -hd - 0.18);
     this.addPlane(ctx, group, 13.8, 3.3, tigerCrownSignMat, 0, roofY + 2.5, -hd - 0.48, Math.PI);
 
     this.addBox(ctx, group, 0.55, 3.4, 12.6, mats.alNoorWhiteCladding, hw + 0.18, roofY + 2.4, 0);
     this.addPlane(ctx, group, 12.0, 3.1, tigerCrownSignMat, hw + 0.48, roofY + 2.4, 0, Math.PI / 2);
+
+    this.addBox(ctx, group, 14.4, 3.4, 0.55, mats.alNoorWhiteCladding, 0, roofY + 2.4, hd + 0.18);
+    this.addPlane(ctx, group, 13.8, 3.1, tigerCrownSignMat, 0, roofY + 2.4, hd + 0.48, 0);
   }
 }

@@ -883,16 +883,27 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
 
     group.add(courtsGroup);
 
-    // 5. Cream louvered DEWA substation (PK 5364) + 33 St jersey barriers
+    // 5. Precast Concrete DEWA Park Substation (PK 5364, IMG_155706 & IMG_155709) + 33 St jersey barriers
     const pk5364 = new THREE.Group();
     pk5364.name = 'ParkDewaSubstation_PK5364';
     pk5364.position.set(-22.2, 0.16, -26.8);
     pk5364.rotation.y = -0.26;
-    this.addBox(ctx, pk5364, 5.4, 3.1, 4.2, mats.compoundWallConcrete, 0, 1.55, 0);
-    this.addBox(ctx, pk5364, 5.7, 0.28, 4.5, mats.alNoorWhiteCladding, 0, 3.22, 0);
-    for (const lx of [-1.5, 0, 1.5]) {
-      this.addBox(ctx, pk5364, 1.15, 1.65, 0.14, mats.louverDoor, lx, 1.35, 2.12, false);
-      this.addBox(ctx, pk5364, 1.15, 1.65, 0.14, mats.louverDoor, lx, 1.35, -2.12, false);
+    // Plinth, recessed precast concrete body, corner pilasters & overhanging roof slab
+    this.addBox(ctx, pk5364, 5.9, 0.24, 4.7, mats.alNoorSlateBand, 0, 0.12, 0);
+    this.addBox(ctx, pk5364, 5.4, 3.05, 4.2, mats.compoundWallConcrete, 0, 1.72, 0);
+    for (const px of [-2.55, -0.85, 0.85, 2.55]) {
+      this.addBox(ctx, pk5364, 0.34, 3.05, 4.34, mats.damasIvoryStucco, px, 1.72, 0, false);
+    }
+    this.addBox(ctx, pk5364, 5.85, 0.28, 4.65, mats.damasIvoryStucco, 0, 3.36, 0);
+    this.addBox(ctx, pk5364, 5.3, 0.1, 4.1, mats.rooftopConcrete, 0, 3.52, 0, false);
+    // Twin raised precast concrete transformer roof hatches (visible from balcony in IMG_155706 & IMG_155709)
+    for (const hx of [-1.35, 1.35]) {
+      this.addBox(ctx, pk5364, 1.85, 0.26, 2.6, mats.compoundWallConcrete, hx, 3.66, 0, false);
+      this.addBox(ctx, pk5364, 1.98, 0.08, 2.74, mats.damasIvoryStucco, hx, 3.82, 0, false);
+    }
+    for (const lx of [-1.65, 0, 1.65]) {
+      this.addBox(ctx, pk5364, 1.18, 1.72, 0.14, mats.louverDoor, lx, 1.42, 2.12, false);
+      this.addBox(ctx, pk5364, 1.18, 1.72, 0.14, mats.louverDoor, lx, 1.42, -2.12, false);
     }
     group.add(pk5364);
 

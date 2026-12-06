@@ -59,6 +59,22 @@ export interface BaseTextureSet {
   speed60SignMap: THREE.CanvasTexture;
   boulevardBillboardMap: THREE.CanvasTexture;
 
+  acpPanelBump: THREE.CanvasTexture;
+  whiteCompositeGridMap: THREE.CanvasTexture;
+  silverCompositeGridMap: THREE.CanvasTexture;
+  tealCompositeGridMap: THREE.CanvasTexture;
+  tealBalconyGlassMap: THREE.CanvasTexture;
+  blueCasementWindowMap: THREE.CanvasTexture;
+  greenCasementWindowMap: THREE.CanvasTexture;
+  emeraldRibbonGlassMap: THREE.CanvasTexture;
+  brownCasementWindowMap: THREE.CanvasTexture;
+  sapphireCurtainWallMap: THREE.CanvasTexture;
+  weatheredStuccoMap: THREE.CanvasTexture;
+  rooftopConcreteMap: THREE.CanvasTexture;
+  acCondenserFrontMap: THREE.CanvasTexture;
+  rooftopPoolMosaicMap: THREE.CanvasTexture;
+  greenBarrelRoofTileMap: THREE.CanvasTexture;
+
   dispose: () => void;
 }
 
@@ -162,22 +178,22 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
     return t;
   };
 
-  // 1. Sun-bleached Dubai Asphalt Road (albedo + bump)
+  // 1. Rich Sunlit Dubai Asphalt Road (albedo + bump matching Street 24 reference photos)
   const [asphaltC, asphaltCtx] = makeCanvas(512, 512);
   const [asphaltBumpC, asphaltBumpCtx] = makeCanvas(512, 512);
-  asphaltCtx.fillStyle = '#5c5f63';
+  asphaltCtx.fillStyle = '#40444a';
   asphaltCtx.fillRect(0, 0, 512, 512);
   asphaltBumpCtx.fillStyle = '#808080';
   asphaltBumpCtx.fillRect(0, 0, 512, 512);
 
   const tireGrad = asphaltCtx.createLinearGradient(0, 0, 512, 0);
-  tireGrad.addColorStop(0.0, 'rgba(190,178,158,0.22)');
-  tireGrad.addColorStop(0.14, 'rgba(55,58,62,0.16)');
-  tireGrad.addColorStop(0.28, 'rgba(42,45,48,0.22)');
-  tireGrad.addColorStop(0.5, 'rgba(110,112,114,0.06)');
-  tireGrad.addColorStop(0.72, 'rgba(42,45,48,0.22)');
-  tireGrad.addColorStop(0.86, 'rgba(55,58,62,0.16)');
-  tireGrad.addColorStop(1.0, 'rgba(190,178,158,0.22)');
+  tireGrad.addColorStop(0.0, 'rgba(182,170,150,0.20)');
+  tireGrad.addColorStop(0.14, 'rgba(44,47,52,0.22)');
+  tireGrad.addColorStop(0.28, 'rgba(30,33,38,0.28)');
+  tireGrad.addColorStop(0.5, 'rgba(84,88,94,0.08)');
+  tireGrad.addColorStop(0.72, 'rgba(30,33,38,0.28)');
+  tireGrad.addColorStop(0.86, 'rgba(44,47,52,0.22)');
+  tireGrad.addColorStop(1.0, 'rgba(182,170,150,0.20)');
   asphaltCtx.fillStyle = tireGrad;
   asphaltCtx.fillRect(0, 0, 512, 512);
 
@@ -186,22 +202,22 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   const asphaltBumpImg = asphaltBumpCtx.getImageData(0, 0, 512, 512);
   const asphaltData = asphaltImg.data;
   const asphaltBumpData = asphaltBumpImg.data;
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 12000; i++) {
     const x = randAsphalt() * 512;
     const y = randAsphalt() * 512;
-    const v = (72 + randAsphalt() * 56) | 0;
-    blendImageDataRect(asphaltData, 512, 512, x, y, 2, 2, v, v, v - 2, 0.34);
-    const b = (90 + randAsphalt() * 80) | 0;
+    const v = (50 + randAsphalt() * 52) | 0;
+    blendImageDataRect(asphaltData, 512, 512, x, y, 2, 2, v, v + 1, v + 3, 0.36);
+    const b = (84 + randAsphalt() * 88) | 0;
     fillImageDataRect(asphaltBumpData, 512, 512, x, y, 2, 2, b, b, b);
   }
   asphaltCtx.putImageData(asphaltImg, 0, 0);
   asphaltBumpCtx.putImageData(asphaltBumpImg, 0, 0);
 
-  asphaltCtx.fillStyle = 'rgba(232, 224, 198, 0.72)';
+  asphaltCtx.fillStyle = 'rgba(236, 232, 218, 0.78)';
   asphaltCtx.fillRect(251, 36, 10, 170);
   asphaltCtx.fillRect(251, 290, 10, 170);
 
-  asphaltCtx.fillStyle = 'rgba(235, 232, 222, 0.45)';
+  asphaltCtx.fillStyle = 'rgba(235, 232, 222, 0.44)';
   asphaltCtx.fillRect(18, 0, 6, 512);
   asphaltCtx.fillRect(488, 0, 6, 512);
 
@@ -284,18 +300,24 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   const corrugatedMetalMap = track(finalizeTexture(corrC, true, aniso, 12, 1));
   const corrugatedMetalBump = track(finalizeTexture(corrBumpC, false, aniso, 12, 1));
 
-  // 5. Fine Architectural Stucco Bump Map
-  const [stuccoC, stuccoCtx] = makeCanvas(256, 256);
+  // 5. Multi-Scale Architectural Stucco Plaster Bump Map
+  const [stuccoC, stuccoCtx] = makeCanvas(512, 512);
   stuccoCtx.fillStyle = '#808080';
-  stuccoCtx.fillRect(0, 0, 256, 256);
+  stuccoCtx.fillRect(0, 0, 512, 512);
   const randStucco = seededRand(404);
-  const stuccoImg = stuccoCtx.getImageData(0, 0, 256, 256);
+  const stuccoImg = stuccoCtx.getImageData(0, 0, 512, 512);
   const stuccoData = stuccoImg.data;
-  for (let i = 0; i < 6500; i++) {
-    const x = randStucco() * 256;
-    const y = randStucco() * 256;
-    const v = (108 + randStucco() * 44) | 0;
-    fillImageDataRect(stuccoData, 256, 256, x, y, 2, 2, v, v, v);
+  for (let i = 0; i < 3200; i++) {
+    const x = randStucco() * 512;
+    const y = randStucco() * 512;
+    const v = (114 + randStucco() * 28) | 0;
+    blendImageDataRect(stuccoData, 512, 512, x, y, 10, 8, v, v, v, 0.35);
+  }
+  for (let i = 0; i < 18000; i++) {
+    const x = randStucco() * 512;
+    const y = randStucco() * 512;
+    const v = (100 + randStucco() * 56) | 0;
+    fillImageDataRect(stuccoData, 512, 512, x, y, 2, 2, v, v, v);
   }
   stuccoCtx.putImageData(stuccoImg, 0, 0);
   const stuccoBump = track(finalizeTexture(stuccoC, false, aniso, 4, 8));
@@ -687,51 +709,88 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   pmCtx.strokeRect(4, 4, 120, 120);
   const podiumMeshGrilleMap = track(finalizeTexture(pmC, true, aniso, 2, 1));
 
-  // 25. Warm Off-White / Pale Ivory Square Composite Tile Panel Grid
-  const [tgC, tgCtx] = makeCanvas(256, 256);
-  tgCtx.fillStyle = '#ece8df';
-  tgCtx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const shade = ((row * 7 + col * 13) % 5) - 2;
-      const v = 234 + shade * 2;
-      tgCtx.fillStyle = `rgb(${v}, ${v - 4}, ${v - 11})`;
-      tgCtx.fillRect(col * 32 + 1, row * 32 + 1, 30, 30);
+  // 25. Al Noor Building 2 White & Cool-Silver Banded Square ACP Tile Panel Grid
+  const [tgC, tgCtx] = makeCanvas(512, 512);
+  tgCtx.fillStyle = '#d4dbe3';
+  tgCtx.fillRect(0, 0, 512, 512);
+  const randTg = seededRand(2501);
+  for (let row = 0; row < 16; row++) {
+    // Alternating crisp white cladding courses and distinct cool silver-grey horizontal spandrel bands (matching IMG_155706)
+    const isSilverBand = row % 4 === 1 || row % 4 === 2;
+    for (let col = 0; col < 16; col++) {
+      const jitter = Math.round((randTg() - 0.5) * 8);
+      const px = col * 32;
+      const py = row * 32;
+      if (isSilverBand) {
+        const base = 170 + jitter;
+        tgCtx.fillStyle = `rgb(${base}, ${base + 6}, ${base + 13})`;
+      } else {
+        const base = 240 + jitter;
+        tgCtx.fillStyle = `rgb(${base}, ${base + 1}, ${base + 3})`;
+      }
+      tgCtx.fillRect(px + 1, py + 1, 30, 30);
+      // Subtle top sunlit bevel highlight & bottom drip shadow on each composite panel
+      tgCtx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      tgCtx.fillRect(px + 1, py + 1, 30, 2);
+      tgCtx.fillStyle = 'rgba(54, 66, 80, 0.20)';
+      tgCtx.fillRect(px + 1, py + 29, 30, 2);
     }
   }
-  tgCtx.strokeStyle = 'rgba(120, 114, 104, 0.34)';
-  tgCtx.lineWidth = 2;
-  for (let i = 0; i <= 256; i += 32) {
+  tgCtx.strokeStyle = 'rgba(58, 70, 84, 0.64)';
+  tgCtx.lineWidth = 2.2;
+  for (let i = 0; i <= 512; i += 32) {
     tgCtx.beginPath();
     tgCtx.moveTo(i, 0);
-    tgCtx.lineTo(i, 256);
+    tgCtx.lineTo(i, 512);
     tgCtx.moveTo(0, i);
-    tgCtx.lineTo(256, i);
+    tgCtx.lineTo(512, i);
     tgCtx.stroke();
   }
-  const alNoorTileGridMap = track(finalizeTexture(tgC, true, aniso, 4, 6));
+  const alNoorTileGridMap = track(finalizeTexture(tgC, true, aniso, 3, 10));
 
-  // 26. Gridded Blue-Teal Glass Drum Conservatory Texture
-  const [cgC, cgCtx] = makeCanvas(256, 256);
-  const cgGrad = cgCtx.createLinearGradient(0, 0, 0, 256);
-  cgGrad.addColorStop(0, '#3e6274');
-  cgGrad.addColorStop(0.5, '#2b4a59');
-  cgGrad.addColorStop(1, '#1e3642');
+  // 26. Gridded Reflective Blue-Slate Glass Drum Conservatory Texture (4x5 White Aluminum Mullions)
+  const [cgC, cgCtx] = makeCanvas(512, 512);
+  const cgGrad = cgCtx.createLinearGradient(0, 0, 0, 512);
+  cgGrad.addColorStop(0.0, '#6a9ab8');
+  cgGrad.addColorStop(0.28, '#467491');
+  cgGrad.addColorStop(0.62, '#2b4f66');
+  cgGrad.addColorStop(1.0, '#1d3647');
   cgCtx.fillStyle = cgGrad;
-  cgCtx.fillRect(0, 0, 256, 256);
-  cgCtx.strokeStyle = '#d4dce0';
-  cgCtx.lineWidth = 5;
-  for (let x = 0; x <= 256; x += 32) {
-    cgCtx.beginPath();
-    cgCtx.moveTo(x, 0);
-    cgCtx.lineTo(x, 256);
-    cgCtx.stroke();
+  cgCtx.fillRect(0, 0, 512, 512);
+  // Subtle diagonal sky sheen & interior blind bands per pane
+  const randCg = seededRand(2602);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const px = c * 64;
+      const py = r * 64;
+      const blindRatio = randCg();
+      if (blindRatio > 0.55) {
+        cgCtx.fillStyle = 'rgba(220, 232, 240, 0.18)';
+        cgCtx.fillRect(px + 5, py + 5, 54, Math.round(22 + (blindRatio - 0.55) * 55));
+      } else if (blindRatio < 0.25) {
+        cgCtx.fillStyle = 'rgba(14, 28, 38, 0.26)';
+        cgCtx.fillRect(px + 5, py + 24, 54, 35);
+      }
+    }
   }
-  for (let y = 0; y <= 256; y += 42) {
-    cgCtx.beginPath();
-    cgCtx.moveTo(0, y);
-    cgCtx.lineTo(256, y);
-    cgCtx.stroke();
+  const sheenGrad = cgCtx.createLinearGradient(0, 0, 512, 380);
+  sheenGrad.addColorStop(0, 'rgba(255,255,255,0.22)');
+  sheenGrad.addColorStop(0.45, 'rgba(255,255,255,0.03)');
+  sheenGrad.addColorStop(1, 'rgba(255,255,255,0.12)');
+  cgCtx.fillStyle = sheenGrad;
+  cgCtx.fillRect(0, 0, 512, 512);
+  // Crisp extruded white-silver aluminum mullion grid with shadow line
+  for (let x = 0; x <= 512; x += 64) {
+    cgCtx.fillStyle = 'rgba(18, 32, 44, 0.55)';
+    cgCtx.fillRect(x + 3, 0, 4, 512);
+    cgCtx.fillStyle = '#e5ecf0';
+    cgCtx.fillRect(x - 3, 0, 7, 512);
+  }
+  for (let y = 0; y <= 512; y += 64) {
+    cgCtx.fillStyle = 'rgba(18, 32, 44, 0.55)';
+    cgCtx.fillRect(0, y + 3, 512, 4);
+    cgCtx.fillStyle = '#e5ecf0';
+    cgCtx.fillRect(0, y - 3, 512, 7);
   }
   const alNoorConservatoryGlassMap = track(finalizeTexture(cgC, true, aniso, 2, 1));
 
@@ -751,51 +810,65 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   tlCtx.fillText('056-7888785 · 04-266', 128, 104);
   const alNoorToLetSignMap = track(finalizeTexture(tlC, true, aniso, 1, 1, true));
 
-  // 28. Warm Golden-Ochre Panel Grid Stucco
-  const [ocC, ocCtx] = makeCanvas(256, 256);
-  ocCtx.fillStyle = '#d3bf8a';
-  ocCtx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 8; row++) {
+  // 28. Dar Al Sahil Warm Golden-Khaki / Sand-Ochre ACP Panel Grid (matching IMG_155658 & IMG_155703)
+  const [ocC, ocCtx] = makeCanvas(512, 512);
+  ocCtx.fillStyle = '#c4ae78';
+  ocCtx.fillRect(0, 0, 512, 512);
+  const randOc = seededRand(2808);
+  for (let row = 0; row < 16; row++) {
     for (let col = 0; col < 8; col++) {
-      const n = ((row * 11 + col * 5) % 5) - 2;
-      ocCtx.fillStyle = `rgb(${211 + n * 3}, ${191 + n * 3}, ${138 + n * 2})`;
-      ocCtx.fillRect(col * 32 + 1, row * 32 + 1, 30, 30);
+      const n = Math.round((randOc() - 0.5) * 10);
+      const px = col * 64;
+      const py = row * 32;
+      ocCtx.fillStyle = `rgb(${198 + n}, ${176 + n}, ${122 + Math.round(n * 0.7)})`;
+      ocCtx.fillRect(px + 1, py + 1, 62, 30);
+      ocCtx.fillStyle = 'rgba(255, 246, 218, 0.22)';
+      ocCtx.fillRect(px + 1, py + 1, 62, 2);
+      ocCtx.fillStyle = 'rgba(92, 76, 42, 0.20)';
+      ocCtx.fillRect(px + 1, py + 29, 62, 2);
     }
   }
-  ocCtx.strokeStyle = 'rgba(130, 110, 68, 0.28)';
-  ocCtx.lineWidth = 2;
-  for (let i = 0; i <= 256; i += 32) {
+  ocCtx.strokeStyle = 'rgba(96, 80, 44, 0.52)';
+  ocCtx.lineWidth = 2.2;
+  for (let x = 0; x <= 512; x += 64) {
     ocCtx.beginPath();
-    ocCtx.moveTo(i, 0);
-    ocCtx.lineTo(i, 256);
-    ocCtx.moveTo(0, i);
-    ocCtx.lineTo(256, i);
+    ocCtx.moveTo(x, 0);
+    ocCtx.lineTo(x, 512);
+    ocCtx.stroke();
+  }
+  for (let y = 0; y <= 512; y += 32) {
+    ocCtx.beginPath();
+    ocCtx.moveTo(0, y);
+    ocCtx.lineTo(512, y);
     ocCtx.stroke();
   }
   const darAlSahilOchreGridMap = track(finalizeTexture(ocC, true, aniso, 3, 5));
 
-  // 29. Light-Grey Checkerboard Concrete Promenade Pavers (Al Nahda Community Park)
-  const [ppC, ppCtx] = makeCanvas(256, 256);
-  ppCtx.fillStyle = '#c8ccce';
-  ppCtx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const isLight = (row + col) % 2 === 0;
-      const jitter = ((row * 13 + col * 7) % 5) - 2;
-      const base = isLight ? 214 : 186;
-      const v = base + jitter * 2;
-      ppCtx.fillStyle = `rgb(${v}, ${v + 1}, ${v + 2})`;
+  // 29. Dotted Pearl-Grey & Slate-Accent Concrete Promenade Pavers (Al Nahda Community Park, IMG_155706 & IMG_155709)
+  const [ppC, ppCtx] = makeCanvas(512, 512);
+  ppCtx.fillStyle = '#c7ccd1';
+  ppCtx.fillRect(0, 0, 512, 512);
+  const randPp = seededRand(2909);
+  for (let row = 0; row < 16; row++) {
+    for (let col = 0; col < 16; col++) {
+      // Rhythmic architectural dark-slate accent squares every 4th paver (shifted on alternate bands)
+      const isDarkAccent =
+        (row % 4 === 1 && col % 4 === 1) || (row % 4 === 3 && col % 4 === 3);
+      const jitter = Math.round((randPp() - 0.5) * 9);
+      const base = isDarkAccent ? 136 : (row + col) % 2 === 0 ? 210 : 198;
+      const v = base + jitter;
+      ppCtx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
       ppCtx.fillRect(col * 32 + 1, row * 32 + 1, 30, 30);
     }
   }
-  ppCtx.strokeStyle = 'rgba(110, 118, 124, 0.28)';
-  ppCtx.lineWidth = 1.5;
-  for (let i = 0; i <= 256; i += 32) {
+  ppCtx.strokeStyle = 'rgba(96, 104, 114, 0.34)';
+  ppCtx.lineWidth = 1.6;
+  for (let i = 0; i <= 512; i += 32) {
     ppCtx.beginPath();
     ppCtx.moveTo(i, 0);
-    ppCtx.lineTo(i, 256);
+    ppCtx.lineTo(i, 512);
     ppCtx.moveTo(0, i);
-    ppCtx.lineTo(256, i);
+    ppCtx.lineTo(512, i);
     ppCtx.stroke();
   }
   const parkGreyPaverMap = track(finalizeTexture(ppC, true, aniso, 0.28, 0.28));
@@ -1103,6 +1176,440 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   bbCtx.fillText('19A ST · DUBAI', 96, 234);
   const boulevardBillboardMap = track(finalizeTexture(bbC, true, aniso, 1, 1, true));
 
+  // 44. ACP Recessed Joint Bump Map (shared across square aluminum composite panel towers)
+  const [acpBC, acpBCtx] = makeCanvas(256, 256);
+  acpBCtx.fillStyle = '#d8d8d8';
+  acpBCtx.fillRect(0, 0, 256, 256);
+  acpBCtx.strokeStyle = '#303030';
+  acpBCtx.lineWidth = 3;
+  for (let i = 0; i <= 256; i += 32) {
+    acpBCtx.beginPath();
+    acpBCtx.moveTo(i, 0);
+    acpBCtx.lineTo(i, 256);
+    acpBCtx.moveTo(0, i);
+    acpBCtx.lineTo(256, i);
+    acpBCtx.stroke();
+  }
+  const acpPanelBump = track(finalizeTexture(acpBC, false, aniso, 4, 6));
+
+  // 45. Crisp Off-White Square ACP Composite Cladding Grid (White Stepped Tower & Al Gurg 212)
+  const [wcC, wcCtx] = makeCanvas(512, 512);
+  wcCtx.fillStyle = '#ecebe6';
+  wcCtx.fillRect(0, 0, 512, 512);
+  const randWc = seededRand(4501);
+  for (let r = 0; r < 16; r++) {
+    for (let c = 0; c < 16; c++) {
+      const n = Math.round((randWc() - 0.5) * 7);
+      const px = c * 32;
+      const py = r * 32;
+      wcCtx.fillStyle = `rgb(${238 + n}, ${237 + n}, ${232 + n})`;
+      wcCtx.fillRect(px + 1, py + 1, 30, 30);
+      wcCtx.fillStyle = 'rgba(255,255,255,0.28)';
+      wcCtx.fillRect(px + 1, py + 1, 30, 2);
+    }
+  }
+  wcCtx.strokeStyle = 'rgba(78, 86, 96, 0.58)';
+  wcCtx.lineWidth = 2.2;
+  for (let i = 0; i <= 512; i += 32) {
+    wcCtx.beginPath();
+    wcCtx.moveTo(i, 0);
+    wcCtx.lineTo(i, 512);
+    wcCtx.moveTo(0, i);
+    wcCtx.lineTo(512, i);
+    wcCtx.stroke();
+  }
+  const whiteCompositeGridMap = track(finalizeTexture(wcC, true, aniso, 3, 6));
+
+  // 46. Cool Metallic Silver-Grey ACP Composite Panel Grid (Al Noor Podium/Wing & Dar Al Sahil Grey Wing)
+  const [scC, scCtx] = makeCanvas(256, 256);
+  scCtx.fillStyle = '#b7bec6';
+  scCtx.fillRect(0, 0, 256, 256);
+  const randSc = seededRand(4602);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const n = Math.round((randSc() - 0.5) * 9);
+      scCtx.fillStyle = `rgb(${182 + n}, ${188 + n}, ${196 + n})`;
+      scCtx.fillRect(c * 32 + 1, r * 32 + 1, 30, 30);
+      scCtx.fillStyle = 'rgba(255,255,255,0.24)';
+      scCtx.fillRect(c * 32 + 1, r * 32 + 1, 30, 2);
+    }
+  }
+  scCtx.strokeStyle = 'rgba(64, 74, 86, 0.62)';
+  scCtx.lineWidth = 2;
+  for (let i = 0; i <= 256; i += 32) {
+    scCtx.beginPath();
+    scCtx.moveTo(i, 0);
+    scCtx.lineTo(i, 256);
+    scCtx.moveTo(0, i);
+    scCtx.lineTo(256, i);
+    scCtx.stroke();
+  }
+  const silverCompositeGridMap = track(finalizeTexture(scC, true, aniso, 2, 4));
+
+  // 47. Petrol-Teal Metallic ACP Pilaster Panel Grid (Al Noor Building 2 Vertical Bands)
+  const [tcC, tcCtx] = makeCanvas(128, 512);
+  tcCtx.fillStyle = '#2d6676';
+  tcCtx.fillRect(0, 0, 128, 512);
+  const randTc = seededRand(4703);
+  for (let r = 0; r < 16; r++) {
+    for (let c = 0; c < 4; c++) {
+      const n = Math.round((randTc() - 0.5) * 9);
+      tcCtx.fillStyle = `rgb(${43 + n}, ${101 + n}, ${117 + n})`;
+      tcCtx.fillRect(c * 32 + 1, r * 32 + 1, 30, 30);
+    }
+  }
+  tcCtx.strokeStyle = 'rgba(18, 46, 56, 0.62)';
+  tcCtx.lineWidth = 2;
+  for (let x = 0; x <= 128; x += 32) {
+    tcCtx.beginPath();
+    tcCtx.moveTo(x, 0);
+    tcCtx.lineTo(x, 512);
+    tcCtx.stroke();
+  }
+  for (let y = 0; y <= 512; y += 32) {
+    tcCtx.beginPath();
+    tcCtx.moveTo(0, y);
+    tcCtx.lineTo(128, y);
+    tcCtx.stroke();
+  }
+  const tealCompositeGridMap = track(finalizeTexture(tcC, true, aniso, 1, 6));
+
+  // 48. Translucent Seafoam-Teal Balcony Glass Balustrade with Crisp White Vertical Posts (IMG_155706)
+  const [tbC, tbCtx] = makeCanvas(256, 128);
+  const tbGrad = tbCtx.createLinearGradient(0, 0, 0, 128);
+  tbGrad.addColorStop(0, '#5a9ca8');
+  tbGrad.addColorStop(0.45, '#3b7b88');
+  tbGrad.addColorStop(1, '#275964');
+  tbCtx.fillStyle = tbGrad;
+  tbCtx.fillRect(0, 0, 256, 128);
+  // Top & bottom powder-coated white aluminum rails + vertical mullions
+  tbCtx.fillStyle = '#eef1f4';
+  tbCtx.fillRect(0, 0, 256, 13);
+  tbCtx.fillRect(0, 117, 256, 11);
+  for (let x = 0; x <= 256; x += 51.2) {
+    tbCtx.fillStyle = 'rgba(20,44,52,0.38)';
+    tbCtx.fillRect(Math.round(x) + 4, 13, 3, 104);
+    tbCtx.fillStyle = '#e7edf2';
+    tbCtx.fillRect(Math.round(x) - 3, 0, 7, 128);
+  }
+  const tealBalconyGlassMap = track(finalizeTexture(tbC, true, aniso, 2, 1));
+
+  // Helper to paint multi-pane architectural casement windows with frames, sky gradient & curtain depth
+  const makeArchitecturalWindow = (
+    topHex: string,
+    midHex: string,
+    botHex: string,
+    frameHex: string,
+    curtainRgb: string,
+    panesX: number,
+    hasTransom: boolean,
+    seed: number,
+  ): THREE.CanvasTexture => {
+    const [wC, wCtx] = makeCanvas(256, 256);
+    const g = wCtx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, topHex);
+    g.addColorStop(0.5, midHex);
+    g.addColorStop(1, botHex);
+    wCtx.fillStyle = g;
+    wCtx.fillRect(0, 0, 256, 256);
+
+    const rnd = seededRand(seed);
+    const paneW = 256 / panesX;
+    const topY = hasTransom ? 64 : 12;
+    for (let i = 0; i < panesX; i++) {
+      const px = i * paneW;
+      // Subtle interior curtain/blind variation on left/right edges
+      if (rnd() > 0.35) {
+        wCtx.fillStyle = curtainRgb;
+        const cw = Math.round(paneW * (0.18 + rnd() * 0.2));
+        wCtx.fillRect(px + 8, topY + 4, cw, 240 - topY);
+        if (rnd() > 0.4) {
+          wCtx.fillRect(px + paneW - cw - 8, topY + 4, cw, 240 - topY);
+        }
+      }
+      // Subtle dark interior room depth in lower half
+      wCtx.fillStyle = 'rgba(10, 18, 26, 0.24)';
+      wCtx.fillRect(px + 8, 148, paneW - 16, 94);
+    }
+
+    // Diagonal sky reflection streak
+    const refl = wCtx.createLinearGradient(0, 0, 256, 220);
+    refl.addColorStop(0, 'rgba(255,255,255,0.22)');
+    refl.addColorStop(0.45, 'rgba(255,255,255,0.03)');
+    refl.addColorStop(0.7, 'rgba(255,255,255,0.14)');
+    refl.addColorStop(1, 'rgba(255,255,255,0.02)');
+    wCtx.fillStyle = refl;
+    wCtx.fillRect(0, 0, 256, 256);
+
+    // Outer recessed shadow reveal + crisp metallic window frame & mullions
+    wCtx.strokeStyle = 'rgba(12, 16, 22, 0.55)';
+    wCtx.lineWidth = 14;
+    wCtx.strokeRect(3, 3, 250, 250);
+    wCtx.strokeStyle = frameHex;
+    wCtx.lineWidth = 10;
+    wCtx.strokeRect(6, 6, 244, 244);
+
+    for (let i = 1; i < panesX; i++) {
+      const mx = Math.round(i * paneW);
+      wCtx.fillStyle = 'rgba(12, 16, 22, 0.45)';
+      wCtx.fillRect(mx + 3, 10, 3, 236);
+      wCtx.fillStyle = frameHex;
+      wCtx.fillRect(mx - 4, 8, 8, 240);
+    }
+    if (hasTransom) {
+      wCtx.fillStyle = 'rgba(12, 16, 22, 0.45)';
+      wCtx.fillRect(10, 65, 236, 3);
+      wCtx.fillStyle = frameHex;
+      wCtx.fillRect(8, 58, 240, 8);
+    }
+    return track(finalizeTexture(wC, true, aniso, 1, 1, true));
+  };
+
+  // 49–51. Multi-Pane Blue, Emerald-Green, and Warm Bronze Casement Windows
+  const blueCasementWindowMap = makeArchitecturalWindow(
+    '#6797ba',
+    '#3e698a',
+    '#223d54',
+    '#cfd6de',
+    'rgba(232, 228, 216, 0.24)',
+    2,
+    true,
+    4901,
+  );
+  const greenCasementWindowMap = makeArchitecturalWindow(
+    '#5e8a80',
+    '#395c54',
+    '#1f3732',
+    '#3a3f42',
+    'rgba(234, 226, 206, 0.22)',
+    2,
+    true,
+    5002,
+  );
+  const brownCasementWindowMap = makeArchitecturalWindow(
+    '#7c624d',
+    '#4f3a2b',
+    '#2b1e16',
+    '#403026',
+    'rgba(238, 224, 198, 0.24)',
+    2,
+    true,
+    5103,
+  );
+
+  // 52. Horizontal Emerald-Teal Ribbon Curtain-Wall Glass (Dar Al Sahil Upper Floors & Britesmile Clinic)
+  const [erC, erCtx] = makeCanvas(512, 128);
+  const erGrad = erCtx.createLinearGradient(0, 0, 0, 128);
+  erGrad.addColorStop(0, '#5a8f84');
+  erGrad.addColorStop(0.5, '#315c54');
+  erGrad.addColorStop(1, '#1b3833');
+  erCtx.fillStyle = erGrad;
+  erCtx.fillRect(0, 0, 512, 128);
+  const randEr = seededRand(5204);
+  for (let i = 0; i < 8; i++) {
+    const px = i * 64;
+    if (randEr() > 0.45) {
+      erCtx.fillStyle = 'rgba(222, 232, 226, 0.20)';
+      erCtx.fillRect(px + 5, 10, 54, Math.round(28 + randEr() * 44));
+    }
+    erCtx.fillStyle = '#232e2c';
+    erCtx.fillRect(px - 2, 0, 5, 128);
+    erCtx.fillStyle = '#7e948e';
+    erCtx.fillRect(px, 0, 2, 128);
+  }
+  erCtx.fillStyle = '#263330';
+  erCtx.fillRect(0, 0, 512, 7);
+  erCtx.fillRect(0, 121, 512, 7);
+  erCtx.fillRect(0, 38, 512, 4);
+  const emeraldRibbonGlassMap = track(finalizeTexture(erC, true, aniso, 3, 1));
+
+  // 53. Deep Sapphire Reflective Curtain-Wall Glass Grid (Tiger Tower & Twin Towers Upper Corner Bays)
+  const [scwC, scwCtx] = makeCanvas(256, 256);
+  const scwGrad = scwCtx.createLinearGradient(0, 0, 0, 256);
+  scwGrad.addColorStop(0, '#4f86c6');
+  scwGrad.addColorStop(0.45, '#265894');
+  scwGrad.addColorStop(1, '#143561');
+  scwCtx.fillStyle = scwGrad;
+  scwCtx.fillRect(0, 0, 256, 256);
+  const scwSheen = scwCtx.createLinearGradient(0, 0, 256, 256);
+  scwSheen.addColorStop(0, 'rgba(255,255,255,0.24)');
+  scwSheen.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+  scwSheen.addColorStop(1, 'rgba(180,220,255,0.16)');
+  scwCtx.fillStyle = scwSheen;
+  scwCtx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x <= 256; x += 64) {
+    scwCtx.fillStyle = '#cad5e2';
+    scwCtx.fillRect(x - 2, 0, 4, 256);
+  }
+  for (let y = 0; y <= 256; y += 64) {
+    scwCtx.fillStyle = '#cad5e2';
+    scwCtx.fillRect(0, y - 2, 256, 4);
+  }
+  const sapphireCurtainWallMap = track(finalizeTexture(scwC, true, aniso, 2, 3));
+
+  // 54. Neutral Weathered Architectural Stucco Albedo Map (tinted per-material via color)
+  const [wsC, wsCtx] = makeCanvas(512, 512);
+  wsCtx.fillStyle = '#f6f5f2';
+  wsCtx.fillRect(0, 0, 512, 512);
+  const randWs = seededRand(5406);
+  const wsImg = wsCtx.getImageData(0, 0, 512, 512);
+  const wsData = wsImg.data;
+  for (let i = 0; i < 4500; i++) {
+    const x = randWs() * 512;
+    const y = randWs() * 512;
+    const v = (232 + randWs() * 22) | 0;
+    blendImageDataRect(wsData, 512, 512, x, y, 14, 10, v, v - 1, v - 2, 0.22);
+  }
+  for (let i = 0; i < 14000; i++) {
+    const x = randWs() * 512;
+    const y = randWs() * 512;
+    const v = (224 + randWs() * 30) | 0;
+    blendImageDataRect(wsData, 512, 512, x, y, 2, 2, v, v, v, 0.25);
+  }
+  wsCtx.putImageData(wsImg, 0, 0);
+  // Faint horizontal floor-course control joints & subtle drip shading
+  for (let y = 0; y < 512; y += 64) {
+    wsCtx.fillStyle = 'rgba(120, 112, 100, 0.11)';
+    wsCtx.fillRect(0, y, 512, 2);
+    const drip = wsCtx.createLinearGradient(0, y + 2, 0, y + 14);
+    drip.addColorStop(0, 'rgba(110, 100, 88, 0.07)');
+    drip.addColorStop(1, 'rgba(110, 100, 88, 0)');
+    wsCtx.fillStyle = drip;
+    wsCtx.fillRect(0, y + 2, 512, 12);
+  }
+  const weatheredStuccoMap = track(finalizeTexture(wsC, true, aniso, 2, 4));
+
+  // 55. Weathered Dubai Rooftop Waterproofing Concrete Screed (IMG_155712..155728)
+  const [rcC, rcCtx] = makeCanvas(512, 512);
+  rcCtx.fillStyle = '#aeb3b8';
+  rcCtx.fillRect(0, 0, 512, 512);
+  const randRc = seededRand(5507);
+  const rcImg = rcCtx.getImageData(0, 0, 512, 512);
+  const rcData = rcImg.data;
+  for (let i = 0; i < 6000; i++) {
+    const x = randRc() * 512;
+    const y = randRc() * 512;
+    const v = (150 + randRc() * 48) | 0;
+    blendImageDataRect(rcData, 512, 512, x, y, 8, 8, v, v - 1, v - 3, 0.25);
+  }
+  rcCtx.putImageData(rcImg, 0, 0);
+  rcCtx.strokeStyle = 'rgba(72, 76, 82, 0.42)';
+  rcCtx.lineWidth = 2.2;
+  for (let i = 0; i <= 512; i += 64) {
+    rcCtx.beginPath();
+    rcCtx.moveTo(i, 0);
+    rcCtx.lineTo(i, 512);
+    rcCtx.moveTo(0, i);
+    rcCtx.lineTo(512, i);
+    rcCtx.stroke();
+  }
+  const rooftopConcreteMap = track(finalizeTexture(rcC, true, aniso, 3, 3));
+
+  // 56. Split-AC Outdoor Condenser Unit Front Face (Beige Sheet-Metal + Dark Circular Fan Grille)
+  const [acC, acCtx] = makeCanvas(128, 96);
+  acCtx.fillStyle = '#d7cfc0';
+  acCtx.fillRect(0, 0, 128, 96);
+  acCtx.strokeStyle = '#8f8779';
+  acCtx.lineWidth = 3;
+  acCtx.strokeRect(2, 2, 124, 92);
+  // Right service panel seam & louvered side vents
+  acCtx.fillStyle = '#beb5a4';
+  acCtx.fillRect(92, 6, 30, 84);
+  acCtx.fillStyle = '#756e62';
+  for (let y = 16; y < 76; y += 8) {
+    acCtx.fillRect(97, y, 20, 3);
+  }
+  // Dark circular fan shroud & mesh grille on left
+  acCtx.fillStyle = '#1f2328';
+  acCtx.beginPath();
+  acCtx.arc(48, 48, 33, 0, Math.PI * 2);
+  acCtx.fill();
+  acCtx.strokeStyle = '#5c626b';
+  acCtx.lineWidth = 1.6;
+  for (const r of [11, 21, 30]) {
+    acCtx.beginPath();
+    acCtx.arc(48, 48, r, 0, Math.PI * 2);
+    acCtx.stroke();
+  }
+  for (let a = 0; a < 6; a++) {
+    const ang = (a * Math.PI) / 6;
+    acCtx.beginPath();
+    acCtx.moveTo(48 - Math.cos(ang) * 32, 48 - Math.sin(ang) * 32);
+    acCtx.lineTo(48 + Math.cos(ang) * 32, 48 + Math.sin(ang) * 32);
+    acCtx.stroke();
+  }
+  const acCondenserFrontMap = track(finalizeTexture(acC, true, aniso, 1, 1, true));
+
+  // 57. Damas Building Rooftop Swimming Pool Mosaic with Jumping Dolphin Emblem (IMG_155718 & IMG_155721)
+  const [plC, plCtx] = makeCanvas(256, 512);
+  const plGrad = plCtx.createLinearGradient(0, 0, 256, 512);
+  plGrad.addColorStop(0, '#7ab0c7');
+  plGrad.addColorStop(0.5, '#8ec0d4');
+  plGrad.addColorStop(1, '#6fa6be');
+  plCtx.fillStyle = plGrad;
+  plCtx.fillRect(0, 0, 256, 512);
+  plCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  plCtx.lineWidth = 1;
+  for (let x = 0; x <= 256; x += 16) {
+    plCtx.beginPath();
+    plCtx.moveTo(x, 0);
+    plCtx.lineTo(x, 512);
+    plCtx.stroke();
+  }
+  for (let y = 0; y <= 512; y += 16) {
+    plCtx.beginPath();
+    plCtx.moveTo(0, y);
+    plCtx.lineTo(256, y);
+    plCtx.stroke();
+  }
+  // Navy mosaic border frame
+  plCtx.strokeStyle = '#254e6b';
+  plCtx.lineWidth = 8;
+  plCtx.strokeRect(14, 14, 228, 484);
+  // Stylized dark-navy mosaic dolphin silhouette in center of pool floor
+  plCtx.save();
+  plCtx.translate(128, 275);
+  plCtx.fillStyle = '#1f3f58';
+  plCtx.beginPath();
+  plCtx.moveTo(-38, 26);
+  plCtx.quadraticCurveTo(-18, -32, 34, -22);
+  plCtx.quadraticCurveTo(50, -18, 56, -10);
+  plCtx.quadraticCurveTo(38, -6, 26, 2);
+  plCtx.quadraticCurveTo(4, 8, -22, 34);
+  plCtx.lineTo(-36, 46);
+  plCtx.lineTo(-28, 30);
+  plCtx.lineTo(-46, 32);
+  plCtx.closePath();
+  plCtx.fill();
+  // Dorsal fin
+  plCtx.beginPath();
+  plCtx.moveTo(-2, -16);
+  plCtx.lineTo(8, -36);
+  plCtx.lineTo(18, -16);
+  plCtx.closePath();
+  plCtx.fill();
+  plCtx.restore();
+  const rooftopPoolMosaicMap = track(finalizeTexture(plC, true, aniso, 1, 1, true));
+
+  // 58. Glazed Emerald-Green Spanish Barrel Roof Tiles (Damas Building Parapet Copings, IMG_155712 & IMG_155718)
+  const [gbrC, gbrCtx] = makeCanvas(256, 128);
+  gbrCtx.fillStyle = '#18543e';
+  gbrCtx.fillRect(0, 0, 256, 128);
+  for (let col = 0; col < 16; col++) {
+    const x = col * 16;
+    const g = gbrCtx.createLinearGradient(x, 0, x + 16, 0);
+    g.addColorStop(0, '#0f392a');
+    g.addColorStop(0.45, '#2b7a5c');
+    g.addColorStop(0.75, '#1e5f47');
+    g.addColorStop(1, '#0c2e22');
+    gbrCtx.fillStyle = g;
+    gbrCtx.fillRect(x, 0, 16, 128);
+  }
+  gbrCtx.fillStyle = 'rgba(8, 26, 18, 0.38)';
+  gbrCtx.fillRect(0, 60, 256, 5);
+  gbrCtx.fillRect(0, 122, 256, 6);
+  const greenBarrelRoofTileMap = track(finalizeTexture(gbrC, true, aniso, 6, 1));
+
   return {
     asphaltMap,
     asphaltBump,
@@ -1150,6 +1657,21 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
     stopSignMap,
     speed60SignMap,
     boulevardBillboardMap,
+    acpPanelBump,
+    whiteCompositeGridMap,
+    silverCompositeGridMap,
+    tealCompositeGridMap,
+    tealBalconyGlassMap,
+    blueCasementWindowMap,
+    greenCasementWindowMap,
+    emeraldRibbonGlassMap,
+    brownCasementWindowMap,
+    sapphireCurtainWallMap,
+    weatheredStuccoMap,
+    rooftopConcreteMap,
+    acCondenserFrontMap,
+    rooftopPoolMosaicMap,
+    greenBarrelRoofTileMap,
     dispose: () => {
       created.forEach((t) => t.dispose());
     },

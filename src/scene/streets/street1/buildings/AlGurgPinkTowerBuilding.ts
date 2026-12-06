@@ -62,10 +62,11 @@ export class AlGurgPinkTowerBuilding extends BaseBuilding {
       const isLower = floor < 6;
       const balcMat = mats.alGurgRoseTerracotta;
 
-      // 4 Corner wrap-around protruding terracotta balconies
+      // 4 Corner wrap-around protruding dusty-maroon balconies with bronze-tinted glass balustrades & maroon top rails (IMG_155658)
       for (const [cx, cz] of corners) {
-        this.addBox(ctx, group, 5.6, 1.05, 5.6, balcMat, cx, y, cz);
-        this.addBox(ctx, group, 5.7, 0.14, 5.7, mats.darkSteel, cx, y + 0.78, cz, false);
+        this.addBox(ctx, group, 5.6, 0.98, 5.6, balcMat, cx, y - 0.04, cz);
+        this.addBox(ctx, group, 5.66, 0.62, 5.66, mats.bronzeBalconyGlass, cx, y + 0.74, cz, false);
+        this.addBox(ctx, group, 5.74, 0.09, 5.74, balcMat, cx, y + 1.07, cz, false);
       }
 
       // Mid-bay curved oval balconies on South (+Z) face

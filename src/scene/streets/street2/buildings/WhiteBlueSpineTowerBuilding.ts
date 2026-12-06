@@ -147,8 +147,8 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
       this.addBox(ctx, group, 0.22, 2.8, sw - 0.4, winMat, -hw - 0.04, 1.6, sz, false);
     }
 
-    // 3. Main 14-story crisp white tower massing + vertical cobalt-blue stairwell spines
-    this.addBox(ctx, group, w - 1.2, towerH, d - 1.4, mats.alNoorWhiteCladding, 0, podiumH + towerH / 2, -0.3);
+    // 3. Main 14-story crisp white ACP tower massing + vertical cobalt-blue stairwell spines (IMG_155658 & IMG_155703)
+    this.addBox(ctx, group, w - 1.2, towerH, d - 1.4, mats.whiteCompositeGrid, 0, podiumH + towerH / 2, -0.3);
     // Bold vertical cobalt-blue stairwell spine on West (+Z local) & North (-X local) faces
     this.addBox(ctx, group, 4.2, towerH + 1.4, 0.85, mats.alNoorCobaltGlass, 0, podiumH + towerH / 2 + 0.5, hd - 0.65, false);
     this.addBox(ctx, group, 0.4, towerH + 0.8, 3.2, mats.alNoorCobaltGlass, -hw + 0.52, podiumH + towerH / 2 + 0.3, 0, false);
@@ -180,8 +180,9 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
       }
     }
 
-    // Rooftop crown & mechanical penthouse
+    // Rooftop crown, waterproofed deck & mechanical penthouse
     this.addBox(ctx, group, w - 0.4, 1.4, d - 0.6, mats.alNoorWhiteCladding, 0, podiumH + towerH + 0.7, -0.3);
+    this.addBox(ctx, group, w - 1.2, 0.14, d - 1.4, mats.rooftopConcrete, 0, podiumH + towerH + 1.42, -0.3, false);
     this.addBox(ctx, group, 14, 2.6, 10, mats.alNoorWhiteCladding, 0, podiumH + towerH + 2.6, -0.6);
   }
 }
