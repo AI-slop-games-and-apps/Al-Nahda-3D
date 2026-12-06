@@ -106,6 +106,11 @@ export type EditorTab = 'objects' | 'roads';
 export type GizmoMode = 'translate' | 'rotate';
 export type CoordDisplayMode = 'meters' | 'gps';
 
+export type SelectedRoadTarget =
+  | { kind: 'curved'; id: EditableCurvedRoadId; pointIndex: 0 | 1 | 2 | 3 }
+  | { kind: 'straight'; id: EditableSidewalkStripId }
+  | { kind: 'roundabout'; id: string };
+
 export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v3';
 
 export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [

@@ -38,15 +38,24 @@ import {
 } from '../godot/glbExporter';
 import {
   applyAssetTransformOverrides,
+  sampleEditableRoad,
   type EditableCurvedRoadId,
+  type EditableCurvedRoadSpec,
   type EditableObjectDescriptor,
   type EditableSidewalkStripId,
   type EditorTab,
   type GizmoMode,
   type ObjectTransformOverride,
   type SceneEditorState,
+  type SelectedRoadTarget,
 } from '../scene/editor/editorTypes';
-import type { SelectedRoadTarget } from './SceneEditorPanel';
+import { pickRoadTargetAtPoint } from '../scene/editor/roadPicker';
+import { computeAdaptiveNearPlane } from '../scene/streets/shared/SurfaceLayering';
+import {
+  LIGHTING_CONFIGS,
+  type LightingPresetConfig,
+} from '../scene/lighting/NightLightingConfig';
+import { buildNightscapeAtmosphere } from '../scene/lighting/NightscapeAtmosphere';
 
 export interface StreetViewportHandle {
   flyToPreset: (presetId: CameraPresetId) => void;
@@ -115,88 +124,68 @@ function detectSoftwareGl(): boolean {
   return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
 }
 
-function createSkyDomeTexture(topHex: string, midHex: string, horizonHex: string): THREE.CanvasTexture {
+function createSkyDomeTexture(cfg: LightingPresetConfig): THREE.CanvasTexture {
+  const w = cfg.isNight ? 512 : 32;
+  const h = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 256;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, topHex);
-  grad.addColorStop(0.45, midHex);
-  grad.addColorStop(0.56, horizonHex);
-  grad.addColorStop(1.0, '#d8cdb8');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 32, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+
+  if (cfg.isNight) {
+    // Authentic Dubai metropolitan night sky: clean velvety midnight-indigo zenith -> subtle dusty urban horizon haze
+    grad.addColorStop(0.0, cfg.skyTop);
+    grad.addColorStop(0.34, cfg.skyMid);
+    grad.addColorStop(0.46, '#262d40');
+    grad.addColorStop(0.51, cfg.skyHorizon);
+    grad.addColorStop(0.56, '#1e222e');
+    grad.addColorStop(1.0, cfg.skyGround);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle dusty-warm urban light-pollution domes right along the skyline horizon (never muddy brown)
+    const domes: readonly [number, number, number, string][] = [
+      [w * 0.22, h * 0.505, 110, 'rgba(175, 152, 132, 0.13)'],
+      [w * 0.58, h * 0.505, 135, 'rgba(160, 146, 138, 0.11)'],
+      [w * 0.84, h * 0.505, 105, 'rgba(182, 156, 130, 0.12)'],
+    ];
+    for (const [cx, cy, r, col] of domes) {
+      const rg = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      rg.addColorStop(0.0, col);
+      rg.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, h * 0.28, w, h * 0.42);
+    }
+
+    // Subtle sparse high-altitude stars above the city haze
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 72; i++) {
+      const sx = rand() * w;
+      const sy = rand() * (h * 0.34);
+      const alpha = 0.18 + rand() * 0.45;
+      const size = rand() > 0.85 ? 1.5 : 1.0;
+      ctx.fillStyle = `rgba(225, 236, 255, ${alpha.toFixed(2)})`;
+      ctx.fillRect(sx, sy, size, size);
+    }
+  } else {
+    grad.addColorStop(0.0, cfg.skyTop);
+    grad.addColorStop(0.45, cfg.skyMid);
+    grad.addColorStop(0.56, cfg.skyHorizon);
+    grad.addColorStop(1.0, cfg.skyGround);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
-
-const LIGHTING_CONFIGS: Record<
-  LightingPreset,
-  {
-    skyTop: string;
-    skyMid: string;
-    skyHorizon: string;
-    fogColor: number;
-    fogDensity: number;
-    sunColor: number;
-    sunIntensity: number;
-    sunPos: [number, number, number];
-    hemiSky: number;
-    hemiGround: number;
-    hemiIntensity: number;
-    exposure: number;
-    isNight: boolean;
-  }
-> = {
-  noon: {
-    skyTop: '#3e82dc',
-    skyMid: '#7cb5f0',
-    skyHorizon: '#cde2f6',
-    fogColor: 0xcde1f3,
-    fogDensity: 0.00155,
-    sunColor: 0xfff3d6,
-    sunIntensity: 1.9,
-    sunPos: [95, 110, 72],
-    hemiSky: 0x8ec0fb,
-    hemiGround: 0xb8a388,
-    hemiIntensity: 0.76,
-    exposure: 1.02,
-    isNight: false,
-  },
-  sunset: {
-    skyTop: '#32518a',
-    skyMid: '#cc7b59',
-    skyHorizon: '#f4be89',
-    fogColor: 0xdfb28b,
-    fogDensity: 0.0028,
-    sunColor: 0xffb169,
-    sunIntensity: 2.0,
-    sunPos: [-85, 28, 36],
-    hemiSky: 0xf4a87a,
-    hemiGround: 0x6e594c,
-    hemiIntensity: 0.85,
-    exposure: 1.04,
-    isNight: false,
-  },
-  night: {
-    skyTop: '#081021',
-    skyMid: '#12203b',
-    skyHorizon: '#1f2d48',
-    fogColor: 0x162136,
-    fogDensity: 0.0036,
-    sunColor: 0x8fb4f0,
-    sunIntensity: 0.55,
-    sunPos: [-45, 70, -40],
-    hemiSky: 0x3b588c,
-    hemiGround: 0x26201a,
-    hemiIntensity: 0.52,
-    exposure: 0.96,
-    isNight: true,
-  },
-};
 
 // Module-scope reusable scratch vectors (zero GC in render/interaction path)
 const _camGoalPos = new THREE.Vector3();
@@ -209,6 +198,8 @@ const _worldUp = new THREE.Vector3(0, 1, 0);
 const _tmpBox = new THREE.Box3();
 const _tmpCenter = new THREE.Vector3();
 const _tmpSize = new THREE.Vector3();
+const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _pickHitPoint = new THREE.Vector3();
 
 export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportProps>(
   function StreetViewport(
@@ -412,15 +403,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envRT.texture;
+      scene.environmentIntensity = LIGHTING_CONFIGS.noon.environmentIntensity;
       pmrem.dispose();
 
       // Gradient sky dome centered on the camera every frame so it never clips far plane
       const skyGeo = new THREE.SphereGeometry(900, 32, 20);
-      let skyTex = createSkyDomeTexture(
-        LIGHTING_CONFIGS.noon.skyTop,
-        LIGHTING_CONFIGS.noon.skyMid,
-        LIGHTING_CONFIGS.noon.skyHorizon,
-      );
+      let skyTex = createSkyDomeTexture(LIGHTING_CONFIGS.noon);
       const skyMat = new THREE.MeshBasicMaterial({
         map: skyTex,
         side: THREE.BackSide,
@@ -491,8 +479,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       );
       scene.add(hemiLight);
 
-      const rimLight = new THREE.DirectionalLight(0xbcd8ff, 0.35);
-      rimLight.position.set(-70, 35, -75);
+      const rimLight = new THREE.DirectionalLight(
+        LIGHTING_CONFIGS.noon.rimColor,
+        LIGHTING_CONFIGS.noon.rimIntensity,
+      );
+      rimLight.position.set(...LIGHTING_CONFIGS.noon.rimPos);
       scene.add(rimLight);
 
       // Build shared textures, base material palette, and complete OOP Al Nahda 2 street scene
@@ -501,6 +492,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const mats = createBaseMaterialPalette(textures);
       const built = buildAlNahdaStreetScene(mats, maxAniso);
       scene.add(built.root);
+
+      // Dedicated night-only Dubai atmospheric lighting layer (streetlamp pools, halos, beacons, hero PointLights)
+      const nightscape = buildNightscapeAtmosphere(built.root, mats);
+      scene.add(nightscape.group);
 
       // Selection highlight box helper
       const selectionBox = new THREE.Box3();
@@ -595,12 +590,24 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       rbRingLine.visible = false;
       roadHandlesGroup.add(rbRingLine);
 
+      const CURVE_HL_SEGS = 48;
+      const curveHighlightPositions = new Float32Array((CURVE_HL_SEGS + 1) * 3);
+      const curveHighlightGeo = new THREE.BufferGeometry();
+      curveHighlightGeo.setAttribute('position', new THREE.BufferAttribute(curveHighlightPositions, 3));
+      const curveHighlightMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+      const curveHighlightLine = new THREE.Line(curveHighlightGeo, curveHighlightMat);
+      curveHighlightLine.frustumCulled = false;
+      curveHighlightLine.renderOrder = 9;
+      curveHighlightLine.visible = false;
+      roadHandlesGroup.add(curveHighlightLine);
+
       function updateCurvedVisuals(
-        pts: readonly { x: number; z: number }[],
-        elevationY: number,
+        spec: EditableCurvedRoadSpec,
         activePointIndex: 0 | 1 | 2 | 3,
         skipIndex = -1,
       ) {
+        const pts = [spec.p0, spec.p1, spec.p2, spec.p3];
+        const elevationY = spec.elevationY;
         const y = elevationY + ROAD_HANDLE_Y_OFFSET;
         const hullAttr = hullGeo.getAttribute('position') as THREE.BufferAttribute;
         const pinAttr = pinGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -624,6 +631,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
         hullAttr.needsUpdate = true;
         pinAttr.needsUpdate = true;
+
+        const curveAttr = curveHighlightGeo.getAttribute('position') as THREE.BufferAttribute;
+        const cy = elevationY + 0.36;
+        for (let i = 0; i <= CURVE_HL_SEGS; i++) {
+          const sample = sampleEditableRoad(spec, i / CURVE_HL_SEGS);
+          curveAttr.setXYZ(i, sample.x, cy, sample.z);
+        }
+        curveAttr.needsUpdate = true;
+        curveHighlightLine.visible = true;
+
         hullLine.visible = true;
         pinLines.visible = true;
         straightHandleMesh.visible = false;
@@ -643,6 +660,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         for (const m of curvedHandleMeshes) m.visible = false;
         hullLine.visible = false;
         pinLines.visible = false;
+        curveHighlightLine.visible = false;
         roundaboutHandleMesh.visible = false;
         rbRingLine.visible = false;
 
@@ -652,7 +670,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
         const cx = straightHandleMesh.position.x;
         const cz = straightHandleMesh.position.z;
-        const oy = elevationY + 0.28;
+        const oy = elevationY + 0.36;
         const hl = length * 0.5;
         const hw = width * 0.5;
         const attr = stripOutlineGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -675,6 +693,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         for (const m of curvedHandleMeshes) m.visible = false;
         hullLine.visible = false;
         pinLines.visible = false;
+        curveHighlightLine.visible = false;
         straightHandleMesh.visible = false;
         stripOutlineLine.visible = false;
 
@@ -684,7 +703,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
         const cx = roundaboutHandleMesh.position.x;
         const cz = roundaboutHandleMesh.position.z;
-        const oy = elevationY + 0.32;
+        const oy = elevationY + 0.38;
         const attr = rbRingGeo.getAttribute('position') as THREE.BufferAttribute;
         for (let i = 0; i <= RB_RING_SEGS; i++) {
           const a = (i / RB_RING_SEGS) * Math.PI * 2;
@@ -874,6 +893,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
           const needsMore = stepMotion(dt);
           const dampingActive = controls.update();
+          const nextNear = computeAdaptiveNearPlane(
+            camera.position.distanceTo(controls.target),
+            walkModeRef.current,
+          );
+          if (Math.abs(camera.near - nextNear) > 0.05) {
+            camera.near = nextNear;
+            camera.updateProjectionMatrix();
+          }
           skyDome.position.copy(camera.position);
           renderer.render(scene, camera);
 
@@ -983,12 +1010,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             d: state.divider19aStyle,
           });
           scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
-          updateCurvedVisuals(
-            [nextSpec.p0, nextSpec.p1, nextSpec.p2, nextSpec.p3],
-            nextElev,
-            ptIdx,
-            ptIdx,
-          );
+          updateCurvedVisuals(nextSpec, ptIdx, ptIdx);
           onGizmoCurvedPointChangeRef.current(roadTarget.id, ptIdx, nextPt, nextElev, commit);
         } else if (roadTarget.kind === 'straight') {
           const strip = state.straightStrips[roadTarget.id];
@@ -1169,12 +1191,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             const skipIdx = transformControls.dragging && transformControls.object === activeHandle
               ? selRoad.pointIndex
               : -1;
-            updateCurvedVisuals(
-              [spec.p0, spec.p1, spec.p2, spec.p3],
-              spec.elevationY,
-              selRoad.pointIndex,
-              skipIdx,
-            );
+            updateCurvedVisuals(spec, selRoad.pointIndex, skipIdx);
             if (transformControls.object !== activeHandle) {
               transformControls.attach(activeHandle);
             }
@@ -1217,7 +1234,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         built,
         applyLighting: (preset: LightingPreset) => {
           const cfg = LIGHTING_CONFIGS[preset];
-          const nextSky = createSkyDomeTexture(cfg.skyTop, cfg.skyMid, cfg.skyHorizon);
+          const nextSky = createSkyDomeTexture(cfg);
           skyMat.map = nextSky;
           skyMat.needsUpdate = true;
           skyTex.dispose();
@@ -1226,6 +1243,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           scene.background = new THREE.Color(cfg.skyHorizon);
           (scene.fog as THREE.FogExp2).color.setHex(cfg.fogColor);
           (scene.fog as THREE.FogExp2).density = cfg.fogDensity;
+          scene.environmentIntensity = cfg.environmentIntensity;
 
           sunLight.color.setHex(cfg.sunColor);
           sunLight.intensity = cfg.sunIntensity;
@@ -1234,8 +1252,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           hemiLight.color.setHex(cfg.hemiSky);
           hemiLight.groundColor.setHex(cfg.hemiGround);
           hemiLight.intensity = cfg.hemiIntensity;
+
+          rimLight.color.setHex(cfg.rimColor);
+          rimLight.intensity = cfg.rimIntensity;
+          rimLight.position.set(...cfg.rimPos);
+
           renderer.toneMappingExposure = cfg.exposure;
           built.setNightMode(cfg.isNight);
+          nightscape.setVisible(cfg.isNight);
           markShadowsDirty();
           requestRender();
         },
@@ -1353,7 +1377,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
         if (editModeRef.current) {
           if (editorTabRef.current === 'roads') {
-            const visibleHandles = [...curvedHandleMeshes, straightHandleMesh].filter((m) => m.visible);
+            const visibleHandles = [
+              ...curvedHandleMeshes,
+              straightHandleMesh,
+              roundaboutHandleMesh,
+            ].filter((m) => m.visible);
             const handleHits = raycaster.intersectObjects(visibleHandles, false);
             if (handleHits.length > 0) {
               const hitMesh = handleHits[0].object;
@@ -1366,6 +1394,30 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
                     pointIndex: hitMesh.userData.pointIndex as 0 | 1 | 2 | 3,
                   });
                 }
+              }
+              return;
+            }
+
+            // Click directly on any street, sidewalk strip, or roundabout in the 3D scene to select it
+            let pickedWorldPt: THREE.Vector3 | null = null;
+            const roadNet = built.assetObjects.get('street_road_network');
+            if (roadNet) {
+              const roadHits = raycaster.intersectObject(roadNet, true);
+              if (roadHits.length > 0) {
+                pickedWorldPt = roadHits[0].point;
+              }
+            }
+            if (!pickedWorldPt && raycaster.ray.intersectPlane(_groundPlane, _pickHitPoint)) {
+              pickedWorldPt = _pickHitPoint;
+            }
+            if (pickedWorldPt) {
+              const picked = pickRoadTargetAtPoint(
+                pickedWorldPt.x,
+                pickedWorldPt.z,
+                editorStateRef.current,
+              );
+              if (picked) {
+                onSelectRoadTargetRef.current(picked);
               }
             }
             return;
@@ -1496,6 +1548,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         pinMat.dispose();
         stripOutlineGeo.dispose();
         stripOutlineMat.dispose();
+        curveHighlightGeo.dispose();
+        curveHighlightMat.dispose();
         rbRingGeo.dispose();
         rbRingMat.dispose();
 
@@ -1503,6 +1557,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         skyMat.dispose();
         skyTex.dispose();
         envRT.dispose();
+        nightscape.dispose();
         built.disposeGeometries();
         mats.dispose();
         textures.dispose();
@@ -1518,11 +1573,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         className="relative w-full h-full bg-sky-200"
         data-walk-mode={walkMode ? 'active' : 'orbit'}
         data-edit-mode={editMode ? editorTab : 'off'}
+        data-selected-road={`${selectedRoadTarget.kind}:${selectedRoadTarget.id}`}
       >
         <div
           ref={mountRef}
           data-testid="street-webgl-canvas"
-          className="w-full h-full cursor-grab active:cursor-grabbing"
+          className={`w-full h-full ${
+            editMode && editorTab === 'roads'
+              ? 'cursor-pointer active:cursor-grabbing'
+              : 'cursor-grab active:cursor-grabbing'
+          }`}
         />
         {contextLost && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-slate-100 p-6">

@@ -124,7 +124,9 @@ export class SignageFactory {
     this.isNight = isNight;
     for (let i = 0; i < this.illuminated.length; i++) {
       const entry = this.illuminated[i];
-      entry.material.emissiveIntensity = isNight ? entry.nightIntensity : entry.dayIntensity;
+      entry.material.emissiveIntensity = isNight
+        ? entry.nightIntensity * 1.28
+        : entry.dayIntensity;
     }
   }
 

@@ -1,0 +1,257 @@
+import {
+  CURVED_ROAD_IDS,
+  STRAIGHT_STRIP_IDS,
+  sampleEditableRoad,
+  type EditableCurvedRoadId,
+  type EditableCurvedRoadSpec,
+  type EditableSidewalkStripSpec,
+  type SceneEditorState,
+  type SelectedRoadTarget,
+} from './editorTypes';
+import { street24LocalToWorld } from '../streets/street24/centerline';
+
+/** Roads that terminate flush at Street 26's north curb and should never steal clicks on Street 26 asphalt. */
+const CLIPPED_AT_S26_NORTH: ReadonlySet<EditableCurvedRoadId> = new Set([
+  'street_33',
+  'street_31',
+  'street_35',
+  'east_street',
+  'westzone_service',
+]);
+
+/** Roads that terminate flush at Street 24's south curb. */
+const CLIPPED_AT_S24_SOUTH: ReadonlySet<EditableCurvedRoadId> = new Set([
+  'street_33',
+  'street_31',
+  'street_35',
+]);
+
+const S24_COS = Math.cos(-0.26);
+const S24_SIN = Math.sin(-0.26);
+const S24_SOUTH_CURB_ORIGIN = street24LocalToWorld(0, 6.5);
+
+function isClippedForRoad(
+  roadId: EditableCurvedRoadId,
+  x: number,
+  z: number,
+  s26NorthCurbZ: number,
+): boolean {
+  if (CLIPPED_AT_S26_NORTH.has(roadId) && z > s26NorthCurbZ + 0.15) {
+    return true;
+  }
+  if (CLIPPED_AT_S24_SOUTH.has(roadId)) {
+    const signedS24 =
+      (x - S24_SOUTH_CURB_ORIGIN.x) * S24_SIN + (z - S24_SOUTH_CURB_ORIGIN.z) * S24_COS;
+    if (signedS24 < -0.15) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function closestControlPointIndex(
+  spec: EditableCurvedRoadSpec,
+  worldX: number,
+  worldZ: number,
+): 0 | 1 | 2 | 3 {
+  const pts = [spec.p0, spec.p1, spec.p2, spec.p3] as const;
+  let bestIdx: 0 | 1 | 2 | 3 = 1;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < 4; i++) {
+    const dx = pts[i].x - worldX;
+    const dz = pts[i].z - worldZ;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestIdx = i as 0 | 1 | 2 | 3;
+    }
+  }
+  return bestIdx;
+}
+
+function evaluateStraightStripHit(
+  strip: EditableSidewalkStripSpec,
+  worldX: number,
+  worldZ: number,
+  padding = 0.75,
+): { insideCore: boolean; dist: number } | null {
+  const dx = worldX - strip.x;
+  const dz = worldZ - strip.z;
+  const c = Math.cos(strip.rotationY);
+  const s = Math.sin(strip.rotationY);
+  // Inverse of Three.js Y-rotation: x' = x*cos + z*sin, z' = -x*sin + z*cos
+  const localX = dx * c - dz * s;
+  const localZ = dx * s + dz * c;
+
+  const halfL = strip.length * 0.5;
+  const halfW = strip.width * 0.5;
+  if (Math.abs(localX) > halfL + padding || Math.abs(localZ) > halfW + padding) {
+    return null;
+  }
+
+  const insideCore = Math.abs(localX) <= halfL && Math.abs(localZ) <= halfW;
+  const excessX = Math.max(0, Math.abs(localX) - halfL);
+  return {
+    insideCore,
+    dist: Math.hypot(excessX, localZ),
+  };
+}
+
+function evaluateCurvedRoadHit(
+  spec: EditableCurvedRoadSpec,
+  worldX: number,
+  worldZ: number,
+  s26NorthCurbZ: number,
+  samples = 56,
+): { insideCore: boolean; dist: number; pointIndex: 0 | 1 | 2 | 3 } | null {
+  if (isClippedForRoad(spec.id, worldX, worldZ, s26NorthCurbZ)) {
+    return null;
+  }
+
+  const leftAsphaltHalf = spec.id === 'street_35' ? spec.roadHalfWidth + 4.4 : spec.roadHalfWidth;
+  const rightAsphaltHalf = spec.roadHalfWidth;
+  const leftTotal = leftAsphaltHalf + spec.leftSidewalkWidth + 0.8;
+  const rightTotal = rightAsphaltHalf + spec.rightSidewalkWidth + 0.8;
+
+  let bestScoreDist = Infinity;
+  let bestInsideCore = false;
+  let matched = false;
+
+  let prev = sampleEditableRoad(spec, 0);
+  for (let i = 1; i <= samples; i++) {
+    const cur = sampleEditableRoad(spec, i / samples);
+    const sx = cur.x - prev.x;
+    const sz = cur.z - prev.z;
+    const segLenSq = sx * sx + sz * sz;
+    if (segLenSq > 1e-6) {
+      const u = Math.max(
+        0,
+        Math.min(1, ((worldX - prev.x) * sx + (worldZ - prev.z) * sz) / segLenSq),
+      );
+      const px = prev.x + sx * u;
+      const pz = prev.z + sz * u;
+      if (!isClippedForRoad(spec.id, px, pz, s26NorthCurbZ)) {
+        const segLen = Math.sqrt(segLenSq);
+        const tanX = sx / segLen;
+        const tanZ = sz / segLen;
+        const rightX = -tanZ;
+        const rightZ = tanX;
+
+        const vx = worldX - px;
+        const vz = worldZ - pz;
+        const signedLat = vx * rightX + vz * rightZ;
+        const alongErr = Math.abs(vx * tanX + vz * tanZ);
+        const dist = Math.hypot(vx, vz);
+
+        if (alongErr <= 1.2 && signedLat >= -leftTotal && signedLat <= rightTotal) {
+          const insideCore =
+            alongErr <= 0.35 && signedLat >= -leftAsphaltHalf && signedLat <= rightAsphaltHalf;
+          if (
+            !matched ||
+            (insideCore && !bestInsideCore) ||
+            (insideCore === bestInsideCore && dist < bestScoreDist)
+          ) {
+            matched = true;
+            bestInsideCore = insideCore;
+            bestScoreDist = dist;
+          }
+        }
+      }
+    }
+    prev = cur;
+  }
+
+  // 19A St straight southern boulevard continuation (z = 151.5..310 around x = -114.5)
+  if (spec.id === 'street_19a' && worldZ >= 150.0 && worldZ <= 312.0) {
+    const absLat = Math.abs(worldX - -114.5);
+    const maxLat = spec.roadHalfWidth + Math.max(spec.leftSidewalkWidth, spec.rightSidewalkWidth, 5.2) + 0.8;
+    if (absLat <= maxLat) {
+      const insideCore = absLat <= spec.roadHalfWidth;
+      if (!matched || (insideCore && !bestInsideCore) || (insideCore === bestInsideCore && absLat < bestScoreDist)) {
+        return {
+          insideCore,
+          dist: absLat,
+          pointIndex: 3,
+        };
+      }
+    }
+  }
+
+  if (!matched) return null;
+  return {
+    insideCore: bestInsideCore,
+    dist: bestScoreDist,
+    pointIndex: closestControlPointIndex(spec, worldX, worldZ),
+  };
+}
+
+/**
+ * Pure deterministic 3D-to-road hit picker used in Edit Mode → Roads & Sidewalks.
+ * Given a world ground hit point `(worldX, worldZ)` and the active `SceneEditorState`,
+ * returns the clicked roundabout, straight road/sidewalk strip, or curved street
+ * (with its closest Bezier control handle `P0`–`P3`), or `null` if clicked outside all roads.
+ */
+export function pickRoadTargetAtPoint(
+  worldX: number,
+  worldZ: number,
+  state: SceneEditorState,
+): SelectedRoadTarget | null {
+  // 1. Roundabouts take highest priority since they sit directly on road junctions
+  let bestRbId: string | null = null;
+  let bestRbDist = Infinity;
+  for (const rb of state.roundabouts) {
+    const d = Math.hypot(worldX - rb.x, worldZ - rb.z);
+    if (d <= rb.outerRadius + 1.5 && d < bestRbDist) {
+      bestRbDist = d;
+      bestRbId = rb.id;
+    }
+  }
+  if (bestRbId) {
+    return { kind: 'roundabout', id: bestRbId };
+  }
+
+  const s26Road = state.straightStrips.s26_road_main;
+  const s26NorthCurbZ = s26Road.z - s26Road.width * 0.5;
+
+  interface Candidate {
+    target: SelectedRoadTarget;
+    /** 0 = direct road asphalt or sidewalk strip hit; 1 = outer sidewalk apron of a curved road */
+    tier: number;
+    dist: number;
+  }
+
+  const candidates: Candidate[] = [];
+
+  // 2. Straight Street 26 road & sidewalk strips
+  for (const stripId of STRAIGHT_STRIP_IDS) {
+    const strip = state.straightStrips[stripId];
+    const hit = evaluateStraightStripHit(strip, worldX, worldZ);
+    if (!hit) continue;
+    candidates.push({
+      target: { kind: 'straight', id: stripId },
+      tier: hit.insideCore ? 0 : 1,
+      dist: hit.dist,
+    });
+  }
+
+  // 3. Curved streets (respecting Street 26 & Street 24 clip boundaries)
+  for (const roadId of CURVED_ROAD_IDS) {
+    const spec = state.curvedRoads[roadId];
+    const hit = evaluateCurvedRoadHit(spec, worldX, worldZ, s26NorthCurbZ);
+    if (!hit) continue;
+    candidates.push({
+      target: { kind: 'curved', id: roadId, pointIndex: hit.pointIndex },
+      tier: hit.insideCore ? 0 : 1,
+      dist: hit.dist,
+    });
+  }
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    return a.dist - b.dist;
+  });
+
+  return candidates[0].target;
+}

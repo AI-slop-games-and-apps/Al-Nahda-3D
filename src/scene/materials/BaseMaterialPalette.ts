@@ -168,10 +168,93 @@ export interface BaseMaterialPalette {
   dispose: () => void;
 }
 
+const NIGHT_WINDOW_SHADER_KEY = 'al_nahda_night_windows_v2';
+
+/**
+ * Injects a lightweight world-space procedural apartment/retail interior lighting pass
+ * into shared architectural glass materials. When `uNightMix == 0` (Noon/Sunset),
+ * the shader adds zero radiance and preserves daytime multi-pane window textures identically.
+ * At Night (`uNightMix == 1`), ground-floor retail glows brightly (~76%) while upper floors
+ * mix cool fluorescent white, warm tungsten amber, and dark reflective unlit rooms (~38% lit),
+ * matching real Dubai Al Nahda 2 night photography.
+ */
+function attachNightWindowShader(
+  mat: THREE.MeshStandardMaterial,
+  nightUniform: { value: number },
+): void {
+  mat.customProgramCacheKey = () => NIGHT_WINDOW_SHADER_KEY;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightMix = nightUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vNightWorldPos;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vec4 nightWp = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  nightWp = instanceMatrix * nightWp;
+#endif
+vNightWorldPos = ( modelMatrix * nightWp ).xyz;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uNightMix;
+varying vec3 vNightWorldPos;
+float alNahdaHash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+if (uNightMix > 0.001) {
+  float hCoord = (vNightWorldPos.x + vNightWorldPos.z * 0.93) * 0.44;
+  float vCoord = (vNightWorldPos.y - 0.35) / 3.05;
+  float cellH = floor(hCoord);
+  float cellF = floor(vCoord);
+  float cellU = fract(hCoord);
+  float cellV = fract(vCoord);
+
+  float bHash = floor(vNightWorldPos.x / 16.0) * 19.0 + floor(vNightWorldPos.z / 16.0) * 37.0;
+  float hLit = alNahdaHash21(vec2(cellH + bHash, cellF * 1.37 + bHash * 0.23));
+  float hTone = alNahdaHash21(vec2(cellH * 2.13 - bHash, cellF * 3.11 + 11.7));
+
+  float frameMask =
+    smoothstep(0.03, 0.09, cellU) * (1.0 - smoothstep(0.91, 0.97, cellU)) *
+    smoothstep(0.04, 0.11, cellV) * (1.0 - smoothstep(0.90, 0.96, cellV));
+  float roomGrad = 0.72 + 0.34 * smoothstep(0.0, 0.85, cellV);
+
+  vec3 winGlow = vec3(0.014, 0.026, 0.052);
+  if (vNightWorldPos.y < 5.2) {
+    if (hLit > 0.24) {
+      vec3 retailTint = hTone < 0.55 ? vec3(0.92, 0.96, 1.0) : vec3(1.0, 0.91, 0.76);
+      winGlow = retailTint * (1.42 * roomGrad * frameMask);
+    }
+  } else if (hLit > 0.62) {
+    vec3 roomTint = hTone < 0.46
+      ? vec3(0.84, 0.93, 1.0)
+      : (hTone < 0.84 ? vec3(1.0, 0.77, 0.42) : vec3(1.0, 0.93, 0.82));
+    float strength = hTone < 0.46 ? 1.12 : (hTone < 0.84 ? 1.05 : 0.98);
+    winGlow = roomTint * (strength * roomGrad * frameMask);
+  }
+  totalEmissiveRadiance += winGlow * uNightMix;
+}`,
+      );
+  };
+}
+
 export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMaterialPalette {
   const all: THREE.Material[] = [];
   let attachedSignage: SignageFactory | null = null;
   let currentNight = false;
+  const nightWindowUniform = { value: 0.0 };
 
   const reg = <T extends THREE.Material>(m: T): T => {
     all.push(m);
@@ -1247,32 +1330,46 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({ color: 0x4f7c41, roughness: 0.84, metalness: 0.0 }),
   );
 
+  // Attach procedural night apartment/retail window lighting to all 9 architectural glass materials
+  const architecturalGlassSpecs: ReadonlyArray<{
+    mat: THREE.MeshStandardMaterial;
+    dayHex: number;
+    nightHex: number;
+  }> = [
+    { mat: trioBlueGlass, dayHex: 0xffffff, nightHex: 0x243448 },
+    { mat: jawaherBlueGlass, dayHex: 0xdbeafe, nightHex: 0x223347 },
+    { mat: alGurgWindowBrown, dayHex: 0xffffff, nightHex: 0x2e251f },
+    { mat: damasWindowGreen, dayHex: 0xffffff, nightHex: 0x21322e },
+    { mat: alNoorCobaltGlass, dayHex: 0xffffff, nightHex: 0x1d2d44 },
+    { mat: alNoorConservatoryGlass, dayHex: 0xffffff, nightHex: 0x213347 },
+    { mat: emeraldRibbonGlass, dayHex: 0xffffff, nightHex: 0x1e322e },
+    { mat: sapphireCurtainWall, dayHex: 0xffffff, nightHex: 0x1a2a42 },
+    { mat: fillerGlassStrip, dayHex: 0x617a8c, nightHex: 0x162234 },
+  ];
+
+  for (const spec of architecturalGlassSpecs) {
+    attachNightWindowShader(spec.mat, nightWindowUniform);
+  }
+
   const setNightMode = (isNight: boolean) => {
     currentNight = isNight;
-    lampEmissive.emissiveIntensity = isNight ? 2.4 : 0.15;
-    palmInteriorGlow.emissiveIntensity = isNight ? 1.45 : 0.28;
-    alGurgWindowBrown.emissive.setHex(isNight ? 0xffc675 : 0x000000);
-    alGurgWindowBrown.emissiveIntensity = isNight ? 0.55 : 0;
-    damasWindowGreen.emissive.setHex(isNight ? 0xffe09c : 0x000000);
-    damasWindowGreen.emissiveIntensity = isNight ? 0.48 : 0;
-    trioBlueGlass.emissive.setHex(isNight ? 0x8cc3e6 : 0x000000);
-    trioBlueGlass.emissiveIntensity = isNight ? 0.32 : 0;
-    jawaherBlueGlass.emissive.setHex(isNight ? 0xffd28c : 0x000000);
-    jawaherBlueGlass.emissiveIntensity = isNight ? 0.38 : 0;
-    alNoorCobaltGlass.emissive.setHex(isNight ? 0x99d1ff : 0x000000);
-    alNoorCobaltGlass.emissiveIntensity = isNight ? 0.35 : 0;
-    alNoorConservatoryGlass.emissive.setHex(isNight ? 0x99d6ff : 0x000000);
-    alNoorConservatoryGlass.emissiveIntensity = isNight ? 0.32 : 0;
-    emeraldRibbonGlass.emissive.setHex(isNight ? 0xd9f5c8 : 0x000000);
-    emeraldRibbonGlass.emissiveIntensity = isNight ? 0.42 : 0;
-    sapphireCurtainWall.emissive.setHex(isNight ? 0x8cc6ff : 0x000000);
-    sapphireCurtainWall.emissiveIntensity = isNight ? 0.36 : 0;
-    fillerGlassStrip.emissive.setHex(isNight ? 0xffd494 : 0x000000);
-    fillerGlassStrip.emissiveIntensity = isNight ? 0.26 : 0;
-    boulevardBillboard.emissive.setHex(isNight ? 0xffc88a : 0x000000);
-    boulevardBillboard.emissiveIntensity = isNight ? 0.45 : 0;
-    carHeadlightLens.emissiveIntensity = isNight ? 1.55 : 0.22;
-    carTaillightRed.emissiveIntensity = isNight ? 1.15 : 0.12;
+    nightWindowUniform.value = isNight ? 1.0 : 0.0;
+
+    // Darken unlit glass & desert ground at night so lit apartment windows and streetlamps pop naturally
+    for (const spec of architecturalGlassSpecs) {
+      spec.mat.color.setHex(isNight ? spec.nightHex : spec.dayHex);
+      spec.mat.emissive.setHex(0x000000);
+      spec.mat.emissiveIntensity = 0;
+    }
+    desertGround.color.setHex(isNight ? 0x6e6353 : 0xd4c8b2);
+    alNoorTealBalconyGlass.color.setHex(isNight ? 0x76929e : 0xffffff);
+
+    lampEmissive.emissiveIntensity = isNight ? 4.4 : 0.15;
+    palmInteriorGlow.emissiveIntensity = isNight ? 2.8 : 0.28;
+    boulevardBillboard.emissive.setHex(isNight ? 0xffd29e : 0x000000);
+    boulevardBillboard.emissiveIntensity = isNight ? 0.65 : 0;
+    carHeadlightLens.emissiveIntensity = isNight ? 2.4 : 0.22;
+    carTaillightRed.emissiveIntensity = isNight ? 1.85 : 0.12;
     attachedSignage?.setNightMode(isNight);
   };
 

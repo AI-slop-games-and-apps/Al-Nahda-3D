@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RoadSample } from '../../core/types';
 import type { BaseMaterialPalette } from '../../materials/BaseMaterialPalette';
+import { SURFACE_ELEVATION } from './SurfaceLayering';
 
 export interface Vec2 {
   x: number;
@@ -449,9 +450,9 @@ export function addRoundedCornerFillet(
   if (!sol) return null;
 
   const segments = opts.segments ?? 14;
-  const yBase = opts.yBase ?? 0;
-  const yAsphalt = opts.yAsphalt ?? 0.022;
-  const ySidewalk = opts.ySidewalk ?? 0.16;
+  const yBase = opts.yBase ?? SURFACE_ELEVATION.SLAB_BASE_Y;
+  const yAsphalt = opts.yAsphalt ?? SURFACE_ELEVATION.ROAD_CURVED_Y;
+  const ySidewalk = opts.ySidewalk ?? SURFACE_ELEVATION.SIDEWALK_Y;
   const curbMat = opts.curbMat ?? mats.curbstone;
   const arcPts = sampleFilletArc(sol, segments);
 
@@ -531,7 +532,7 @@ export function addRoundedCornerFillet(
     ownedGeometries,
     curbPoly,
     yBase,
-    ySidewalk + 0.016,
+    ySidewalk + (SURFACE_ELEVATION.CURB_Y - SURFACE_ELEVATION.SIDEWALK_Y),
     'curb',
   );
   if (curbGeo) {
@@ -553,10 +554,29 @@ export function addRoundedRectIsland(
   ownedGeometries: THREE.BufferGeometry[],
   opts: RoundedRectIslandOptions,
 ): void {
-  const yBase = opts.yBase ?? 0;
-  const yTop = opts.yTop ?? 0.16;
+  const yBase = opts.yBase ?? SURFACE_ELEVATION.SLAB_BASE_Y;
+  const yTop = opts.yTop ?? SURFACE_ELEVATION.SIDEWALK_Y;
   const curbW = opts.curbWidth ?? 0.28;
   const segs = opts.cornerSegments ?? 8;
+
+  // Precompute optional inset polygon so the outer brick deck can cut a clean hole (zero coplanar overlap!)
+  let insetPts: Vec2[] | null = null;
+  if (opts.insetMat) {
+    const mx = opts.insetMarginX ?? 3.4;
+    const mz = opts.insetMarginZ ?? 3.4;
+    const inW = opts.width - mx * 2;
+    const inD = opts.depth - mz * 2;
+    if (inW > 1.0 && inD > 1.0) {
+      insetPts = computeRoundedRectOutline(
+        opts.cx,
+        opts.cz,
+        inW,
+        inD,
+        Math.max(0.6, opts.cornerRadius - Math.min(mx, mz) * 0.55),
+        segs,
+      );
+    }
+  }
 
   if (opts.curbMat) {
     const outerPts = computeRoundedRectOutline(
@@ -576,7 +596,7 @@ export function addRoundedRectIsland(
       ownedGeometries,
       outerPts,
       yBase,
-      yTop + (opts.curbExtraHeight ?? 0.016),
+      yTop + (opts.curbExtraHeight ?? SURFACE_ELEVATION.CURB_Y - SURFACE_ELEVATION.SIDEWALK_Y),
       'curb',
       [innerPts],
     );
@@ -592,6 +612,7 @@ export function addRoundedRectIsland(
       yBase,
       yTop,
       opts.uvMode ?? 'brick',
+      insetPts ? [insetPts] : undefined,
     );
     if (topGeo) {
       const topMesh = new THREE.Mesh(topGeo, opts.topMat);
@@ -613,6 +634,7 @@ export function addRoundedRectIsland(
       yBase,
       yTop,
       opts.uvMode ?? 'brick',
+      insetPts ? [insetPts] : undefined,
     );
     if (geo) {
       const mesh = new THREE.Mesh(geo, opts.topMat);
@@ -621,32 +643,18 @@ export function addRoundedRectIsland(
     }
   }
 
-  if (opts.insetMat) {
-    const mx = opts.insetMarginX ?? 3.4;
-    const mz = opts.insetMarginZ ?? 3.4;
-    const inW = opts.width - mx * 2;
-    const inD = opts.depth - mz * 2;
-    if (inW > 1.0 && inD > 1.0) {
-      const inPts = computeRoundedRectOutline(
-        opts.cx,
-        opts.cz,
-        inW,
-        inD,
-        Math.max(0.6, opts.cornerRadius - Math.min(mx, mz) * 0.55),
-        segs,
-      );
-      const inGeo = createPolygonSlabGeometry(
-        ownedGeometries,
-        inPts,
-        yBase,
-        opts.insetHeight ?? yTop + 0.01,
-        'gravel',
-      );
-      if (inGeo) {
-        const inMesh = new THREE.Mesh(inGeo, opts.insetMat);
-        inMesh.receiveShadow = true;
-        target.add(inMesh);
-      }
+  if (opts.insetMat && insetPts) {
+    const inGeo = createPolygonSlabGeometry(
+      ownedGeometries,
+      insetPts,
+      yBase,
+      opts.insetHeight ?? yTop + 0.02,
+      'gravel',
+    );
+    if (inGeo) {
+      const inMesh = new THREE.Mesh(inGeo, opts.insetMat);
+      inMesh.receiveShadow = true;
+      target.add(inMesh);
     }
   }
 }

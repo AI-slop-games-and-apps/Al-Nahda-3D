@@ -5,6 +5,7 @@ import type { RoadSample } from '../../core/types';
 import { GeometryPool } from '../../core/GeometryPool';
 import type { SceneBuildContext } from '../../core/SceneBuildContext';
 import {
+  clipPolygonToHalfPlanes2D,
   computeRoundaboutCarving,
   findCircleCutoutsOnStraightLine,
   findRoadPairIntersections,
@@ -305,3 +306,57 @@ test('BaseSandDivider (parent) has sand only with zero trees/bushes/streetlamps,
 
   ctx.geometries.dispose();
 });
+
+test('clipPolygonToHalfPlanes2D trims T-junction road ribbons flush at Street 26 and tilted Street 24 curbs with zero overshoot', () => {
+  // Quad straddling Street 26 north curb z = 61.7 (extending from z = 58 to z = 68)
+  const quadS26 = [
+    { x: 132, z: 58, u: 0, v: 0.8 },
+    { x: 144, z: 58, u: 1, v: 0.8 },
+    { x: 144, z: 68, u: 1, v: 1.0 },
+    { x: 132, z: 68, u: 0, v: 1.0 },
+  ];
+  const clippedS26 = clipPolygonToHalfPlanes2D(quadS26, [
+    { linePoint: { x: 0, z: 61.7 }, keepNormal: { x: 0, z: -1 } },
+  ]);
+  assert.equal(clippedS26.length, 4);
+  const maxZ = Math.max(...clippedS26.map((p) => p.z));
+  assert.ok(Math.abs(maxZ - 61.7) < 1e-6, `Expected flush curb cut at z=61.7, got ${maxZ}`);
+
+  // Verify interpolated UV at z = 61.7: (61.7 - 58) / (68 - 58) = 0.37 -> v = 0.8 + 0.37 * 0.2 = 0.874
+  const cutVerts = clippedS26.filter((p) => Math.abs(p.z - 61.7) < 1e-6);
+  assert.equal(cutVerts.length, 2);
+  for (const vtx of cutVerts) {
+    assert.ok(Math.abs(vtx.v - 0.874) < 1e-5, `Expected interpolated v=0.874, got ${vtx.v}`);
+  }
+
+  // Quad completely past Street 26 north curb (z = 62..68) must be discarded completely
+  const fullyPast = clipPolygonToHalfPlanes2D(
+    [
+      { x: 70, z: 62, u: 0, v: 0.9 },
+      { x: 80, z: 62, u: 1, v: 0.9 },
+      { x: 80, z: 68, u: 1, v: 1.0 },
+      { x: 70, z: 68, u: 0, v: 1.0 },
+    ],
+    [{ linePoint: { x: 0, z: 61.7 }, keepNormal: { x: 0, z: -1 } }],
+  );
+  assert.equal(fullyPast.length, 0);
+
+  // Skewed Street 24 south curb clipping (angle = -0.26 rad)
+  const cos = Math.cos(-0.26);
+  const sin = Math.sin(-0.26);
+  const origin = { x: 52 + 6.5 * sin, z: -58.5 + 6.5 * cos };
+  const keepNormal = { x: sin, z: cos };
+  const skewedQuad = [
+    { x: 67, z: -55, u: 0, v: 0.0 },
+    { x: 77, z: -55, u: 1, v: 0.0 },
+    { x: 77, z: -40, u: 1, v: 0.2 },
+    { x: 67, z: -40, u: 0, v: 0.2 },
+  ];
+  const clippedS24 = clipPolygonToHalfPlanes2D(skewedQuad, [{ linePoint: origin, keepNormal }]);
+  assert.ok(clippedS24.length >= 3);
+  for (const vtx of clippedS24) {
+    const signedDist = (vtx.x - origin.x) * keepNormal.x + (vtx.z - origin.z) * keepNormal.z;
+    assert.ok(signedDist >= -1e-5, `Expected clipped vertex on kept side of S24 curb, got ${signedDist}`);
+  }
+});
+

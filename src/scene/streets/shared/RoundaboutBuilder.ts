@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SceneBuildContext } from '../../core/SceneBuildContext';
 import type { EditableRoundaboutSpec } from '../../editor/editorTypes';
+import { SURFACE_ELEVATION } from './SurfaceLayering';
 
 /**
  * Builds a single editable 3D roundabout (circulating asphalt ring, lane dashes,
@@ -23,10 +24,11 @@ export function buildEditableRoundabout(
   const islandR = Math.max(2.2, Math.min(outerR - 2.2, rb.islandRadius));
 
   // 1. Circulating dark asphalt deck
-  const asphaltGeo = new THREE.CylinderGeometry(outerR, outerR, 0.044, 40);
+  const asphaltH = SURFACE_ELEVATION.ROAD_THROUGH_Y - SURFACE_ELEVATION.SLAB_BASE_Y;
+  const asphaltGeo = new THREE.CylinderGeometry(outerR, outerR, asphaltH, 40);
   ownedGeometries.push(asphaltGeo);
   const asphalt = new THREE.Mesh(asphaltGeo, mats.asphalt);
-  asphalt.position.y = 0.022;
+  asphalt.position.y = (SURFACE_ELEVATION.ROAD_THROUGH_Y + SURFACE_ELEVATION.SLAB_BASE_Y) * 0.5;
   asphalt.receiveShadow = true;
   group.add(asphalt);
 
@@ -36,26 +38,28 @@ export function buildEditableRoundabout(
   for (let i = 0; i < dashCount; i++) {
     const a = (i / dashCount) * Math.PI * 2;
     const dash = new THREE.Mesh(geo.box(1.65, 0.016, 0.22), mats.roadMarkingWhite);
-    dash.position.set(Math.cos(a) * dashRadius, 0.046, Math.sin(a) * dashRadius);
+    dash.position.set(Math.cos(a) * dashRadius, SURFACE_ELEVATION.MARKING_Y, Math.sin(a) * dashRadius);
     dash.rotation.y = -a + Math.PI / 2;
     group.add(dash);
   }
 
   // 3. Raised concrete curbstone bounding the central island
-  const curbGeo = new THREE.CylinderGeometry(islandR - 0.12, islandR + 0.14, 0.24, 32);
+  const curbH = SURFACE_ELEVATION.CURB_Y + 0.04 - SURFACE_ELEVATION.SLAB_BASE_Y;
+  const curbGeo = new THREE.CylinderGeometry(islandR - 0.12, islandR + 0.14, curbH, 32);
   ownedGeometries.push(curbGeo);
   const curb = new THREE.Mesh(curbGeo, mats.curbstone);
-  curb.position.y = 0.12;
+  curb.position.y = (SURFACE_ELEVATION.CURB_Y + 0.04 + SURFACE_ELEVATION.SLAB_BASE_Y) * 0.5;
   curb.receiveShadow = true;
   group.add(curb);
 
   if (rb.style === 'service') {
     // Amman Service Rd style: interlocking brick apron ring + raised green lawn + trees + 4-arm floodlight mast
     const brickR = Math.max(1.6, islandR - 0.35);
-    const brickGeo = new THREE.CylinderGeometry(brickR, brickR, 0.25, 32);
+    const brickH = SURFACE_ELEVATION.CURB_Y + 0.05 - SURFACE_ELEVATION.SLAB_BASE_Y;
+    const brickGeo = new THREE.CylinderGeometry(brickR, brickR, brickH, 32);
     ownedGeometries.push(brickGeo);
     const brickRing = new THREE.Mesh(brickGeo, mats.brickSidewalk);
-    brickRing.position.y = 0.125;
+    brickRing.position.y = (SURFACE_ELEVATION.CURB_Y + 0.05 + SURFACE_ELEVATION.SLAB_BASE_Y) * 0.5;
     brickRing.receiveShadow = true;
     group.add(brickRing);
 
@@ -100,10 +104,11 @@ export function buildEditableRoundabout(
   } else {
     // 19A St Landscaped style: desert gravel core + circular ornamental hedge + floral tufts + park trees + community sign
     const gravelR = Math.max(1.5, islandR - 0.32);
-    const gravelGeo = new THREE.CylinderGeometry(gravelR, gravelR, 0.26, 28);
+    const gravelH = SURFACE_ELEVATION.CURB_Y + 0.06 - SURFACE_ELEVATION.SLAB_BASE_Y;
+    const gravelGeo = new THREE.CylinderGeometry(gravelR, gravelR, gravelH, 28);
     ownedGeometries.push(gravelGeo);
     const gravel = new THREE.Mesh(gravelGeo, mats.gravelYard);
-    gravel.position.y = 0.13;
+    gravel.position.y = (SURFACE_ELEVATION.CURB_Y + 0.06 + SURFACE_ELEVATION.SLAB_BASE_Y) * 0.5;
     gravel.receiveShadow = true;
     group.add(gravel);
 

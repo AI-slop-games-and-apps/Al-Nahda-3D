@@ -1,5 +1,6 @@
 import type { RoadSample } from '../../core/types';
 import { solveCornerFillet, type Vec2 } from './JunctionFilletGeometry';
+import { SURFACE_ELEVATION } from './SurfaceLayering';
 
 /** Closed parameter interval `[t0, t1]` along a road curve or 1D corridor axis. */
 export type ParamInterval = [number, number];
@@ -91,6 +92,20 @@ export interface CorridorDescriptor {
   priority: number;
 }
 
+export interface ClipHalfPlane2D {
+  /** Point on the boundary curb line */
+  linePoint: Vec2;
+  /** Unit normal pointing into the KEPT side of the road (vertices with dot >= 0 are kept) */
+  keepNormal: Vec2;
+}
+
+export interface ClippedVertex2D {
+  x: number;
+  z: number;
+  u: number;
+  v: number;
+}
+
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
@@ -98,6 +113,75 @@ function clamp(v: number, min: number, max: number): number {
 function normalize2(x: number, z: number): Vec2 {
   const len = Math.hypot(x, z) || 1;
   return { x: x / len, z: z / len };
+}
+
+/**
+ * Exact 2D Sutherland-Hodgman polygon clip against a single half-plane
+ * `(p - linePoint) · keepNormal >= 0`, preserving linearly interpolated `(u, v)` coordinates.
+ */
+export function clipPolygonToHalfPlane2D(
+  poly: readonly ClippedVertex2D[],
+  plane: ClipHalfPlane2D,
+  eps = 1e-6,
+): ClippedVertex2D[] {
+  if (poly.length === 0) return [];
+  const { linePoint, keepNormal } = plane;
+  const distOf = (p: ClippedVertex2D) =>
+    (p.x - linePoint.x) * keepNormal.x + (p.z - linePoint.z) * keepNormal.z;
+
+  const out: ClippedVertex2D[] = [];
+  let prev = poly[poly.length - 1];
+  let prevD = distOf(prev);
+
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i];
+    const curD = distOf(cur);
+    const prevIn = prevD >= -eps;
+    const curIn = curD >= -eps;
+
+    if (prevIn && curIn) {
+      out.push(cur);
+    } else if (prevIn && !curIn) {
+      const denom = prevD - curD;
+      const t = Math.abs(denom) > 1e-9 ? clamp(prevD / denom, 0, 1) : 0;
+      out.push({
+        x: prev.x + (cur.x - prev.x) * t,
+        z: prev.z + (cur.z - prev.z) * t,
+        u: prev.u + (cur.u - prev.u) * t,
+        v: prev.v + (cur.v - prev.v) * t,
+      });
+    } else if (!prevIn && curIn) {
+      const denom = prevD - curD;
+      const t = Math.abs(denom) > 1e-9 ? clamp(prevD / denom, 0, 1) : 0;
+      out.push({
+        x: prev.x + (cur.x - prev.x) * t,
+        z: prev.z + (cur.z - prev.z) * t,
+        u: prev.u + (cur.u - prev.u) * t,
+        v: prev.v + (cur.v - prev.v) * t,
+      });
+      out.push(cur);
+    }
+
+    prev = cur;
+    prevD = curD;
+  }
+
+  return out;
+}
+
+/**
+ * Clips a 2D textured polygon sequentially against zero or more half-planes.
+ */
+export function clipPolygonToHalfPlanes2D(
+  poly: readonly ClippedVertex2D[],
+  planes: readonly ClipHalfPlane2D[],
+): ClippedVertex2D[] {
+  let current: ClippedVertex2D[] = [...poly];
+  for (let i = 0; i < planes.length; i++) {
+    current = clipPolygonToHalfPlane2D(current, planes[i]);
+    if (current.length < 3) return [];
+  }
+  return current;
 }
 
 /**
@@ -421,8 +505,8 @@ export function findRoadPairIntersections(
       { side: 'right', offset: bRightOff, walkW: roadB.rightSidewalkWidth },
     ];
 
-    const yAsphalt = Math.max(roadA.elevationY, roadB.elevationY) + 0.025;
-    const ySidewalk = Math.max(roadA.elevationY, roadB.elevationY) + 0.16;
+    const yAsphalt = Math.max(roadA.elevationY, roadB.elevationY) + SURFACE_ELEVATION.ROAD_CURVED_Y;
+    const ySidewalk = Math.max(roadA.elevationY, roadB.elevationY) + SURFACE_ELEVATION.SIDEWALK_Y;
 
     for (const sideA of aSides) {
       const aCurbPt: Vec2 = {
@@ -797,8 +881,8 @@ export function computeRoundaboutCarving(params: {
               ringTangentDir,
               radius: effectiveFlare,
               walkWidth: sInfo.walkW,
-              yAsphalt: Math.max(elevationY, rb.elevationY) + 0.024,
-              ySidewalk: Math.max(elevationY, rb.elevationY) + 0.16,
+              yAsphalt: Math.max(elevationY, rb.elevationY) + SURFACE_ELEVATION.ROAD_THROUGH_Y,
+              ySidewalk: Math.max(elevationY, rb.elevationY) + SURFACE_ELEVATION.SIDEWALK_Y,
             });
 
             // Project exact tangent point `sol.t1` onto curve to trim straight/curved sidewalk flush

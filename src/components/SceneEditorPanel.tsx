@@ -39,6 +39,7 @@ import {
   type GizmoMode,
   type ObjectTransformOverride,
   type SceneEditorState,
+  type SelectedRoadTarget,
 } from '../scene/editor/editorTypes';
 import {
   DEFAULT_GEO_ORIGIN,
@@ -48,10 +49,7 @@ import {
   type GeoOrigin,
 } from '../scene/editor/geoProjection';
 
-export type SelectedRoadTarget =
-  | { kind: 'curved'; id: EditableCurvedRoadId; pointIndex: 0 | 1 | 2 | 3 }
-  | { kind: 'straight'; id: EditableSidewalkStripId }
-  | { kind: 'roundabout'; id: string };
+export type { SelectedRoadTarget };
 
 interface SceneEditorPanelProps {
   open: boolean;
@@ -1074,11 +1072,14 @@ export function SceneEditorPanel({
               </div>
             </div>
 
-            {/* Compact Road & Sidewalk Selector (keeps active curve sliders visible above the fold) */}
+            {/* Compact Road & Sidewalk Selector (click any street in 3D or pick below) */}
             <div className="space-y-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Select Road or Sidewalk
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Select Road or Sidewalk
+                </span>
+                <span className="text-[10px] text-amber-300/90">Click any street in 3D</span>
+              </div>
               <div className="max-h-40 overflow-y-auto rounded-lg border border-white/10 bg-slate-900/60 divide-y divide-white/5">
                 {CURVED_ROAD_IDS.map((roadId) => {
                   const spec = editorState.curvedRoads[roadId];

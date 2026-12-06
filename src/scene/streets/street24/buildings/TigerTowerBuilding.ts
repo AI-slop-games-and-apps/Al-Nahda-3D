@@ -42,62 +42,73 @@ export class TigerTowerBuilding extends BaseBuilding {
     const podiumH = 5.4;
     const towerH = 39.2;
 
-    // 1. Building-owned signage
+    // 1. Building-owned signage (iconic glowing blue-white bilingual TIGER · تايجر rooftop crown sign)
     const tigerCrownSignMat = ctx.signage.getOrCreate('tiger_tower_crown_sign', {
       width: 512,
       height: 160,
-      roughness: 0.28,
-      metalness: 0.2,
-      emissiveColor: 0xffffff,
-      dayEmissiveIntensity: 0.08,
-      nightEmissiveIntensity: 0.82,
+      roughness: 0.24,
+      metalness: 0.18,
+      emissiveColor: 0x9cd6ff,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 1.48,
       draw: (c, cw, ch) => {
-        c.fillStyle = '#eef1f5';
+        const bg = c.createLinearGradient(0, 0, cw, ch);
+        bg.addColorStop(0, '#0f1b30');
+        bg.addColorStop(0.5, '#162844');
+        bg.addColorStop(1, '#0f1b30');
+        c.fillStyle = bg;
         c.fillRect(0, 0, cw, ch);
-        c.strokeStyle = '#cbd5e1';
+        c.strokeStyle = '#60a5fa';
         c.lineWidth = 4;
         c.strokeRect(4, 4, cw - 8, ch - 8);
 
-        // Stylized orange tiger head emblem on left
+        // Glowing stylized orange tiger head emblem centered between TIGER and تايجر
         c.save();
-        c.translate(106, ch / 2);
-        c.fillStyle = '#f97316';
+        c.translate(cw * 0.5, ch / 2);
+        c.shadowColor = '#fb923c';
+        c.shadowBlur = 14;
+        c.fillStyle = '#fb923c';
         c.beginPath();
-        c.arc(0, 0, 50, 0, Math.PI * 2);
+        c.arc(0, 0, 40, 0, Math.PI * 2);
         c.fill();
         // Ears
         c.beginPath();
-        c.arc(-34, -36, 15, 0, Math.PI * 2);
-        c.arc(34, -36, 15, 0, Math.PI * 2);
+        c.arc(-28, -29, 12, 0, Math.PI * 2);
+        c.arc(28, -29, 12, 0, Math.PI * 2);
         c.fill();
-        // White muzzle & dark stripes
+        c.shadowBlur = 0;
+        // Bright cream muzzle & dark stripes
         c.fillStyle = '#fff7ed';
         c.beginPath();
-        c.ellipse(0, 14, 24, 18, 0, 0, Math.PI * 2);
+        c.ellipse(0, 11, 20, 14, 0, 0, Math.PI * 2);
         c.fill();
-        c.fillStyle = '#1e293b';
-        for (const sx of [-26, -12, 12, 26]) {
-          c.fillRect(sx - 3, -34, 6, 18);
+        c.fillStyle = '#0f172a';
+        for (const sx of [-21, -9, 9, 21]) {
+          c.fillRect(sx - 2.5, -28, 5, 14);
         }
-        c.fillRect(-16, -8, 9, 7);
-        c.fillRect(7, -8, 9, 7);
+        c.fillRect(-13, -7, 7, 6);
+        c.fillRect(6, -7, 7, 6);
         c.beginPath();
-        c.moveTo(-10, 6);
-        c.lineTo(10, 6);
-        c.lineTo(0, 17);
+        c.moveTo(-8, 5);
+        c.lineTo(8, 5);
+        c.lineTo(0, 14);
         c.closePath();
         c.fill();
         c.restore();
 
-        // Bold bilingual TIGER / تايجر lettering matching IMG_155703 & IMG_155706
-        c.fillStyle = '#0f172a';
-        c.font = '900 58px sans-serif';
+        // Crisp illuminated electric blue-white bilingual TIGER / تايجر channel lettering
+        c.save();
+        c.shadowColor = '#60a5fa';
+        c.shadowBlur = 18;
+        c.fillStyle = '#f0f8ff';
+        c.font = '900 54px sans-serif';
         c.textAlign = 'left';
         c.textBaseline = 'middle';
-        c.fillText('TIGER', 164, ch / 2 + 6);
-        c.font = '900 52px serif';
+        c.fillText('TIGER', 22, ch / 2 + 4);
+        c.font = '900 54px serif';
         c.textAlign = 'right';
-        c.fillText('تايجر', cw - 24, ch / 2 + 4);
+        c.fillText('تايجر', cw - 22, ch / 2 + 2);
+        c.restore();
       },
     });
 

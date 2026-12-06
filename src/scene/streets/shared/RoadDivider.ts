@@ -3,6 +3,7 @@ import type { RoadSample } from '../../core/types';
 import type { SceneBuildContext } from '../../core/SceneBuildContext';
 import { addCurvedMedianBullnose, addRoundedRectIsland } from './JunctionFilletGeometry';
 import type { ParamInterval } from './RoadTopologySolver';
+import { SURFACE_ELEVATION } from './SurfaceLayering';
 
 export interface CurvedDividerBuildOptions {
   /** Road centerline sampler parameterized on `[0, 1]` */
@@ -247,7 +248,8 @@ export class BaseSandDivider {
     const mats = ctx.materials;
     const halfW = options.halfWidth ?? 1.25;
     const elevY = options.elevationY ?? 0;
-    const topH = options.topHeight ?? 0.18;
+    const topH = options.topHeight ?? SURFACE_ELEVATION.MEDIAN_Y;
+    const baseY = elevY + SURFACE_ELEVATION.SLAB_BASE_Y;
     const fullSegs = options.fullSegments ?? 52;
     const capEnds = options.capEnds ?? true;
 
@@ -272,14 +274,14 @@ export class BaseSandDivider {
 
       // Left & right vertical curbstones bounding the sand median
       const leftCurb = new THREE.Mesh(
-        createCurvedDividerCurb(ownedGeometries, -halfW, elevY, elevY + topH, false, segs, segSampler),
+        createCurvedDividerCurb(ownedGeometries, -halfW, baseY, elevY + topH, false, segs, segSampler),
         mats.curbstone,
       );
       leftCurb.userData.dividerPart = 'curb';
       root.add(leftCurb);
 
       const rightCurb = new THREE.Mesh(
-        createCurvedDividerCurb(ownedGeometries, halfW, elevY, elevY + topH, true, segs, segSampler),
+        createCurvedDividerCurb(ownedGeometries, halfW, baseY, elevY + topH, true, segs, segSampler),
         mats.curbstone,
       );
       rightCurb.userData.dividerPart = 'curb';
@@ -293,7 +295,7 @@ export class BaseSandDivider {
             options.sampler(t0),
             -1,
             halfW,
-            elevY,
+            baseY,
             elevY + topH,
             mats.gravelYard,
             mats.curbstone,
@@ -307,7 +309,7 @@ export class BaseSandDivider {
             options.sampler(t1),
             1,
             halfW,
-            elevY,
+            baseY,
             elevY + topH,
             mats.gravelYard,
             mats.curbstone,
@@ -331,7 +333,7 @@ export class BaseSandDivider {
     const mats = ctx.materials;
     const width = options.width ?? 2.5;
     const elevY = options.elevationY ?? 0;
-    const topH = options.topHeight ?? 0.18;
+    const topH = options.topHeight ?? SURFACE_ELEVATION.MEDIAN_Y;
 
     const root = new THREE.Group();
     root.name = `SandDivider_${this.id}`;
@@ -349,7 +351,7 @@ export class BaseSandDivider {
         width: isZ ? width : len,
         depth: isZ ? len : width,
         cornerRadius: width * 0.49,
-        yBase: elevY,
+        yBase: elevY + SURFACE_ELEVATION.SLAB_BASE_Y,
         yTop: elevY + topH,
         topMat: mats.gravelYard,
         curbMat: mats.curbstone,
@@ -444,7 +446,7 @@ export class LandscapedMedianDivider extends BaseSandDivider {
     root.name = `LandscapedDivider_${this.id}`;
 
     const elevY = options.elevationY ?? 0;
-    const topY = elevY + (options.topHeight ?? 0.18);
+    const topY = elevY + (options.topHeight ?? SURFACE_ELEVATION.MEDIAN_Y);
     let lampIdx = 0;
     let treeIdx = 0;
 
@@ -514,7 +516,7 @@ export class LandscapedMedianDivider extends BaseSandDivider {
     root.name = `LandscapedDivider_${this.id}`;
 
     const elevY = options.elevationY ?? 0;
-    const topY = elevY + (options.topHeight ?? 0.18);
+    const topY = elevY + (options.topHeight ?? SURFACE_ELEVATION.MEDIAN_Y);
     const isZ = options.axis === 'z';
     let lampIdx = 0;
     let treeIdx = 0;
