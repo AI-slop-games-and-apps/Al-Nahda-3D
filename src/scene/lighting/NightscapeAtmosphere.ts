@@ -359,11 +359,7 @@ export function buildNightscapeAtmosphere(
       z: tigerMeta.position.z - lx * sinT + lz * cosT,
     });
 
-    for (const [lx, ly, lz, sx, sy] of [
-      [0, 47.2, -11.4, 19.0, 7.5],
-      [13.0, 47.1, 0, 17.5, 7.2],
-      [0, 47.1, 11.4, 19.0, 7.5],
-    ] as const) {
+    for (const [lx, ly, lz, sx, sy] of [[0, 49.3, -12.6, 19.0, 7.2]] as const) {
       const wp = tigerLocalToWorld(lx, ly, lz);
       const halo = new THREE.Sprite(blueNeonHaloMat);
       halo.position.set(wp.x, wp.y, wp.z);

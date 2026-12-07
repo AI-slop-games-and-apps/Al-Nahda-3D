@@ -107,3 +107,43 @@ test('GeometryPool deduplicates identical primitive buffers losslessly and dispo
   assert.equal(afterDispose.reuseHits, 0);
   assert.equal(afterDispose.uniqueCount, 0);
 });
+
+test('Al Noor Building 2 footprint matches symmetric 18-vertex Butterfly-H Sawtooth plan', async () => {
+  const {
+    AL_NOOR_FOOTPRINT_POINTS,
+    AL_NOOR_PEAK_POSITIONS,
+    AL_NOOR_SHOULDER_POSITIONS,
+    AL_NOOR_CURVED_NOTCHES,
+    AL_NOOR_CORNER_WINGS,
+    computeFootprintArea2D,
+  } = await import('../streets/street2/buildings/alNoorFootprint');
+
+  assert.equal(AL_NOOR_FOOTPRINT_POINTS.length, 18, 'Footprint must have 18 vertices');
+  assert.equal(AL_NOOR_PEAK_POSITIONS.length, 6, 'Must have 3 South + 3 North sawtooth peaks');
+  assert.equal(AL_NOOR_SHOULDER_POSITIONS.length, 4, 'Must have 4 butterfly outer shoulders');
+  assert.equal(AL_NOOR_CURVED_NOTCHES.length, 4, 'Must have 4 inner V-notches for curved balconies');
+  assert.equal(AL_NOOR_CORNER_WINGS.length, 4, 'Must have 4 outer 45-degree butterfly corner wings');
+
+  const pointSet = new Set(AL_NOOR_FOOTPRINT_POINTS.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`));
+  for (const pt of AL_NOOR_FOOTPRINT_POINTS) {
+    assert.ok(
+      pointSet.has(`${(-pt.x).toFixed(2)},${pt.z.toFixed(2)}`),
+      `Footprint missing X-mirror of (${pt.x}, ${pt.z})`,
+    );
+    assert.ok(
+      pointSet.has(`${pt.x.toFixed(2)},${(-pt.z).toFixed(2)}`),
+      `Footprint missing Z-mirror of (${pt.x}, ${pt.z})`,
+    );
+  }
+
+  const area = computeFootprintArea2D(AL_NOOR_FOOTPRINT_POINTS);
+  assert.ok(area > 250 && area < 400, `Unexpected Butterfly-H floorplate area: ${area}`);
+
+  // Each outer corner wing prow must form a clean 90-degree corner aligned with shoulder.x and peak.z
+  for (const wing of AL_NOOR_CORNER_WINGS) {
+    assert.equal(wing.prow.x, wing.shoulder.x);
+    assert.equal(wing.prow.z, wing.peak.z);
+    assert.ok(Math.abs(wing.prow.x) <= 13 && Math.abs(wing.prow.z) <= 10.0);
+  }
+});
+
