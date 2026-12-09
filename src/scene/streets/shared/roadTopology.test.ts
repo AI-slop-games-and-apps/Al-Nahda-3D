@@ -360,3 +360,81 @@ test('clipPolygonToHalfPlanes2D trims T-junction road ribbons flush at Street 26
   }
 });
 
+test('extended neighborhood road grid has zero building-footprint collisions and aligns roundabouts & Street 24/26 terminations', async () => {
+  const { STREET_ASSETS } = await import('../../streetData');
+  const { FILLER_BUILDING_SPECS } = await import('../street2/buildings/NeighborhoodFillerBlocksAsset');
+  const {
+    NEIGHBORHOOD_GRID_CORRIDORS,
+    ROUNDABOUT_19A_25ST,
+    S115_INTERCHANGE_WORLD,
+    STREET24_ASPHALT_SPAN,
+    doesCorridorOverlapBox,
+  } = await import('./NeighborhoodRoadGridSpec');
+  const { sampleEditableRoad } = await import('../../editor/editorTypes');
+
+  const state = createDefaultEditorState();
+
+  // 1. rb_19a_mid sits dead-center on 19A St × 25 St, and legacy saved (-129, 26) auto-migrates
+  const rbMid = state.roundabouts.find((r) => r.id === 'rb_19a_mid');
+  assert.ok(rbMid, 'Expected rb_19a_mid in default roundabouts');
+  assert.equal(rbMid.x, ROUNDABOUT_19A_25ST.x);
+  assert.equal(rbMid.z, ROUNDABOUT_19A_25ST.z);
+
+  const legacyBroken = JSON.stringify({
+    ...state,
+    roundabouts: state.roundabouts.map((r) =>
+      r.id === 'rb_19a_mid' ? { ...r, x: -129.0, z: 26.0, outerRadius: 12.2, islandRadius: 7.6 } : r,
+    ),
+  });
+  const migratedState = parseEditorState(legacyBroken);
+  assert.ok(migratedState);
+  const migratedMid = migratedState.roundabouts.find((r) => r.id === 'rb_19a_mid');
+  assert.ok(migratedMid);
+  assert.equal(migratedMid.x, -114.5);
+  assert.equal(migratedMid.z, 145.5);
+
+  // 2. Sharjah S 115 green roundabout stays cleanly separated across the border buffer from Amman St (zero overlap / ramps)
+  for (let i = 0; i <= 20; i++) {
+    const p = sampleEditableRoad(state.curvedRoads.amman_east, i / 20);
+    const dist = Math.hypot(p.x - S115_INTERCHANGE_WORLD.x, p.z - S115_INTERCHANGE_WORLD.z);
+    assert.ok(
+      dist > S115_INTERCHANGE_WORLD.outerRadius + 50,
+      `Expected S 115 roundabout well clear across border from Amman St, got dist=${dist.toFixed(1)}`,
+    );
+  }
+
+  // 3. Street 24 stops cleanly at East St without a dead-end stub east of Dar Al Sahil, and reaches 21 St west of Nesto
+  assert.ok(STREET24_ASPHALT_SPAN.uMax <= 64.0 && STREET24_ASPHALT_SPAN.uMax >= 62.0);
+  assert.ok(STREET24_ASPHALT_SPAN.uMin <= -270.0);
+
+  // 4. Street 26 terminates cleanly at Amman St centerline without overshooting past Amman St
+  const s26 = state.straightStrips.s26_road_main;
+  const s26MaxX = s26.x + s26.length * 0.5;
+  assert.ok(s26MaxX <= 321.0 && s26MaxX >= 318.0, `Expected s26_road_main maxX near 320, got ${s26MaxX}`);
+
+  // 5. Every new neighborhood grid corridor has ZERO asphalt overlap with any solid landmark or filler building
+  const solidBuildings = STREET_ASSETS.filter(
+    (a) =>
+      a.category === 'building' &&
+      a.id !== 'street24_19a_junction_block' &&
+      a.id !== 'neighborhood_filler_blocks',
+  );
+  for (const corridor of NEIGHBORHOOD_GRID_CORRIDORS) {
+    for (const b of solidBuildings) {
+      assert.equal(
+        doesCorridorOverlapBox(corridor, b.position.x, b.position.z, b.bounds.x, b.bounds.z, 0.2),
+        false,
+        `Corridor ${corridor.id} overlaps registered building ${b.id}`,
+      );
+    }
+    for (const f of FILLER_BUILDING_SPECS) {
+      assert.equal(
+        doesCorridorOverlapBox(corridor, f.x, f.z, f.width, f.depth, 0.2),
+        false,
+        `Corridor ${corridor.id} overlaps filler building ${f.id}`,
+      );
+    }
+  }
+});
+
+

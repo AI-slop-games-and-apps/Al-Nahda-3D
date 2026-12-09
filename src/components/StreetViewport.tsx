@@ -50,7 +50,10 @@ import {
   type SelectedRoadTarget,
 } from '../scene/editor/editorTypes';
 import { pickRoadTargetAtPoint } from '../scene/editor/roadPicker';
-import { computeAdaptiveNearPlane } from '../scene/streets/shared/SurfaceLayering';
+import {
+  SURFACE_ELEVATION,
+  computeAdaptiveNearPlane,
+} from '../scene/streets/shared/SurfaceLayering';
 import {
   LIGHTING_CONFIGS,
   type LightingPresetConfig,
@@ -200,6 +203,18 @@ const _tmpCenter = new THREE.Vector3();
 const _tmpSize = new THREE.Vector3();
 const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _pickHitPoint = new THREE.Vector3();
+const _groundRayOrigin = new THREE.Vector3();
+const _groundRayDir = new THREE.Vector3(0, -1, 0);
+const _hitNormalWorld = new THREE.Vector3();
+const _hitNormalMat = new THREE.Matrix3();
+const _groundRaycaster = new THREE.Raycaster();
+const _FOOTPRINT_OFFSETS: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.16, 0.16],
+  [-0.16, 0.16],
+  [0.16, -0.16],
+  [-0.16, -0.16],
+];
 
 export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportProps>(
   function StreetViewport(
@@ -443,7 +458,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.62;
       controls.minDistance = 2.2;
-      controls.maxDistance = 280;
+      controls.maxDistance = 460;
       controls.update();
 
       // TransformControls for live 3D object & road handle editing (Three.js r169+ getHelper API)
@@ -770,9 +785,62 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         frameId = window.setTimeout(poll, 5);
       }
 
+      // Live downward surface sampler so the pedestrian walks cleanly ON TOP of raised sidewalks,
+      // curbs, park stone-paver promenades, parking plazas, and asphalt roads with zero leg clipping.
+      const walkableTargets: THREE.Object3D[] = [];
+      function sampleWalkableGroundY(x: number, z: number): number {
+        walkableTargets.length = 0;
+        const roadNet = built.assetObjects.get('street_road_network');
+        const parkObj = built.assetObjects.get('al_nahda_community_park');
+        const parkingObj = built.assetObjects.get('rta_paid_parking_plaza');
+        if (roadNet) {
+          roadNet.updateMatrixWorld(true);
+          walkableTargets.push(roadNet);
+        }
+        if (parkObj) {
+          parkObj.updateMatrixWorld(true);
+          walkableTargets.push(parkObj);
+        }
+        if (parkingObj) {
+          parkingObj.updateMatrixWorld(true);
+          walkableTargets.push(parkingObj);
+        }
+        if (walkableTargets.length === 0) return SURFACE_ELEVATION.ROAD_BASE_Y;
+
+        _groundRaycaster.near = 0.05;
+        _groundRaycaster.far = 2.4;
+
+        let bestY = -Infinity;
+        for (let i = 0; i < _FOOTPRINT_OFFSETS.length; i++) {
+          const [ox, oz] = _FOOTPRINT_OFFSETS[i];
+          _groundRayOrigin.set(x + ox, 1.45, z + oz);
+          _groundRaycaster.set(_groundRayOrigin, _groundRayDir);
+          const hits = _groundRaycaster.intersectObjects(walkableTargets, true);
+          for (let h = 0; h < hits.length; h++) {
+            const hit = hits[h];
+            const hy = hit.point.y;
+            if (hy < SURFACE_ELEVATION.SAND_Y - 0.05 || hy > 0.55) continue;
+            if (hit.face) {
+              _hitNormalMat.getNormalMatrix(hit.object.matrixWorld);
+              _hitNormalWorld.copy(hit.face.normal).applyMatrix3(_hitNormalMat).normalize();
+              if (_hitNormalWorld.y < 0.72) continue;
+            }
+            if (hy > bestY) {
+              bestY = hy;
+            }
+            break;
+          }
+        }
+        return bestY > -Infinity ? bestY : SURFACE_ELEVATION.ROAD_BASE_Y;
+      }
+
       // Character locomotion state & building AABB colliders (rebuilt live on edits)
       let streetColliders = buildStreetCollidersWithOverrides(editorStateRef.current.objectTransforms);
-      let charState: CharacterState = createInitialCharacterState(DEFAULT_LANDING_STREET_ID);
+      const initialChar = createInitialCharacterState(DEFAULT_LANDING_STREET_ID);
+      let charState: CharacterState = {
+        ...initialChar,
+        y: sampleWalkableGroundY(initialChar.x, initialChar.z),
+      };
 
       function syncCharacterTransform() {
         built.characterRig.root.position.set(charState.x, charState.y, charState.z);
@@ -783,6 +851,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           'data-character-pos',
           `${charState.x.toFixed(2)},${charState.z.toFixed(2)}`,
         );
+        container?.setAttribute('data-character-y', charState.y.toFixed(3));
       }
       syncCharacterTransform();
 
@@ -819,16 +888,19 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
             (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
           const sprint = pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight');
+          const curGroundY = sampleWalkableGroundY(charState.x, charState.z);
+          const needsElevationSettle = Math.abs(charState.y - curGroundY) > 0.003;
 
-          if (fwdInput !== 0 || rightInput !== 0 || charState.speed > 0.02) {
+          if (fwdInput !== 0 || rightInput !== 0 || charState.speed > 0.02 || needsElevationSettle) {
             isFlying = false;
             camera.getWorldDirection(_forward);
             _forward.y = 0;
             if (_forward.lengthSq() > 1e-5) _forward.normalize();
 
             const prevX = charState.x;
+            const prevY = charState.y;
             const prevZ = charState.z;
-            charState = stepCharacterController(
+            const nextMoved = stepCharacterController(
               charState,
               {
                 forward: fwdInput,
@@ -839,16 +911,33 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               },
               dt,
               streetColliders,
+              curGroundY,
             );
+            // Re-sample at the new XZ position so curb step-ups happen on the exact frame the foot reaches the sidewalk
+            const landedGroundY =
+              Math.abs(nextMoved.x - prevX) > 1e-4 || Math.abs(nextMoved.z - prevZ) > 1e-4
+                ? sampleWalkableGroundY(nextMoved.x, nextMoved.z)
+                : curGroundY;
+            if (landedGroundY > nextMoved.y + 0.002) {
+              const stepUpBlend = 1 - Math.exp(-32.0 * Math.max(0.008, Math.min(0.1, dt)));
+              nextMoved.y = nextMoved.y + (landedGroundY - nextMoved.y) * stepUpBlend;
+            }
+            charState = nextMoved;
             syncCharacterTransform();
 
             const dx = charState.x - prevX;
+            const dy = charState.y - prevY;
             const dz = charState.z - prevZ;
             camera.position.x += dx;
+            camera.position.y += dy;
             camera.position.z += dz;
             controls.target.set(charState.x, charState.y + 1.48, charState.z);
 
-            if (pressedKeys.size > 0 || charState.speed > 0.02) {
+            if (
+              pressedKeys.size > 0 ||
+              charState.speed > 0.02 ||
+              Math.abs(charState.y - landedGroundY) > 0.003
+            ) {
               keepAnimating = true;
             }
           }
@@ -932,6 +1021,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         pendingRoadDragRebuild = null;
         built.rebuildRoadNetwork(job.overrides);
         lastRoadSignature = job.sig;
+        charState = { ...charState, y: sampleWalkableGroundY(charState.x, charState.z) };
+        syncCharacterTransform();
         markShadowsDirty();
         requestRender();
       };
@@ -1143,6 +1234,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             divider19aStyle: state.divider19aStyle,
           });
           lastRoadSignature = nextRoadSig;
+          charState = { ...charState, y: sampleWalkableGroundY(charState.x, charState.z) };
+          syncCharacterTransform();
           markShadowsDirty();
         }
 
@@ -1331,9 +1424,18 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const streetModule = StreetRegistry.getStreet(street);
           const isNearActiveStreet = streetModule.containsWalkPoint(charState.x, charState.z);
           if (!isNearActiveStreet) {
-            charState = createInitialCharacterState(street);
-            syncCharacterTransform();
+            const spawned = createInitialCharacterState(street);
+            charState = {
+              ...spawned,
+              y: sampleWalkableGroundY(spawned.x, spawned.z),
+            };
+          } else {
+            charState = {
+              ...charState,
+              y: sampleWalkableGroundY(charState.x, charState.z),
+            };
           }
+          syncCharacterTransform();
           const cam = computeThirdPersonCamera(charState);
           camera.position.set(cam.position.x, cam.position.y, cam.position.z);
           controls.target.set(cam.target.x, cam.target.y, cam.target.z);

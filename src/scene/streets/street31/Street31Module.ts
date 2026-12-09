@@ -12,6 +12,7 @@ import type {
 } from '../../core/types';
 import type { VehicleVariant } from '../../kits/VehicleFactory';
 import { sampleStreet31Centerline } from './centerline';
+import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { AlWaslP526Building } from './buildings/AlWaslP526Building';
 import { AlNahdaP531Building } from './buildings/AlNahdaP531Building';
 import { Hassani16Building } from './buildings/Hassani16Building';
@@ -141,8 +142,16 @@ export class Street31Module extends BaseStreetModule {
   ];
 
   getWalkerSpawn(): WalkerSpawn {
-    const spawn = sampleStreet31Centerline(0.28);
-    return { x: spawn.x, y: 0.04, z: spawn.z, yaw: spawn.angleY };
+    // Center of Street 31 West interlocking-brick sidewalk (roadHalfWidth=4.8, sidewalk=3.6)
+    const p = sampleStreet31Centerline(0.28);
+    const rightX = -p.tangentZ;
+    const rightZ = p.tangentX;
+    return {
+      x: Number((p.x + rightX * 6.8).toFixed(2)),
+      y: SURFACE_ELEVATION.SIDEWALK_Y,
+      z: Number((p.z + rightZ * 6.8).toFixed(2)),
+      yaw: p.angleY,
+    };
   }
 
   containsWalkPoint(x: number, z: number): boolean {

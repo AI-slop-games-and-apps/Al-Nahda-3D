@@ -12,6 +12,7 @@ import type {
 } from '../../core/types';
 import type { VehicleVariant } from '../../kits/VehicleFactory';
 import { sampleStreet19ACenterline } from './centerline';
+import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { AlMadinaSupermarketBuilding } from './buildings/AlMadinaSupermarketBuilding';
 import { AlManaraResidenceBuilding } from './buildings/AlManaraResidenceBuilding';
 import { ParkViewRestaurantBuilding } from './buildings/ParkViewRestaurantBuilding';
@@ -191,10 +192,16 @@ export class Street19AModule extends BaseStreetModule {
   ];
 
   getWalkerSpawn(): WalkerSpawn {
+    // Center of 19A St East interlocking-brick promenade sidewalk (roadHalfWidth=10.0, sidewalk=4.6)
     const p = sampleStreet19ACenterline(0.32);
     const rx = -p.tangentZ;
     const rz = p.tangentX;
-    return { x: p.x - rx * 6.0, y: 0.04, z: p.z - rz * 6.0, yaw: p.angleY };
+    return {
+      x: Number((p.x - rx * 12.2).toFixed(2)),
+      y: SURFACE_ELEVATION.SIDEWALK_Y,
+      z: Number((p.z - rz * 12.2).toFixed(2)),
+      yaw: p.angleY,
+    };
   }
 
   containsWalkPoint(x: number, _z: number): boolean {

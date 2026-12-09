@@ -52,13 +52,28 @@ export const WALK_SPEED_MPS = 2.6;
 export const JOG_SPEED_MPS = 5.4;
 export const CHARACTER_RADIUS = 0.52;
 
+/**
+ * Exact anatomical leg chain dimensions (meters) shared between CharacterController
+ * forward-kinematics foot grounding and CharacterRigBuilder mesh placement.
+ * Standing upright with hips at BASE_PELVIS_Y = 0.94 places the rubber outsole flush at y = 0.000.
+ */
+export const CHARACTER_LEG_METRICS = {
+  BASE_PELVIS_Y: 0.94,
+  HIP_OFFSET_Y: -0.04,
+  THIGH_LEN: 0.43,
+  SHIN_LEN: 0.41,
+  SOLE_BOTTOM_Y: -0.06,
+  HEEL_Z: -0.068,
+  TOE_Z: 0.175,
+} as const;
+
 const WORLD_MIN_X = -175;
 const WORLD_MAX_X = 340;
 const WORLD_MIN_Z = -170;
 const WORLD_MAX_Z = 330;
 
 /**
- * Spawns the pedestrian on a wide, clear street corridor owned by the requested BaseStreetModule.
+ * Spawns the pedestrian on a wide, clear sidewalk corridor owned by the requested BaseStreetModule.
  */
 export function createInitialCharacterState(street: StreetGroupId = 'street2'): CharacterState {
   const spawn = StreetRegistry.getWalkerSpawn(street);
@@ -138,13 +153,46 @@ function normalizeAngle(angle: number): number {
 }
 
 /**
- * Advances character locomotion, heading interpolation, stride phase, and wall-sliding collision.
+ * Computes the lowest local Y coordinate (meters) across both shoes' heel & toe outsole contact points
+ * using exact 2D sagittal-plane forward kinematics along the hip -> knee -> ankle chain.
+ */
+export function computeMinimumFootY(pose: Pick<
+  CharacterPose,
+  'pelvisY' | 'leftHipX' | 'rightHipX' | 'leftKneeX' | 'rightKneeX' | 'leftAnkleX' | 'rightAnkleX'
+>): number {
+  const { HIP_OFFSET_Y, THIGH_LEN, SHIN_LEN, SOLE_BOTTOM_Y, HEEL_Z, TOE_Z } = CHARACTER_LEG_METRICS;
+
+  const legMinY = (hipX: number, kneeX: number, ankleX: number): number => {
+    // Rotating vector (0, -L) around +X by theta gives y' = -L * cos(theta)
+    const hipY = pose.pelvisY + HIP_OFFSET_Y;
+    const kneeY = hipY - THIGH_LEN * Math.cos(hipX);
+    const shinAngle = hipX + kneeX;
+    const ankleY = kneeY - SHIN_LEN * Math.cos(shinAngle);
+    const footAngle = shinAngle + ankleX;
+    const cosF = Math.cos(footAngle);
+    const sinF = Math.sin(footAngle);
+    // Rotating local point (0, y, z) around +X by footAngle: y' = y*cosF - z*sinF
+    const heelY = ankleY + SOLE_BOTTOM_Y * cosF - HEEL_Z * sinF;
+    const toeY = ankleY + SOLE_BOTTOM_Y * cosF - TOE_Z * sinF;
+    return Math.min(heelY, toeY);
+  };
+
+  return Math.min(
+    legMinY(pose.leftHipX, pose.leftKneeX, pose.leftAnkleX),
+    legMinY(pose.rightHipX, pose.rightKneeX, pose.rightAnkleX),
+  );
+}
+
+/**
+ * Advances character locomotion, heading interpolation, stride phase, wall-sliding collision,
+ * and smooth vertical elevation stepping across roads, curbs, sidewalks, and park walkways.
  */
 export function stepCharacterController(
   state: CharacterState,
   input: CharacterInput,
   dt: number,
   colliders: BuildingCollider[],
+  targetGroundY?: number,
 ): CharacterState {
   const safeDt = Math.max(0, Math.min(0.1, dt));
 
@@ -206,6 +254,19 @@ export function stepCharacterController(
     }
   }
 
+  // Smooth curb/sidewalk elevation tracking (faster step-up so legs never sink into curbs)
+  let nextY = state.y;
+  if (typeof targetGroundY === 'number' && Number.isFinite(targetGroundY)) {
+    const deltaY = targetGroundY - state.y;
+    if (Math.abs(deltaY) < 0.002) {
+      nextY = targetGroundY;
+    } else {
+      const rate = deltaY > 0 ? 26.0 : 18.0;
+      const yBlend = 1 - Math.exp(-rate * safeDt);
+      nextY = state.y + deltaY * yBlend;
+    }
+  }
+
   const strideCadence = input.sprint ? 1.55 : 2.15;
   const nextGaitPhase =
     nextSpeed > 0.05
@@ -214,7 +275,7 @@ export function stepCharacterController(
 
   return {
     x: nextX,
-    y: state.y,
+    y: nextY,
     z: nextZ,
     yaw: nextYaw,
     speed: nextSpeed,
@@ -226,7 +287,8 @@ export function stepCharacterController(
 }
 
 /**
- * Computes realistic, anatomically valid joint angles for idle, walking, and jogging.
+ * Computes realistic, anatomically valid joint angles for idle, walking, and jogging,
+ * automatically enforcing zero foot-sole penetration below local y = 0.
  */
 export function computeCharacterPose(state: CharacterState): CharacterPose {
   const walkBlend = Math.min(1, state.speed / WALK_SPEED_MPS);
@@ -235,49 +297,70 @@ export function computeCharacterPose(state: CharacterState): CharacterPose {
   const p = state.gaitPhase;
   const sinP = Math.sin(p);
   const cosP = Math.cos(p);
-  const breath = Math.sin(state.idleTime * 2.1);
+  const breath = Math.sin(state.idleTime * 2.0);
+  const idleGlance = Math.sin(state.idleTime * 0.65) * 0.08 * (1 - walkBlend);
 
-  const hipAmp = (0.48 + jogBlend * 0.34) * walkBlend;
+  const hipAmp = (0.46 + jogBlend * 0.34) * walkBlend;
   const leftHipX = -sinP * hipAmp;
   const rightHipX = sinP * hipAmp;
 
-  const leftSwingKnee = Math.max(0, -cosP) * (0.72 + jogBlend * 0.45) * walkBlend;
-  const leftStanceKnee = Math.max(0, sinP) * 0.14 * walkBlend;
-  const rightSwingKnee = Math.max(0, cosP) * (0.72 + jogBlend * 0.45) * walkBlend;
-  const rightStanceKnee = Math.max(0, -sinP) * 0.14 * walkBlend;
+  const leftSwingKnee = Math.max(0, -cosP) * (0.74 + jogBlend * 0.44) * walkBlend;
+  const leftStanceKnee = Math.max(0, sinP) * 0.12 * walkBlend;
+  const rightSwingKnee = Math.max(0, cosP) * (0.74 + jogBlend * 0.44) * walkBlend;
+  const rightStanceKnee = Math.max(0, -sinP) * 0.12 * walkBlend;
 
   const leftKneeX = Math.max(0, leftSwingKnee + leftStanceKnee);
   const rightKneeX = Math.max(0, rightSwingKnee + rightStanceKnee);
 
-  const leftAnkleX = (-sinP * 0.16 + Math.max(0, cosP) * 0.14) * walkBlend;
-  const rightAnkleX = (sinP * 0.16 + Math.max(0, -cosP) * 0.14) * walkBlend;
+  // Natural heel-strike dorsiflexion and toe-off plantarflexion
+  const leftAnkleX = (-sinP * 0.14 + Math.max(0, cosP) * 0.12) * walkBlend;
+  const rightAnkleX = (sinP * 0.14 + Math.max(0, -cosP) * 0.12) * walkBlend;
 
-  const armAmp = (0.42 + jogBlend * 0.38) * walkBlend;
+  const armAmp = (0.4 + jogBlend * 0.38) * walkBlend;
   const leftShoulderX = sinP * armAmp;
   const rightShoulderX = -sinP * armAmp;
 
-  const baseElbow = -0.14 - walkBlend * 0.16 - jogBlend * 0.58;
-  const leftElbowX = Math.min(0, baseElbow - Math.max(0, -sinP) * 0.32 * walkBlend);
-  const rightElbowX = Math.min(0, baseElbow - Math.max(0, sinP) * 0.32 * walkBlend);
+  const baseElbow = -0.15 - walkBlend * 0.18 - jogBlend * 0.58;
+  const leftElbowX = Math.min(0, baseElbow - Math.max(0, -sinP) * 0.3 * walkBlend);
+  const rightElbowX = Math.min(0, baseElbow - Math.max(0, sinP) * 0.3 * walkBlend);
 
-  const basePelvisY = 0.94;
-  const walkBob = -Math.abs(sinP) * (0.036 + jogBlend * 0.032) * walkBlend + 0.015 * walkBlend;
-  const idleBreathY = breath * 0.006 * (1 - walkBlend);
+  const walkBob = -Math.abs(sinP) * (0.032 + jogBlend * 0.028) * walkBlend + 0.016 * walkBlend;
+  const idleBreathY = breath * 0.005 * (1 - walkBlend);
+  const rawPelvisY = CHARACTER_LEG_METRICS.BASE_PELVIS_Y + walkBob + idleBreathY;
 
-  const pelvisYaw = sinP * (0.08 + jogBlend * 0.05) * walkBlend;
-  const pelvisRoll = cosP * 0.038 * walkBlend;
+  // Enforce exact zero-penetration AND zero-float inverted-pendulum grounding via analytical FK:
+  // Idle and walking keep the stance sole flush at y = 0.000; jogging allows a crisp 3.5cm flight lift.
+  const minFootY = computeMinimumFootY({
+    pelvisY: rawPelvisY,
+    leftHipX,
+    rightHipX,
+    leftKneeX,
+    rightKneeX,
+    leftAnkleX,
+    rightAnkleX,
+  });
+  const maxAllowedLift = jogBlend * 0.035;
+  let pelvisY = rawPelvisY;
+  if (minFootY < 0) {
+    pelvisY = rawPelvisY - minFootY;
+  } else if (minFootY > maxAllowedLift) {
+    pelvisY = rawPelvisY - (minFootY - maxAllowedLift);
+  }
 
-  const spinePitch = (0.05 + jogBlend * 0.12) * walkBlend + breath * 0.008 * (1 - walkBlend);
-  const spineYaw = -pelvisYaw * 1.15;
+  const pelvisYaw = sinP * (0.075 + jogBlend * 0.05) * walkBlend;
+  const pelvisRoll = cosP * 0.035 * walkBlend;
+
+  const spinePitch = (0.045 + jogBlend * 0.11) * walkBlend + breath * 0.007 * (1 - walkBlend);
+  const spineYaw = -pelvisYaw * 1.12;
 
   return {
-    pelvisY: basePelvisY + walkBob + idleBreathY,
+    pelvisY,
     pelvisRoll,
     pelvisYaw,
     spinePitch,
     spineYaw,
-    headPitch: -spinePitch * 0.65,
-    headYaw: -spineYaw * 0.4,
+    headPitch: -spinePitch * 0.65 + breath * 0.008 * (1 - walkBlend),
+    headYaw: -spineYaw * 0.4 + idleGlance,
     leftHipX,
     rightHipX,
     leftKneeX,

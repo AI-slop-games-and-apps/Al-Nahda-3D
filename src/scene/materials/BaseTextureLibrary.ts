@@ -497,25 +497,54 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   }
   const alNoorZigzagMarbleMap = track(finalizeTexture(zigC, true, aniso, 1, 1, true));
 
-  // 14. Champagne-Gold Gridded Aluminum Podium Cladding
-  const [dasC, dasCtx] = makeCanvas(256, 256);
-  dasCtx.fillStyle = '#dfd2b2';
-  dasCtx.fillRect(0, 0, 256, 256);
-  dasCtx.strokeStyle = '#9c8e72';
-  dasCtx.lineWidth = 3;
-  for (let x = 0; x <= 256; x += 64) {
+  // 14. Dar Al Sahil Satin Brushed Silver-Grey Metallic ACP Cladding Panel Grid (IMG_20261208_110809 & 110912)
+  const [dasC, dasCtx] = makeCanvas(512, 512);
+  dasCtx.fillStyle = '#c2c8ce';
+  dasCtx.fillRect(0, 0, 512, 512);
+  const randDas = seededRand(1408);
+  for (let row = 0; row < 10; row++) {
+    const py = Math.round((row * 512) / 10);
+    const ph = Math.round(((row + 1) * 512) / 10) - py;
+    for (let col = 0; col < 5; col++) {
+      const px = Math.round((col * 512) / 5);
+      const pw = Math.round(((col + 1) * 512) / 5) - px;
+      const n = Math.round((randDas() - 0.5) * 10);
+      const grad = dasCtx.createLinearGradient(px, py, px, py + ph);
+      grad.addColorStop(0, `rgb(${206 + n}, ${211 + n}, ${216 + n})`);
+      grad.addColorStop(0.55, `rgb(${195 + n}, ${201 + n}, ${206 + n})`);
+      grad.addColorStop(1, `rgb(${184 + n}, ${190 + n}, ${196 + n})`);
+      dasCtx.fillStyle = grad;
+      dasCtx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
+      // Crisp satin aluminum cassette highlight lip & recessed gasket shadow
+      dasCtx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      dasCtx.fillRect(px + 2, py + 2, pw - 4, 2);
+      dasCtx.fillStyle = 'rgba(38, 44, 52, 0.34)';
+      dasCtx.fillRect(px + 2, py + ph - 3, pw - 4, 2);
+    }
+  }
+  // Subtle brushed aluminum micro-sheen
+  for (let i = 0; i < 900; i++) {
+    const gy = Math.floor(randDas() * 512);
+    dasCtx.fillStyle = randDas() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(42,48,56,0.06)';
+    dasCtx.fillRect(0, gy, 512, 1);
+  }
+  dasCtx.strokeStyle = 'rgba(36, 42, 50, 0.88)';
+  dasCtx.lineWidth = 3.0;
+  for (let col = 0; col <= 5; col++) {
+    const x = Math.round((col * 512) / 5);
     dasCtx.beginPath();
     dasCtx.moveTo(x, 0);
-    dasCtx.lineTo(x, 256);
+    dasCtx.lineTo(x, 512);
     dasCtx.stroke();
   }
-  for (let y = 0; y <= 256; y += 64) {
+  for (let row = 0; row <= 10; row++) {
+    const y = Math.round((row * 512) / 10);
     dasCtx.beginPath();
     dasCtx.moveTo(0, y);
-    dasCtx.lineTo(256, y);
+    dasCtx.lineTo(512, y);
     dasCtx.stroke();
   }
-  const darAlSahilPanelMap = track(finalizeTexture(dasC, true, aniso, 4, 2));
+  const darAlSahilPanelMap = track(finalizeTexture(dasC, true, aniso, 2, 4));
 
   // 15. White Geometric Mashrabiya Lattice Vents
   const [mashC, mashCtx] = makeCanvas(256, 128);
@@ -810,39 +839,53 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   tlCtx.fillText('056-7888785 · 04-266', 128, 104);
   const alNoorToLetSignMap = track(finalizeTexture(tlC, true, aniso, 1, 1, true));
 
-  // 28. Dar Al Sahil Warm Golden-Khaki / Sand-Ochre ACP Panel Grid (matching IMG_155658 & IMG_155703)
+  // 28. Dar Al Sahil Satin Warm Golden Champagne-Ochre ACP Panel Grid (IMG_20261208_110809 & 110912)
   const [ocC, ocCtx] = makeCanvas(512, 512);
-  ocCtx.fillStyle = '#c4ae78';
+  ocCtx.fillStyle = '#b79f6a';
   ocCtx.fillRect(0, 0, 512, 512);
   const randOc = seededRand(2808);
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 8; col++) {
+  for (let row = 0; row < 12; row++) {
+    const py = Math.round((row * 512) / 12);
+    const ph = Math.round(((row + 1) * 512) / 12) - py;
+    for (let col = 0; col < 6; col++) {
+      const px = Math.round((col * 512) / 6);
+      const pw = Math.round(((col + 1) * 512) / 6) - px;
       const n = Math.round((randOc() - 0.5) * 10);
-      const px = col * 64;
-      const py = row * 32;
-      ocCtx.fillStyle = `rgb(${198 + n}, ${176 + n}, ${122 + Math.round(n * 0.7)})`;
-      ocCtx.fillRect(px + 1, py + 1, 62, 30);
-      ocCtx.fillStyle = 'rgba(255, 246, 218, 0.22)';
-      ocCtx.fillRect(px + 1, py + 1, 62, 2);
-      ocCtx.fillStyle = 'rgba(92, 76, 42, 0.20)';
-      ocCtx.fillRect(px + 1, py + 29, 62, 2);
+      const grad = ocCtx.createLinearGradient(px, py, px, py + ph);
+      grad.addColorStop(0, `rgb(${196 + n}, ${172 + Math.round(n * 0.9)}, ${118 + Math.round(n * 0.7)})`);
+      grad.addColorStop(0.6, `rgb(${184 + n}, ${160 + Math.round(n * 0.9)}, ${106 + Math.round(n * 0.7)})`);
+      grad.addColorStop(1, `rgb(${172 + n}, ${148 + Math.round(n * 0.9)}, ${95 + Math.round(n * 0.7)})`);
+      ocCtx.fillStyle = grad;
+      ocCtx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
+      // Smooth anodized ACP top specular highlight & crisp recessed dark gasket line
+      ocCtx.fillStyle = 'rgba(255, 245, 214, 0.24)';
+      ocCtx.fillRect(px + 2, py + 2, pw - 4, 2);
+      ocCtx.fillStyle = 'rgba(58, 45, 20, 0.34)';
+      ocCtx.fillRect(px + 2, py + ph - 3, pw - 4, 2);
     }
   }
-  ocCtx.strokeStyle = 'rgba(96, 80, 44, 0.52)';
-  ocCtx.lineWidth = 2.2;
-  for (let x = 0; x <= 512; x += 64) {
+  for (let i = 0; i < 800; i++) {
+    const gy = Math.floor(randOc() * 512);
+    ocCtx.fillStyle = randOc() > 0.5 ? 'rgba(255,244,210,0.04)' : 'rgba(56,42,18,0.05)';
+    ocCtx.fillRect(0, gy, 512, 1);
+  }
+  ocCtx.strokeStyle = 'rgba(54, 42, 20, 0.86)';
+  ocCtx.lineWidth = 2.8;
+  for (let col = 0; col <= 6; col++) {
+    const x = Math.round((col * 512) / 6);
     ocCtx.beginPath();
     ocCtx.moveTo(x, 0);
     ocCtx.lineTo(x, 512);
     ocCtx.stroke();
   }
-  for (let y = 0; y <= 512; y += 32) {
+  for (let row = 0; row <= 12; row++) {
+    const y = Math.round((row * 512) / 12);
     ocCtx.beginPath();
     ocCtx.moveTo(0, y);
     ocCtx.lineTo(512, y);
     ocCtx.stroke();
   }
-  const darAlSahilOchreGridMap = track(finalizeTexture(ocC, true, aniso, 3, 5));
+  const darAlSahilOchreGridMap = track(finalizeTexture(ocC, true, aniso, 2.2, 4.0));
 
   // 29. Dotted Pearl-Grey & Slate-Accent Concrete Promenade Pavers (Al Nahda Community Park, IMG_155706 & IMG_155709)
   const [ppC, ppCtx] = makeCanvas(512, 512);
@@ -1397,31 +1440,46 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
     5103,
   );
 
-  // 52. Horizontal Emerald-Teal Ribbon Curtain-Wall Glass (Dar Al Sahil Upper Floors & Britesmile Clinic)
+  // 52. Horizontal Deep Blue-Teal Curtain-Wall Ribbon Glass (Dar Al Sahil Upper 4 Floors)
   const [erC, erCtx] = makeCanvas(512, 128);
   const erGrad = erCtx.createLinearGradient(0, 0, 0, 128);
-  erGrad.addColorStop(0, '#5a8f84');
-  erGrad.addColorStop(0.5, '#315c54');
-  erGrad.addColorStop(1, '#1b3833');
+  erGrad.addColorStop(0, '#225864');
+  erGrad.addColorStop(0.45, '#123a46');
+  erGrad.addColorStop(1, '#09222b');
   erCtx.fillStyle = erGrad;
   erCtx.fillRect(0, 0, 512, 128);
+  // Subtle architectural sky sheen sweep across the glazing ribbon
+  const erSheen = erCtx.createLinearGradient(0, 0, 512, 128);
+  erSheen.addColorStop(0, 'rgba(180, 224, 236, 0.14)');
+  erSheen.addColorStop(0.45, 'rgba(140, 200, 214, 0.03)');
+  erSheen.addColorStop(0.75, 'rgba(180, 224, 236, 0.11)');
+  erSheen.addColorStop(1, 'rgba(120, 184, 198, 0.04)');
+  erCtx.fillStyle = erSheen;
+  erCtx.fillRect(0, 0, 512, 128);
   const randEr = seededRand(5204);
-  for (let i = 0; i < 8; i++) {
-    const px = i * 64;
-    if (randEr() > 0.45) {
-      erCtx.fillStyle = 'rgba(222, 232, 226, 0.20)';
-      erCtx.fillRect(px + 5, 10, 54, Math.round(28 + randEr() * 44));
+  const erBays = 16;
+  const erBayW = 512 / erBays;
+  for (let i = 0; i < erBays; i++) {
+    const px = i * erBayW;
+    // Faint interior blinds & ceiling strip variations per bay (exact look in Dar Al Sahil photo)
+    const blindRoll = randEr();
+    if (blindRoll > 0.35) {
+      erCtx.fillStyle = blindRoll > 0.72 ? 'rgba(214, 224, 218, 0.24)' : 'rgba(165, 192, 188, 0.15)';
+      erCtx.fillRect(px + 3, 12, erBayW - 6, Math.round(24 + randEr() * 52));
     }
-    erCtx.fillStyle = '#232e2c';
-    erCtx.fillRect(px - 2, 0, 5, 128);
-    erCtx.fillStyle = '#7e948e';
-    erCtx.fillRect(px, 0, 2, 128);
+    // Crisp dark anodized vertical aluminum mullion + thin specular highlight edge
+    erCtx.fillStyle = '#182425';
+    erCtx.fillRect(px - 1.5, 0, 3.5, 128);
+    erCtx.fillStyle = 'rgba(155, 185, 186, 0.55)';
+    erCtx.fillRect(px + 1, 0, 1.2, 128);
   }
-  erCtx.fillStyle = '#263330';
-  erCtx.fillRect(0, 0, 512, 7);
-  erCtx.fillRect(0, 121, 512, 7);
-  erCtx.fillRect(0, 38, 512, 4);
-  const emeraldRibbonGlassMap = track(finalizeTexture(erC, true, aniso, 3, 1));
+  // Top/bottom dark framing channels + subtle upper transom rail
+  erCtx.fillStyle = '#192627';
+  erCtx.fillRect(0, 0, 512, 8);
+  erCtx.fillRect(0, 120, 512, 8);
+  erCtx.fillStyle = 'rgba(24, 38, 40, 0.72)';
+  erCtx.fillRect(0, 34, 512, 3.5);
+  const emeraldRibbonGlassMap = track(finalizeTexture(erC, true, aniso, 2.5, 1));
 
   // 53. Deep Sapphire Reflective Curtain-Wall Glass Grid (Tiger Tower & Twin Towers Upper Corner Bays)
   const [scwC, scwCtx] = makeCanvas(256, 256);

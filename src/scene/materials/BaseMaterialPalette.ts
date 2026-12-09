@@ -623,9 +623,9 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.emeraldRibbonGlassMap,
-      roughness: 0.12,
-      metalness: 0.42,
-      envMapIntensity: 1.45,
+      roughness: 0.22,
+      metalness: 0.28,
+      envMapIntensity: 0.82,
       emissive: 0x000000,
       emissiveIntensity: 0,
     }),
@@ -684,9 +684,10 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
       color: 0xffffff,
       map: textures.darAlSahilPanelMap,
       bumpMap: textures.acpPanelBump,
-      bumpScale: 0.012,
-      roughness: 0.4,
-      metalness: 0.3,
+      bumpScale: 0.016,
+      roughness: 0.34,
+      metalness: 0.24,
+      envMapIntensity: 1.05,
     }),
   );
   const darAlSahilOchreStucco = reg(
@@ -695,9 +696,9 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
       map: textures.darAlSahilOchreGridMap,
       bumpMap: textures.acpPanelBump,
       bumpScale: 0.016,
-      roughness: 0.56,
-      metalness: 0.12,
-      envMapIntensity: 1.12,
+      roughness: 0.46,
+      metalness: 0.14,
+      envMapIntensity: 0.88,
     }),
   );
   const kallosBrownStone = reg(

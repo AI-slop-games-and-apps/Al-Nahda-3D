@@ -11,6 +11,7 @@ import type {
   WalkerSpawn,
 } from '../../core/types';
 import { buildRoadNetwork } from '../shared/RoadNetworkBuilder';
+import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { sampleStreetCenterline } from './centerline';
 import { Trio2TowerBuilding } from './buildings/Trio2TowerBuilding';
 import { JawaherTowerBuilding } from './buildings/JawaherTowerBuilding';
@@ -156,7 +157,16 @@ export class Street1Module extends BaseStreetModule {
   ];
 
   getWalkerSpawn(): WalkerSpawn {
-    return { x: -1.6, y: 0.04, z: 48, yaw: Math.PI };
+    // Wide East interlocking-brick sidewalk along Street 33 beside Palm Valley
+    const p = sampleStreetCenterline(0.12);
+    const rightX = -p.tangentZ;
+    const rightZ = p.tangentX;
+    return {
+      x: Number((p.x + rightX * 7.8).toFixed(2)),
+      y: SURFACE_ELEVATION.SIDEWALK_Y,
+      z: Number((p.z + rightZ * 7.8).toFixed(2)),
+      yaw: Math.PI,
+    };
   }
 
   containsWalkPoint(x: number, _z: number): boolean {

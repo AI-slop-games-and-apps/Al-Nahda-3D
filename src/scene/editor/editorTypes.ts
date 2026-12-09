@@ -111,7 +111,7 @@ export type SelectedRoadTarget =
   | { kind: 'straight'; id: EditableSidewalkStripId }
   | { kind: 'roundabout'; id: string };
 
-export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v3';
+export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v4';
 
 export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [
   'amman_east',
@@ -230,10 +230,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_road_main',
       label: 'Street 26 Asphalt (Straight)',
       kind: 'road',
-      x: 78.0,
+      x: 74.0,
       z: 68.0,
       elevationY: 0,
-      length: 494.0,
+      length: 492.0,
       width: 12.6,
       rotationY: 0,
     },
@@ -300,13 +300,13 @@ export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
     },
     {
       id: 'rb_19a_mid',
-      label: '19A St Landscaped Roundabout',
-      x: -129.0,
-      z: 26.0,
+      label: '19A St × 25 St Roundabout',
+      x: -114.5,
+      z: 145.5,
       elevationY: 0,
-      outerRadius: 12.2,
-      islandRadius: 7.6,
-      approachFlareRadius: 4.2,
+      outerRadius: 13.6,
+      islandRadius: 7.4,
+      approachFlareRadius: 3.6,
       style: 'landscaped',
     },
   ];
@@ -525,17 +525,27 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         }
         const outerRadius = Math.max(6, Math.min(30, item.outerRadius));
         const islandRadius = Math.max(2, Math.min(outerRadius - 2.2, item.islandRadius));
+        const isLegacyMisplacedMidRb =
+          item.id === 'rb_19a_mid' &&
+          Math.abs(item.x - -129.0) < 0.75 &&
+          Math.abs(item.z - 26.0) < 0.75;
         validRoundabouts.push({
           id: item.id,
-          label: typeof item.label === 'string' && item.label.trim() ? item.label : item.id,
-          x: item.x,
-          z: item.z,
+          label: isLegacyMisplacedMidRb
+            ? '19A St × 25 St Roundabout'
+            : typeof item.label === 'string' && item.label.trim()
+              ? item.label
+              : item.id,
+          x: isLegacyMisplacedMidRb ? -114.5 : item.x,
+          z: isLegacyMisplacedMidRb ? 145.5 : item.z,
           elevationY: isFiniteNum(item.elevationY) ? item.elevationY : 0,
-          outerRadius,
-          islandRadius,
-          approachFlareRadius: isFiniteNum(item.approachFlareRadius)
-            ? Math.max(1.5, Math.min(8, item.approachFlareRadius))
-            : 4.2,
+          outerRadius: isLegacyMisplacedMidRb ? 13.6 : outerRadius,
+          islandRadius: isLegacyMisplacedMidRb ? 7.4 : islandRadius,
+          approachFlareRadius: isLegacyMisplacedMidRb
+            ? 3.6
+            : isFiniteNum(item.approachFlareRadius)
+              ? Math.max(1.5, Math.min(8, item.approachFlareRadius))
+              : 4.2,
           style: item.style === 'service' ? 'service' : 'landscaped',
         });
       }

@@ -8,6 +8,10 @@ export interface CanvasSignOptions {
   metalness?: number;
   side?: THREE.Side;
   transparent?: boolean;
+  /** Optional dedicated emissive mask canvas drawer (black = unlit cladding, bright = glowing neon/letters/windows at night) */
+  drawEmissive?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+  /** Optional material opacity (defaults to 1.0) */
+  opacity?: number;
   /** Optional illuminated signboard color (e.g. 0xffffff or 0xffeedd) */
   emissiveColor?: number;
   /** Emissive intensity during Noon/Sunset (defaults to 0.14 if emissiveColor is set) */
@@ -77,7 +81,16 @@ export class SignageFactory {
       options.repeatY ?? 1,
     );
 
-    const hasEmissive = options.emissiveColor !== undefined;
+    const hasEmissive = options.emissiveColor !== undefined || options.drawEmissive !== undefined;
+    const emissiveTex = options.drawEmissive
+      ? this.createCanvasTexture(
+          options.width,
+          options.height,
+          options.drawEmissive,
+          options.repeatX ?? 1,
+          options.repeatY ?? 1,
+        )
+      : tex;
     const dayIntensity = options.dayEmissiveIntensity ?? 0;
     const nightIntensity = options.nightEmissiveIntensity ?? (hasEmissive ? 0.65 : 0);
 
@@ -88,11 +101,12 @@ export class SignageFactory {
       metalness: options.metalness ?? 0.08,
       side: options.side ?? THREE.FrontSide,
       transparent: options.transparent ?? false,
+      ...(options.opacity !== undefined ? { opacity: options.opacity } : {}),
       ...(hasEmissive
         ? {
-            emissive: options.emissiveColor,
-            emissiveMap: tex,
-            emissiveIntensity: this.isNight ? nightIntensity : dayIntensity,
+            emissive: options.emissiveColor ?? 0xffffff,
+            emissiveMap: emissiveTex,
+            emissiveIntensity: this.isNight ? nightIntensity * 1.28 : dayIntensity,
           }
         : {}),
     });

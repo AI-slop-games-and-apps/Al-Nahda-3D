@@ -16,6 +16,7 @@ import {
   sampleInnerStreetCenterline,
 } from './centerline';
 import { street24LocalToWorld } from '../street24/centerline';
+import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { WhiteSteppedTowerBuilding } from './buildings/WhiteSteppedTowerBuilding';
 import { AlNoorBuilding2 } from './buildings/AlNoorBuilding2';
 import { DarAlSahilTowerBuilding } from './buildings/DarAlSahilTowerBuilding';
@@ -93,12 +94,12 @@ export class Street2Module extends BaseStreetModule {
       street: 'street2',
       category: 'prop',
       summary:
-        'Articulated 1.78m pedestrian character with sculpted head/face/hair, layered casual overshirt, trousers, commuter daypack, wristwatch, athletic sneakers, and full hip/knee/ankle/shoulder/elbow walk rig.',
-      position: { x: 72.4, y: 0.04, z: 24 },
+        'Articulated 1.78m pedestrian character with sculpted head/face/hair, layered woven linen overshirt, twill chinos, beveled commuter daypack, wristwatch, athletic running sneakers, and sidewalk-grounded walk rig.',
+      position: { x: 65.1, y: SURFACE_ELEVATION.SIDEWALK_Y, z: 24.1 },
       rotationY: 0,
       bounds: { x: 0.72, y: 1.78, z: 0.56 },
-      focusCamera: { x: 73.7, y: 1.66, z: 26.6 },
-      focusTarget: { x: 72.4, y: 1.24, z: 24 },
+      focusCamera: { x: 66.5, y: 1.84, z: 26.7 },
+      focusTarget: { x: 65.1, y: 1.42, z: 24.1 },
     },
   ];
 
@@ -160,8 +161,8 @@ export class Street2Module extends BaseStreetModule {
       shortLabel: 'Dar Al Sahil',
       description:
         'Looking across the wide open space east of Al Noor Building 2 along Street 24 toward Dar Al Sahil golden-ochre facade, Al Gurg 212 curve, and the fenced park sports courts.',
-      position: { x: 92, y: 11.5, z: -12 },
-      target: { x: 124, y: 13.5, z: -54 },
+      position: { x: 88, y: 12.0, z: -10 },
+      target: { x: 118, y: 18.0, z: -54 },
     },
     {
       id: 'east_west_zone',
@@ -216,7 +217,16 @@ export class Street2Module extends BaseStreetModule {
   ];
 
   getWalkerSpawn(): WalkerSpawn {
-    return { x: 72.4, y: 0.04, z: 24, yaw: 0 };
+    // Center of Street 35 West interlocking-brick sidewalk bordering Al Nahda Park
+    const p = sampleInnerStreetCenterline(0.62);
+    const rightX = -p.tangentZ;
+    const rightZ = p.tangentX;
+    return {
+      x: Number((p.x + rightX * 7.0).toFixed(2)),
+      y: SURFACE_ELEVATION.SIDEWALK_Y,
+      z: Number((p.z + rightZ * 7.0).toFixed(2)),
+      yaw: 0,
+    };
   }
 
   containsWalkPoint(x: number, _z: number): boolean {

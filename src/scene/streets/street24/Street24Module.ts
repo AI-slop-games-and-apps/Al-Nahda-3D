@@ -9,6 +9,7 @@ import type {
   WalkerSpawn,
 } from '../../core/types';
 import { street24LocalToWorld } from './centerline';
+import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { MashrabiyaResidenceBuilding } from './buildings/MashrabiyaResidenceBuilding';
 import { Street24CCornerBuilding } from './buildings/Street24CCornerBuilding';
 import { Street24BoulevardEnsembleBuilding } from './buildings/Street24BoulevardEnsembleBuilding';
@@ -133,8 +134,14 @@ export class Street24Module extends BaseStreetModule {
   ];
 
   getWalkerSpawn(): WalkerSpawn {
-    const spawn = street24LocalToWorld(-66, 0);
-    return { x: spawn.x, y: 0.04, z: spawn.z, yaw: -1.83 };
+    // Wide North interlocking-brick sidewalk along Street 24 West (v = -8.2 inside [-10.7, -6.5])
+    const spawn = street24LocalToWorld(-66, -8.2);
+    return {
+      x: Number(spawn.x.toFixed(2)),
+      y: SURFACE_ELEVATION.SIDEWALK_Y,
+      z: Number(spawn.z.toFixed(2)),
+      yaw: -1.83,
+    };
   }
 
   containsWalkPoint(x: number, z: number): boolean {
