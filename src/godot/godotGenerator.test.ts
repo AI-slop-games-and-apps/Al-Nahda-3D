@@ -85,15 +85,15 @@ test('Amman St East curve joins straight Main Amman St at u=90, v=-76 and curves
   }
 });
 
-test('West Zone Service Road curve joins Service Road behind Al Noor at u=90, v=-46 and connects to Street 26 beside New West Zone', () => {
+test('Amman St Service Road curve joins Service Road behind Al Noor at u=90, v=-46 and runs parallel past Street 26 to (296, 98)', () => {
   const serviceEnd = street24LocalToWorld(90, -46);
   const start = sampleWestZoneServiceCurve(0);
   const end = sampleWestZoneServiceCurve(1);
 
   assert.ok(Math.abs(start.x - serviceEnd.x) < 0.05);
   assert.ok(Math.abs(start.z - serviceEnd.z) < 0.05);
-  assert.equal(end.x, 224.0);
-  assert.equal(end.z, 68.0);
+  assert.equal(end.x, 296.0);
+  assert.equal(end.z, 98.0);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     const sample = sampleWestZoneServiceCurve(t);

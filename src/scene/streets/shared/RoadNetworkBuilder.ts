@@ -41,11 +41,14 @@ import {
   STREET26_SOUTH_JUNCTIONS,
 } from './NeighborhoodRoadGridSpec';
 import {
+  buildAmmanServiceRoadExtensionAndParking,
   buildAmmanStSouthContinuation,
   buildNeighborhoodGrid,
   buildSharjahAlNahdaAndS115,
   buildStreet24NWLoop,
+  buildWestZoneBranchRoad,
 } from './NeighborhoodRoadGridBuilder';
+import { sampleWestZoneBranchCurve } from '../street2/centerline';
 
 /**
  * Generates a ribbon BufferGeometry following a curved street centerline
@@ -888,76 +891,78 @@ export function buildRoadNetwork(
     fallbackLinePos: 148.5,
   });
 
-  // 6. West Zone Service Road x Street 26 (NW, NE)
+  // 6. West Zone Curved Branch Road x Street 26 (NW, NE at x ≈ 224 opposite 28 St East Loop)
+  const wzBranchHalfW = 4.6;
+  const wzBranchS26NW = buildCurvedToLineCorner({
+    sampler: sampleWestZoneBranchCurve,
+    edgeOffset: wzBranchHalfW,
+    linePoint: s26OriginN,
+    lineAxis: axisEast,
+    lineAwayDir: axisWest,
+    tMin: 0.78,
+    tMax: 1.0,
+    awaySign: -1,
+    radius: 4.4,
+    roadWalkWidth: 3.4,
+    lineWalkWidth: strips.s26_north_hawai.width,
+    yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
+    ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
+    fallbackT: 0.90,
+    fallbackLinePos: 214.0,
+  });
+  const wzBranchS26NE = buildCurvedToLineCorner({
+    sampler: sampleWestZoneBranchCurve,
+    edgeOffset: -wzBranchHalfW,
+    linePoint: s26OriginN,
+    lineAxis: axisEast,
+    lineAwayDir: axisEast,
+    tMin: 0.78,
+    tMax: 1.0,
+    awaySign: -1,
+    radius: 4.4,
+    roadWalkWidth: 3.2,
+    lineWalkWidth: 4.4,
+    yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
+    ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
+    fallbackT: 0.90,
+    fallbackLinePos: 234.0,
+  });
+
+  // 7. Amman St Service Road (`westzone_service`) x Street 26 T-Junction (NW, SW on West curb of Service Road!)
+  // Street 26 ends cleanly at the Amman St Service Road and never crosses into Main Amman St (D97).
   const wzS26NW = buildCurvedToLineCorner({
     sampler: sampleWestZoneService,
     edgeOffset: wzSpec.roadHalfWidth,
     linePoint: s26OriginN,
     lineAxis: axisEast,
     lineAwayDir: axisWest,
-    tMin: 0.80,
-    tMax: 1.0,
-    awaySign: -1,
-    radius: 4.6,
-    roadWalkWidth: wzSpec.rightSidewalkWidth,
-    lineWalkWidth: strips.s26_north_hawai.width,
-    yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
-    ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
-    fallbackT: 0.905,
-    fallbackLinePos: 214.0,
-  });
-  const wzS26NE = buildCurvedToLineCorner({
-    sampler: sampleWestZoneService,
-    edgeOffset: -wzSpec.roadHalfWidth,
-    linePoint: s26OriginN,
-    lineAxis: axisEast,
-    lineAwayDir: axisEast,
-    tMin: 0.80,
-    tMax: 1.0,
-    awaySign: -1,
-    radius: 5.0,
-    roadWalkWidth: wzSpec.leftSidewalkWidth,
-    lineWalkWidth: 4.4,
-    yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
-    ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
-    fallbackT: 0.905,
-    fallbackLinePos: 234.4,
-  });
-
-  // 7. Amman St (D97) East Curve x Street 26 (NW, SW)
-  const ammanS26NW = buildCurvedToLineCorner({
-    sampler: sampleAmmanEast,
-    edgeOffset: amman.roadHalfWidth,
-    linePoint: s26OriginN,
-    lineAxis: axisEast,
-    lineAwayDir: axisWest,
     tMin: 0.78,
     tMax: 0.94,
     awaySign: -1,
-    radius: 6.2,
-    roadWalkWidth: amman.rightSidewalkWidth,
+    radius: 4.6,
+    roadWalkWidth: wzSpec.rightSidewalkWidth,
     lineWalkWidth: 4.4,
     yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
     ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
-    fallbackT: 0.872,
-    fallbackLinePos: 303.6,
+    fallbackT: 0.855,
+    fallbackLinePos: 280.5,
   });
-  const ammanS26SW = buildCurvedToLineCorner({
-    sampler: sampleAmmanEast,
-    edgeOffset: amman.roadHalfWidth,
+  const wzS26SW = buildCurvedToLineCorner({
+    sampler: sampleWestZoneService,
+    edgeOffset: wzSpec.roadHalfWidth,
     linePoint: s26OriginS,
     lineAxis: axisEast,
     lineAwayDir: axisWest,
     tMin: 0.88,
     tMax: 1.0,
     awaySign: 1,
-    radius: 6.2,
-    roadWalkWidth: amman.rightSidewalkWidth,
+    radius: 4.8,
+    roadWalkWidth: wzSpec.rightSidewalkWidth,
     lineWalkWidth: strips.s26_south_main.width,
     yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
     ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
-    fallbackT: 0.935,
-    fallbackLinePos: 304.2,
+    fallbackT: 0.942,
+    fallbackLinePos: 282.5,
   });
 
   // ==================== DYNAMIC ROAD-TO-ROAD AUTO-MERGE & ROUNDABOUT TOPOLOGY SOLVER ====================
@@ -1255,7 +1260,7 @@ export function buildRoadNetwork(
   const s26Hawai = strips.s26_north_hawai;
   addS26SidewalkSegment(
     eastS26NE.linePos,
-    wzS26NW.linePos,
+    wzBranchS26NW.linePos,
     s26NorthCurbZ,
     s26Hawai.width,
     true,
@@ -1263,13 +1268,14 @@ export function buildRoadNetwork(
     s26Hawai.rotationY,
   );
 
-  // North brick sidewalk outside Al Reem Building (between West Zone Service Rd & Amman St East)
-  addS26SidewalkSegment(wzS26NE.linePos, ammanS26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
+  // North brick sidewalk framing the RTA Paid Parking Oval pocket (between West Zone Branch Rd & Amman St Service Rd)
+  addS26SidewalkSegment(wzBranchS26NE.linePos, wzS26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
 
-  // Street 26 South raised interlocking brick sidewalks (split cleanly around 19A St, Amman East & south grid connectors!)
+  // Street 26 South raised interlocking brick sidewalks (split cleanly around 19A St, south grid connectors,
+  // and the open Al Reem / DEWA parking forecourt driveway between x = 248 and x = 278!)
   addS26SidewalkSegment(-170.0, s19aS26SW.linePos, s26SouthCurbZ, 4.4, false, s26Y);
   const s26South = strips.s26_south_main;
-  const s26SouthCuts: ParamInterval[] = [];
+  const s26SouthCuts: ParamInterval[] = [[248.0, 278.0]];
   for (const junc of STREET26_SOUTH_JUNCTIONS) {
     s26SouthCuts.push([junc.x - junc.halfWidth - junc.filletRadius, junc.x + junc.halfWidth + junc.filletRadius]);
     addRoundedCornerFillet(group, ownedGeometries, mats, {
@@ -1295,7 +1301,7 @@ export function buildRoadNetwork(
       segments: 12,
     });
   }
-  for (const [sx0, sx1] of subtractIntervals([[s19aS26SE.linePos, ammanS26SW.linePos]], s26SouthCuts, 0.8)) {
+  for (const [sx0, sx1] of subtractIntervals([[s19aS26SE.linePos, wzS26SW.linePos]], s26SouthCuts, 0.8)) {
     addS26SidewalkSegment(
       sx0,
       sx1,
@@ -1307,11 +1313,11 @@ export function buildRoadNetwork(
     );
   }
 
-  // Straight Street 26 East road markings
+  // Straight Street 26 East road markings (stopping cleanly west of the Amman St Service Road T-junction!)
   group.add(makeBox(72.0, 0.015, 0.22, mats.roadMarkingYellow, 182.0, SURFACE_ELEVATION.MARKING_Y, 68.0, false, false));
-  group.add(makeBox(66.0, 0.015, 0.22, mats.roadMarkingYellow, 272.0, SURFACE_ELEVATION.MARKING_Y, 68.0, false, false));
+  group.add(makeBox(44.0, 0.015, 0.22, mats.roadMarkingYellow, 258.0, SURFACE_ELEVATION.MARKING_Y, 68.0, false, false));
   group.add(makeBox(15.0, 0.014, 5.4, mats.barrierRed, 198.0, SURFACE_ELEVATION.MARKING_Y - 0.004, 64.6, false, false));
-  for (let sx = 160; sx <= 220; sx += 2.8) {
+  for (let sx = 160; sx <= 214; sx += 2.8) {
     const stripe = makeBox(0.34, 0.015, 2.2, mats.roadMarkingWhite, sx, SURFACE_ELEVATION.MARKING_Y, 72.8, false, false);
     stripe.rotation.y = 0.55;
     group.add(stripe);
@@ -1632,15 +1638,8 @@ export function buildRoadNetwork(
 
   group.add(street24Group);
 
-  // ==================== CURVED WEST ZONE – AL NOOR SERVICE ROAD CONNECTOR ====================
+  // ==================== CONTINUOUS AMMAN ST SERVICE ROAD + WEST ZONE BRANCH ROAD ====================
   const wzY = wzSpec.elevationY;
-  const nwN = 0.642;
-  const nwS = 0.692;
-  const swN = 0.738;
-  const swS = 0.784;
-  const rDrive = 2.3;
-  const dtTrim = 0.011;
-
   const wzTopo = solveCurvedRoadTopology({
     id: 'westzone_service',
     sampler: sampleWestZoneService,
@@ -1648,83 +1647,41 @@ export function buildRoadNetwork(
     leftSidewalkWidth: wzSpec.leftSidewalkWidth,
     rightSidewalkWidth: wzSpec.rightSidewalkWidth,
     elevationY: wzY,
-    baseLeftWalkSpans: [
-      [0.0, nwN - dtTrim],
-      [nwS + dtTrim, swN - dtTrim],
-      [swS + dtTrim, wzS26NE.tTrim],
+    baseLeftWalkSpans: wzSpec.leftSidewalkWidth > 0.05 ? [[0.0, 1.0]] : [],
+    // West (+offset) sidewalk splits cleanly at the West Zone Branch Road junction (t≈0.35..0.48)
+    // and at the Street 26 T-junction (wzS26NW..wzS26SW), resuming south past Pak Darbar!
+    baseRightWalkSpans: [
+      [0.0, 0.35],
+      [0.48, wzS26NW.tTrim],
+      [wzS26SW.tTrim, 1.0],
     ],
-    baseRightWalkSpans: [[0.0, wzS26NW.tTrim]],
   });
 
+  // Render Amman St Service Road continuously through Street 26 with plain asphalt
+  // (using our explicit dashed yellow center divider + parking-lane dashes instead of baked white road stripes)
   addCurvedAsphaltSpans(
     sampleWestZoneService,
     wzTopo.asphaltSpans,
     -wzSpec.roadHalfWidth,
     wzSpec.roadHalfWidth,
-    wzY + SURFACE_ELEVATION.ROAD_CURVED_Y,
-    40,
-    [clipNorthOfS26],
+    wzY + SURFACE_ELEVATION.ROAD_THROUGH_Y,
+    46,
+    undefined,
+    'plainAsphalt',
   );
-  addCurvedSidewalkSpans(sampleWestZoneService, wzTopo.rightSidewalkSpans, wzSpec.roadHalfWidth, wzSpec.rightSidewalkWidth, true, wzY, 36);
-  addCurvedSidewalkSpans(sampleWestZoneService, wzTopo.leftSidewalkSpans, -wzSpec.roadHalfWidth, wzSpec.leftSidewalkWidth, false, wzY, 40);
-
+  addCurvedSidewalkSpans(sampleWestZoneService, wzTopo.rightSidewalkSpans, wzSpec.roadHalfWidth, wzSpec.rightSidewalkWidth, true, wzY, 44);
   if (wzSpec.leftSidewalkWidth > 0.05) {
-    const addWzDrivewayCorner = (tEdge: number, awaySign: 1 | -1, radius: number) => {
-      const p = sampleWestZoneService(tEdge);
-      if (isPointInsideAnyRoundabout(p.x, p.z, 2.0)) return;
-      const rightX = -p.tangentZ;
-      const rightZ = p.tangentX;
-      const curbX = p.x + rightX * (-wzSpec.roadHalfWidth);
-      const curbZ = p.z + rightZ * (-wzSpec.roadHalfWidth);
-      addRoundedCornerFillet(group, ownedGeometries, mats, {
-        vertex: { x: curbX, z: curbZ },
-        dir1: { x: p.tangentX * awaySign, z: p.tangentZ * awaySign },
-        dir2: { x: -rightX, z: -rightZ },
-        radius,
-        walkWidth1: wzSpec.leftSidewalkWidth,
-        walkWidth2: 2.2,
-        yAsphalt: wzY + SURFACE_ELEVATION.ROAD_THROUGH_Y,
-        ySidewalk: wzY + SURFACE_ELEVATION.SIDEWALK_Y,
-        segments: 12,
-      });
-    };
-    addWzDrivewayCorner(nwN, -1, rDrive);
-    addWzDrivewayCorner(nwS, 1, rDrive);
-    addWzDrivewayCorner(swN, -1, rDrive);
-    addWzDrivewayCorner(swS, 1, rDrive);
-  }
-  for (let i = 1; i <= 15; i++) {
-    const t = i / 16;
-    if (t > 0.88) continue;
-    const p = sampleWestZoneService(t);
-    if (p.z > s26NorthCurbZ - 2.0) continue;
-    if (isPointInsideAnyRoundabout(p.x, p.z, 1.8)) continue;
-    const dash = makeBox(0.2, 0.015, 3.4, mats.roadMarkingWhite, p.x, wzY + SURFACE_ELEVATION.MARKING_Y, p.z, false, false);
-    dash.rotation.y = p.angleY;
-    group.add(dash);
-  }
-  for (const zt of [0.87]) {
-    const p = sampleWestZoneService(zt);
-    const rightX = -p.tangentZ;
-    const rightZ = p.tangentX;
-    for (let zi = -2; zi <= 2; zi++) {
-      const bar = makeBox(
-        0.55,
-        0.016,
-        2.6,
-        mats.roadMarkingWhite,
-        p.x + rightX * (zi * 1.9),
-        wzY + SURFACE_ELEVATION.MARKING_Y,
-        p.z + rightZ * (zi * 1.9),
-        false,
-        false,
-      );
-      bar.rotation.y = p.angleY;
-      group.add(bar);
-    }
+    addCurvedSidewalkSpans(sampleWestZoneService, wzTopo.leftSidewalkSpans, -wzSpec.roadHalfWidth, wzSpec.leftSidewalkWidth, false, wzY, 40);
   }
 
-  // ==================== CURVED AMMAN ST (D97) EAST DUAL CARRIAGEWAY ====================
+  // Seamless south continuation past Al Reem Building down to 32 St Inner + continuous East-side RTA roadside parking bay,
+  // raised divider island, dashed yellow centerlines & white straight/left-turn directional lane arrows!
+  buildAmmanServiceRoadExtensionAndParking(ctx, group, ownedGeometries, wzSpec);
+
+  // Curved West Zone connector road peeling off from Amman St Service Road past Al Hawai Twin Towers to Street 26 (x=224)
+  buildWestZoneBranchRoad(ctx, group, ownedGeometries, s26NorthCurbZ, s26Y, wzBranchS26NW.tTrim, wzBranchS26NE.tTrim);
+
+  // ==================== CURVED AMMAN ST (D97) EAST DUAL CARRIAGEWAY (UNBROKEN PAST STREET 26) ====================
   const ammanY = amman.elevationY;
   const ammanTopo = solveCurvedRoadTopology({
     id: 'amman_east',
@@ -1734,19 +1691,13 @@ export function buildRoadNetwork(
     rightSidewalkWidth: amman.rightSidewalkWidth,
     elevationY: ammanY,
     baseLeftWalkSpans: [[0.0, 1.0]],
-    baseRightWalkSpans: [
-      [0.0, ammanS26NW.tTrim],
-      [ammanS26SW.tTrim, 1.0],
-    ],
-    baseMedianSpans: [
-      [0.0, 0.865],
-      [0.945, 1.0],
-    ],
+    baseRightWalkSpans: [[0.0, 1.0]],
+    baseMedianSpans: [[0.0, 1.0]],
   });
 
   addCurvedAsphaltSpans(sampleAmmanEast, ammanTopo.asphaltSpans, -amman.roadHalfWidth, amman.roadHalfWidth, ammanY + SURFACE_ELEVATION.ROAD_THROUGH_Y, 44);
 
-  // Curved central brick median (auto-split at Street 26 + any crossing roads or roundabouts, with rounded bullnose caps!)
+  // Continuous curved central brick median (unbroken past Street 26, auto-split only around dynamic roundabouts!)
   for (const [t0, t1] of ammanTopo.medianSpans) {
     const segSampler = (u: number) => sampleAmmanEast(t0 + u * (t1 - t0));
     const segs = Math.max(8, Math.round((t1 - t0) * 44));
@@ -1783,7 +1734,6 @@ export function buildRoadNetwork(
   const ammanLaneOff = Math.max(2.6, amman.roadHalfWidth * 0.52);
   for (let i = 1; i <= 20; i++) {
     const t = i / 21;
-    if (t > 0.865 && t < 0.945) continue;
     const p = sampleAmmanEast(t);
     if (isPointInsideAnyRoundabout(p.x, p.z, 2.0)) continue;
     const rightX = -p.tangentZ;

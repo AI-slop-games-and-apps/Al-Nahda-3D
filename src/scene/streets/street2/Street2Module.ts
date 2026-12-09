@@ -12,8 +12,10 @@ import type {
 } from '../../core/types';
 import {
   sampleAmmanEastCurve,
+  sampleAmmanServiceSouthCurve,
   sampleEastStreetCenterline,
   sampleInnerStreetCenterline,
+  sampleWestZoneServiceCurve,
 } from './centerline';
 import { street24LocalToWorld } from '../street24/centerline';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
@@ -177,12 +179,12 @@ export class Street2Module extends BaseStreetModule {
     {
       id: 'al_reem_parking',
       street: 'street2',
-      label: 'Al Reem Building & RTA Paid Parking',
+      label: 'Al Reem Building & Amman Service Rd Parking',
       shortLabel: 'Al Reem',
       description:
-        'View beside New West Zone Supermarket across the oval Dubai RTA Paid Parking plaza, stepped DEWA electrical substation, and Al Reem Building (Oxygen Fitness Center, Lucky SPA, and Grand Ustad Restaurant).',
-      position: { x: 214, y: 14.5, z: 54.0 },
-      target: { x: 262, y: 8.0, z: 24.0 },
+        'Street-level view down the Amman St Service Road with continuous left-side RTA roadside parking bays, yellow dashed lane divider, directional arrows, delivery-bike curb nose, paved forecourt, and stepped DEWA substation outside Al Reem Building.',
+      position: { x: 285.8, y: 3.1, z: 39.5 },
+      target: { x: 274.5, y: 14.5, z: 102.0 },
     },
     {
       id: 'east_salma_fitgym',
@@ -491,11 +493,77 @@ export class Street2Module extends BaseStreetModule {
     wzTruck.rotation.y = Math.PI / 2;
     layers.vehicles.add(wzTruck);
 
-    // White HiAce van parked beside Salma Tower & open sandy lot near curved Amman St
+    // White HiAce van parked beside Salma Tower & open sandy lot near 28 St East Loop
     const salmaVan = ctx.vehicles.createHiAceVan();
     salmaVan.name = 'salma_tower_hiace_van';
     salmaVan.position.set(217.5, 0.02, 74.0);
     salmaVan.rotation.y = -Math.PI / 2;
     layers.vehicles.add(salmaVan);
+
+    // Continuous East-side Amman St Service Road roadside parking bay vehicles & divider streetlamps (matching Street View!)
+    const serviceRoadNorthCars: [number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'sedan_beige' | 'suv_white' | 'suv_maroon'][] = [
+      [0.64, 'sedan_white'],
+      [0.72, 'sedan_silver'],
+      [0.78, 'suv_white'],
+      [0.83, 'sedan_charcoal'],
+      [0.88, 'sedan_silver'],
+      [0.92, 'sedan_white'],
+      [0.96, 'sedan_beige'],
+    ];
+    serviceRoadNorthCars.forEach(([t, variant], idx) => {
+      const p = sampleWestZoneServiceCurve(t);
+      const rx = -p.tangentZ;
+      const rz = p.tangentX;
+      const car = ctx.vehicles.createVehicle(variant);
+      car.name = `amman_service_parked_n_${idx + 1}`;
+      car.position.set(p.x + rx * -8.1, 0.03, p.z + rz * -8.1);
+      car.rotation.y = p.angleY - Math.PI / 2 + 0.18;
+      layers.vehicles.add(car);
+    });
+
+    const serviceRoadSouthCars: [number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'suv_white' | 'suv_maroon'][] = [
+      [0.08, 'sedan_white'],
+      [0.18, 'sedan_charcoal'],
+      [0.32, 'suv_white'],
+      [0.44, 'sedan_silver'],
+      [0.60, 'suv_maroon'],
+      [0.74, 'sedan_white'],
+    ];
+    serviceRoadSouthCars.forEach(([t, variant], idx) => {
+      const p = sampleAmmanServiceSouthCurve(t);
+      const rx = -p.tangentZ;
+      const rz = p.tangentX;
+      const car = ctx.vehicles.createVehicle(variant);
+      car.name = `amman_service_parked_s_${idx + 1}`;
+      car.position.set(p.x + rx * -8.1, 0.03, p.z + rz * -8.1);
+      car.rotation.y = p.angleY - Math.PI / 2 + 0.18;
+      layers.vehicles.add(car);
+    });
+
+    // White sedan driving straight south down the Amman St Service Road past Al Reem Building (matching image_71fc22b7.png!)
+    const drivingSedanP = sampleWestZoneServiceCurve(0.92);
+    const drivingRx = -drivingSedanP.tangentZ;
+    const drivingRz = drivingSedanP.tangentX;
+    const drivingCar = ctx.vehicles.createVehicle('sedan_white');
+    drivingCar.name = 'amman_service_driving_sedan';
+    drivingCar.position.set(drivingSedanP.x + drivingRx * 2.5, 0.03, drivingSedanP.z + drivingRz * 2.5);
+    drivingCar.rotation.y = drivingSedanP.angleY;
+    layers.vehicles.add(drivingCar);
+
+    // Streetlamps along the raised divider strip between Amman St Service Road parking bay and Main Amman St (D97)
+    for (const [idx, p] of [
+      sampleWestZoneServiceCurve(0.62),
+      sampleWestZoneServiceCurve(0.84),
+      sampleAmmanServiceSouthCurve(0.18),
+      sampleAmmanServiceSouthCurve(0.64),
+    ].entries()) {
+      const rx = -p.tangentZ;
+      const rz = p.tangentX;
+      const lamp = ctx.furniture.createDubaiStreetlamp();
+      lamp.name = `dubai_streetlamp_amman_service_${idx + 1}`;
+      lamp.position.set(p.x + rx * -12.2, 0.16, p.z + rz * -12.2);
+      lamp.rotation.y = p.angleY - Math.PI / 2;
+      layers.props.add(lamp);
+    }
   }
 }

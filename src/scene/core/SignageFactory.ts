@@ -8,6 +8,8 @@ export interface CanvasSignOptions {
   metalness?: number;
   side?: THREE.Side;
   transparent?: boolean;
+  /** Optional alpha cutout threshold (e.g. 0.45 for crisp ornate filigree railings without sorting glitches) */
+  alphaTest?: number;
   /** Optional dedicated emissive mask canvas drawer (black = unlit cladding, bright = glowing neon/letters/windows at night) */
   drawEmissive?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
   /** Optional material opacity (defaults to 1.0) */
@@ -101,6 +103,7 @@ export class SignageFactory {
       metalness: options.metalness ?? 0.08,
       side: options.side ?? THREE.FrontSide,
       transparent: options.transparent ?? false,
+      ...(options.alphaTest !== undefined ? { alphaTest: options.alphaTest } : {}),
       ...(options.opacity !== undefined ? { opacity: options.opacity } : {}),
       ...(hasEmissive
         ? {

@@ -15,7 +15,23 @@ import {
   sampleAlGurgFrontArc,
 } from '../street2/buildings/WhiteBlueSpineTowerBuilding';
 import {
+  AL_HAWAI_PLAN,
+  AL_HAWAI_WORLD,
+  alHawaiLocalToWorld,
+  getAlHawaiCourtyardClearance,
+} from '../street2/buildings/KallosStudioTowerBuilding';
+import {
+  AL_REEM_PLAN,
+  AL_REEM_WORLD,
+  alReemLocalToWorld,
+  buildAlReemFootprintPolygon,
+} from '../street2/buildings/AlReemBuilding';
+import { DEWA_AL_REEM_WORLD } from '../street2/buildings/RtaPaidParkingPlazaAsset';
+import {
+  sampleAmmanEastCurve,
+  sampleAmmanServiceSouthCurve,
   sampleEastStreetCenterline,
+  sampleWestZoneBranchCurve,
   sampleWestZoneServiceCurve,
 } from '../street2/centerline';
 import { street24LocalToWorld } from '../street24/centerline';
@@ -106,12 +122,100 @@ test('Al Gurg 212 Building slotted curved-bar + stepped rear T-stem plan is symm
   for (const p of [...upperPoly, ...podiumPoly]) {
     const w = alGurgLocalToWorld(p.x, p.z);
     const dWestZone = minDistToCurve(w.x, w.z, sampleWestZoneServiceCurve);
+    const dWestZoneBranch = minDistToCurve(w.x, w.z, sampleWestZoneBranchCurve);
     const dEastSt = minDistToCurve(w.x, w.z, sampleEastStreetCenterline);
     const dDar = Math.hypot(w.x - darPos.x, w.z - darPos.z);
 
-    assert.ok(dWestZone >= 10.0, `Vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) too close to WestZone curve (${dWestZone.toFixed(1)}m)`);
+    assert.ok(dWestZone >= 10.0, `Vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) too close to Amman Service curve (${dWestZone.toFixed(1)}m)`);
+    assert.ok(dWestZoneBranch >= 10.0, `Vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) too close to WestZone branch curve (${dWestZoneBranch.toFixed(1)}m)`);
     assert.ok(dEastSt >= 10.5, `Vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) too close to East St (${dEastSt.toFixed(1)}m)`);
     assert.ok(dDar >= 24.0, `Vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) overlaps Dar Al Sahil (${dDar.toFixed(1)}m)`);
     assert.ok(w.z <= 28.0, `Vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) intrudes toward Kallos Studio (z=35)`);
   }
 });
+
+test('Al Hawai Twin Towers stepped twin-tower plan has symmetric courtyard gap, 12 floors within bounds, and clear neighbor envelopes', () => {
+  // 1. Bilateral twin-tower symmetry and open-sky central courtyard gap above arched entrance portal
+  assert.equal(AL_HAWAI_PLAN.towerCentersX[0], -AL_HAWAI_PLAN.towerCentersX[1]);
+  assert.equal(AL_HAWAI_PLAN.floors, 12);
+
+  const { pierGapM, balconyGapM, totalHeightM } = getAlHawaiCourtyardClearance();
+  assert.ok(pierGapM >= 5.5, `Expected >= 5.5m pier gap between twin towers, got ${pierGapM.toFixed(2)}m`);
+  assert.ok(balconyGapM >= 4.0, `Expected >= 4.0m clear sky gap between opposing inner balconies, got ${balconyGapM.toFixed(2)}m`);
+  assert.ok(totalHeightM <= 45.5, `Tower roofline (${totalHeightM.toFixed(2)}m) exceeds expected bounds`);
+
+  // 2. Stepped balcony recess & projecting central bay geometry are strictly positive
+  assert.ok(AL_HAWAI_PLAN.towerWidth - AL_HAWAI_PLAN.coreWidth >= 2.5, 'Expected real recessed side balcony alcoves');
+  assert.ok(AL_HAWAI_PLAN.towerDepth - AL_HAWAI_PLAN.coreDepth >= 2.0, 'Expected real recessed front/rear balcony alcoves');
+  assert.ok(
+    AL_HAWAI_PLAN.centralBayFrontZ > AL_HAWAI_PLAN.towerDepth / 2 + 0.4,
+    'Central blush-peach panoramic bay must project proud of cream corner piers',
+  );
+
+  // 3. Footprint corners + projecting arched portico stay clear of Al Gurg 212 (z<=28), Street 26 curb (z>=58), and East Street
+  const northEdge = alHawaiLocalToWorld(0, -AL_HAWAI_PLAN.podiumDepth / 2);
+  const southPorticoEdge = alHawaiLocalToWorld(0, AL_HAWAI_PLAN.porticoFrontZ);
+  const westEdge = alHawaiLocalToWorld(-AL_HAWAI_PLAN.podiumWidth / 2, 0);
+  const eastEdge = alHawaiLocalToWorld(AL_HAWAI_PLAN.podiumWidth / 2, 0);
+
+  assert.ok(northEdge.z >= 34.0, `North podium edge (${northEdge.z.toFixed(1)}) too close to Al Gurg 212 (z<=28)`);
+  assert.ok(southPorticoEdge.z <= 57.5, `South portico (${southPorticoEdge.z.toFixed(1)}) encroaches on Street 26 curb (z>=58.6)`);
+  assert.ok(westEdge.x >= 150.0, `West edge (${westEdge.x.toFixed(1)}) encroaches on East Street`);
+  assert.ok(eastEdge.x <= 212.0, `East edge (${eastEdge.x.toFixed(1)}) encroaches on RTA Paid Parking plaza`);
+  assert.equal(AL_HAWAI_WORLD.position.x, 181);
+});
+
+test('Al Reem Building curved drum + courtyard notch + straight Amman side + pointy Ustad corner has accurate massing and site clearances', () => {
+  // 1. Multi-mass vertical hierarchy: 12-story drum crown > main block > straight rear corner > 9-story Ustad wing > 7-story Sangeetha > podium
+  assert.ok(AL_REEM_PLAN.mainCrownTopY > AL_REEM_PLAN.mainTowerTopY);
+  assert.ok(AL_REEM_PLAN.mainTowerTopY > AL_REEM_PLAN.rearStraightCornerTopY);
+  assert.ok(AL_REEM_PLAN.rearStraightCornerTopY > AL_REEM_PLAN.ustadWingTopY);
+  assert.ok(AL_REEM_PLAN.ustadWingTopY > AL_REEM_PLAN.sangeethaLowerTopY);
+  assert.ok(AL_REEM_PLAN.sangeethaLowerTopY > AL_REEM_PLAN.podiumH);
+
+  // 2. Signature footprint proportions: deep courtyard notch (>= 5m), straight Amman St edge (maxX === ammanFaceX), and pointy Ustad corner flare (>= 5m)
+  const notchDepth = AL_REEM_PLAN.notchInnerX - AL_REEM_PLAN.parkingFaceX;
+  const ustadPointyFlare = AL_REEM_PLAN.parkingFaceX - AL_REEM_PLAN.ustadPointyApexX;
+  assert.ok(notchDepth >= 5.0, `Expected >= 5.0m courtyard notch depth, got ${notchDepth.toFixed(2)}m`);
+  assert.ok(ustadPointyFlare >= 5.0, `Expected >= 5.0m pointy Ustad corner flare, got ${ustadPointyFlare.toFixed(2)}m`);
+  assert.ok(AL_REEM_PLAN.drumRadius >= 9.0, 'Semicircular cylindrical drum radius must be >= 9.0m');
+
+  // 3. Every footprint polygon vertex clears Street 26, 28 St East Loop, Amman St Service Road (curve + south continuation),
+  //    32 St Inner, and DEWA substation, with zero +X bulge past ammanFaceX
+  const poly = buildAlReemFootprintPolygon(24);
+  assert.ok(poly.length >= 30, 'Expected smooth 24+ segment semicircular drum plus notched & pointy Ustad vertices');
+
+  const maxLocalX = Math.max(...poly.map((pt) => pt.x));
+  assert.ok(Math.abs(maxLocalX - AL_REEM_PLAN.ammanFaceX) < 1e-6, `Straight (+X) side must stay flush at x=${AL_REEM_PLAN.ammanFaceX}, got maxX=${maxLocalX}`);
+
+  const minDistToCurve = (wx: number, wz: number, fn: (t: number) => { x: number; z: number }) => {
+    let best = Infinity;
+    for (let i = 0; i <= 120; i++) {
+      const c = fn(i / 120);
+      best = Math.min(best, Math.hypot(wx - c.x, wz - c.z));
+    }
+    return best;
+  };
+
+  for (const pt of poly) {
+    const w = alReemLocalToWorld(pt.x, pt.z);
+    const dServiceNorth = minDistToCurve(w.x, w.z, sampleWestZoneServiceCurve);
+    const dServiceSouth = minDistToCurve(w.x, w.z, sampleAmmanServiceSouthCurve);
+    const dService = Math.min(dServiceNorth, dServiceSouth);
+    const dAmman = minDistToCurve(w.x, w.z, sampleAmmanEastCurve);
+    const dDewa = Math.hypot(w.x - DEWA_AL_REEM_WORLD.x, w.z - DEWA_AL_REEM_WORLD.z);
+
+    assert.ok(dService >= 15.0, `Al Reem vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) too close to Amman Service Rd (${dService.toFixed(1)}m)`);
+    assert.ok(dAmman >= 40.0, `Al Reem vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) too close to Main Amman St (${dAmman.toFixed(1)}m)`);
+    assert.ok(dDewa >= 6.5, `Al Reem vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) overlaps DEWA substation (${dDewa.toFixed(1)}m)`);
+    assert.ok(w.z >= 88.5, `Al Reem vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) encroaches on Street 26 south sidewalk (z=78.7)`);
+    assert.ok(w.z <= 120.0, `Al Reem vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) encroaches toward 32 St Inner (z=192)`);
+    assert.ok(w.x >= 238.0, `Al Reem vertex (${w.x.toFixed(1)}, ${w.z.toFixed(1)}) encroaches on 28 St East Loop sidewalk (x=232.4)`);
+  }
+
+  assert.equal(AL_REEM_WORLD.position.x, 257.0);
+  assert.equal(AL_REEM_WORLD.position.z, 105.0);
+  assert.equal(AL_REEM_WORLD.rotationY, -Math.PI / 2);
+});
+
+

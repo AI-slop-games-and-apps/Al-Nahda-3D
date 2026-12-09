@@ -20,6 +20,10 @@ import {
   S115_INTERCHANGE_WORLD,
   STREET24_NW_LOOP_CORRIDORS,
 } from './NeighborhoodRoadGridSpec';
+import {
+  sampleAmmanServiceSouthCurve,
+  sampleWestZoneBranchCurve,
+} from '../street2/centerline';
 
 const WALK_SLAB_H = SURFACE_ELEVATION.SIDEWALK_Y - SURFACE_ELEVATION.SLAB_BASE_Y;
 const WALK_SLAB_CENTER_Y = (SURFACE_ELEVATION.SIDEWALK_Y + SURFACE_ELEVATION.SLAB_BASE_Y) * 0.5;
@@ -227,7 +231,7 @@ export function buildNeighborhoodGrid(
     walkNeg: number;
     walkPos: number;
   }[] = [
-    { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: -172, end: 320, walkNeg: 4.4, walkPos: 4.4 },
+    { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: -172, end: 292, walkNeg: 4.4, walkPos: 4.4 },
     ...ewCorridors.map((c) => ({
       id: c.id,
       z: c.fixedCoord,
@@ -339,6 +343,11 @@ export function buildNeighborhoodGrid(
       if (cutN) northWalkCuts.push(cutN);
       const cutS = findCircleCutoutsOnStraightLine(0, zS, 1, 0, ew.start, ew.end, rb.x, rb.z, clearN);
       if (cutS) southWalkCuts.push(cutS);
+    }
+
+    // Cut 32 St Inner north sidewalk cleanly where the Amman St Service Road + East-side parking bay join at x = 304.2
+    if (ew.id === 's32_inner') {
+      northWalkCuts.push([294.6, 336.0]);
     }
 
     for (const ns of allNsRef) {
@@ -906,5 +915,313 @@ export function buildAmmanStSouthContinuation(
       dash.rotation.y = p.angleY;
       group.add(dash);
     }
+  }
+}
+
+/**
+ * Builds:
+ * 1. The seamless south continuation of the Amman St Service Road from `westzone_service.p3` (`(296, 98)`)
+ *    past Al Reem Building's curved Pak Darbar drum down to `32 St Inner` (`z = 192.0`) with NW rounded fillet.
+ * 2. The continuous RTA roadside parking bay (`5.6m` wide with crisp white painted stall stripes & dashed lane separator)
+ *    plus raised curbed brick/gravel divider island along the East (`-offset`, Amman St) side of the entire Service Road.
+ * 3. Dashed yellow center divider & white painted straight / left-turn directional lane arrows matching Street View.
+ */
+export function buildAmmanServiceRoadExtensionAndParking(
+  ctx: SceneBuildContext,
+  group: THREE.Group,
+  ownedGeometries: THREE.BufferGeometry[],
+  wzSpec: EditableCurvedRoadSpec,
+): void {
+  const mats = ctx.materials;
+  const geo = ctx.geometries;
+  const wzY = wzSpec.elevationY;
+  const hw = wzSpec.roadHalfWidth;
+  const sampleWz = (t: number) => sampleEditableRoad(wzSpec, t);
+  const sampleSouth = sampleAmmanServiceSouthCurve;
+
+  const parkInner = -hw; // -5.2 (East edge of 2-lane service road)
+  const parkOuter = -(hw + 5.6); // -10.8 (back curb of roadside parking bay)
+  const divBrickOuter = -(hw + 6.7); // -11.9 (curbed brick border along parking bay)
+  const divGravelOuter = -(hw + 8.8); // -14.0 (sandy gravel divider buffer to Amman St west sidewalk)
+
+  const addBox = (
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    rotY = 0,
+  ) => {
+    const m = new THREE.Mesh(geo.box(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.rotation.y = rotY;
+    m.castShadow = false;
+    m.receiveShadow = false;
+    group.add(m);
+  };
+
+  /** Places a crisp white painted lane arrow (straight, or straight + left-turn fork) on the road surface. */
+  const addLaneArrow = (p: RoadSample, laneOffset: number, withLeftFork: boolean) => {
+    const rx = -p.tangentZ;
+    const rz = p.tangentX;
+    const arrowGroup = new THREE.Group();
+    arrowGroup.position.set(p.x + rx * laneOffset, wzY + SURFACE_ELEVATION.MARKING_Y, p.z + rz * laneOffset);
+    arrowGroup.rotation.y = p.angleY;
+
+    const addPart = (w: number, d: number, lx: number, lz: number, ry = 0) => {
+      const m = new THREE.Mesh(geo.box(w, 0.014, d), mats.roadMarkingWhite);
+      m.position.set(lx, 0, lz);
+      m.rotation.y = ry;
+      arrowGroup.add(m);
+    };
+
+    // Main forward shaft & arrowhead pointing along +Z (travel direction)
+    addPart(0.32, 3.6, 0, 0);
+    addPart(0.28, 1.35, -0.44, 1.45, 0.68);
+    addPart(0.28, 1.35, 0.44, 1.45, -0.68);
+
+    if (withLeftFork) {
+      // Branching left-turn stem (+X in arrow local when heading south -> left side / East? Wait: rotY(angleY): local +X = (cos a, -sin a) = -right = LEFT!)
+      addPart(0.28, 1.8, 0.62, 0.42, -0.78);
+      addPart(0.26, 0.95, 1.24, 0.68, -1.42);
+      addPart(0.26, 0.95, 0.96, 1.18, -0.18);
+    }
+    group.add(arrowGroup);
+  };
+
+  // 1. South Continuation Asphalt (`z = 98.0 -> 192.0`)
+  const southAsphalt = new THREE.Mesh(
+    createCurvedRibbonLocal(ownedGeometries, -hw, hw, wzY + SURFACE_ELEVATION.ROAD_THROUGH_Y, 26, sampleSouth),
+    mats.asphalt,
+  );
+  southAsphalt.receiveShadow = true;
+  group.add(southAsphalt);
+
+  // West (+offset) interlocking brick sidewalk along Pak Darbar / South Al Reem block, stopping cleanly for 32 St Inner NW fillet
+  const southWalkSampler = (u: number) => sampleSouth(u * 0.89);
+  const southWalk = new THREE.Mesh(
+    createCurvedRibbonLocal(ownedGeometries, hw, hw + wzSpec.rightSidewalkWidth, wzY + SURFACE_ELEVATION.SIDEWALK_Y, 24, southWalkSampler),
+    mats.brickSidewalk,
+  );
+  southWalk.receiveShadow = true;
+  group.add(southWalk);
+  group.add(
+    new THREE.Mesh(
+      createCurvedCurbLocal(ownedGeometries, hw, wzY + SURFACE_ELEVATION.SLAB_BASE_Y, wzY + SURFACE_ELEVATION.CURB_Y, false, 24, southWalkSampler),
+      mats.curbstone,
+    ),
+  );
+
+  // Smooth rounded NW corner fillet where Amman St Service Road west curb meets 32 St Inner north curb (z = 186.5)
+  const s32NCorner = sampleSouth(0.94);
+  const s32NRx = -s32NCorner.tangentZ;
+  const s32NRz = s32NCorner.tangentX;
+  addRoundedCornerFillet(group, ownedGeometries, mats, {
+    vertex: { x: s32NCorner.x + s32NRx * hw, z: 186.5 },
+    dir1: { x: -1, z: 0 },
+    dir2: { x: -s32NCorner.tangentX, z: -s32NCorner.tangentZ },
+    radius: 4.0,
+    walkWidth1: 3.6,
+    walkWidth2: wzSpec.rightSidewalkWidth,
+    yAsphalt: wzY + SURFACE_ELEVATION.ROAD_CURVED_Y,
+    ySidewalk: wzY + SURFACE_ELEVATION.SIDEWALK_Y,
+    segments: 12,
+  });
+
+  // 2. Continuous East-Side RTA Roadside Parking Bay + Raised Brick/Gravel Divider Strip
+  // Built smoothly along BOTH the curved north service road (`t = 0.04..1.0`) and south continuation (`t = 0.0..0.92`)!
+  const addParkingAndDividerAlong = (
+    sampler: (t: number) => RoadSample,
+    tStart: number,
+    tEnd: number,
+    segs: number,
+    stripeCount: number,
+    stripeTStart: number,
+  ) => {
+    const subSampler = (u: number) => sampler(tStart + u * (tEnd - tStart));
+
+    // Paved dark asphalt roadside parking apron
+    const parkApron = new THREE.Mesh(
+      createCurvedRibbonLocal(ownedGeometries, parkOuter, parkInner, wzY + SURFACE_ELEVATION.ROAD_THROUGH_Y, segs, subSampler),
+      mats.asphalt,
+    );
+    parkApron.receiveShadow = true;
+    group.add(parkApron);
+
+    // Raised curbed interlocking-brick edge + sandy gravel divider strip separating parking bay from Main Amman St (D97)
+    const brickStrip = new THREE.Mesh(
+      createCurvedRibbonLocal(ownedGeometries, divBrickOuter, parkOuter, wzY + SURFACE_ELEVATION.SIDEWALK_Y, segs, subSampler),
+      mats.brickSidewalk,
+    );
+    brickStrip.receiveShadow = true;
+    group.add(brickStrip);
+    group.add(
+      new THREE.Mesh(
+        createCurvedCurbLocal(ownedGeometries, parkOuter, wzY + SURFACE_ELEVATION.SLAB_BASE_Y, wzY + SURFACE_ELEVATION.CURB_Y, true, segs, subSampler),
+        mats.curbstone,
+      ),
+    );
+    const gravelStrip = new THREE.Mesh(
+      createCurvedRibbonLocal(ownedGeometries, divGravelOuter, divBrickOuter, wzY + SURFACE_ELEVATION.SIDEWALK_Y - 0.015, segs, subSampler),
+      mats.gravelYard,
+    );
+    gravelStrip.receiveShadow = true;
+    group.add(gravelStrip);
+
+    // Crisp white painted stall stripes + dashed white parking-lane edge line
+    for (let i = 0; i <= stripeCount; i++) {
+      const t = stripeTStart + ((tEnd - stripeTStart) * i) / stripeCount;
+      const p = sampler(t);
+      const rx = -p.tangentZ;
+      const rz = p.tangentX;
+      // Perpendicular/slightly-angled white parking stall divider
+      const midOff = (parkInner + parkOuter) * 0.5 - 0.15;
+      addBox(
+        4.6,
+        0.015,
+        0.16,
+        mats.roadMarkingWhite,
+        p.x + rx * midOff,
+        wzY + SURFACE_ELEVATION.MARKING_Y,
+        p.z + rz * midOff,
+        p.angleY + 0.18,
+      );
+      // Dashed white boundary between left travel lane & parking stalls
+      if (i < stripeCount) {
+        const edgeOff = parkInner - 0.16;
+        addBox(
+          0.16,
+          0.015,
+          1.9,
+          mats.roadMarkingWhite,
+          p.x + rx * edgeOff,
+          wzY + SURFACE_ELEVATION.MARKING_Y,
+          p.z + rz * edgeOff,
+          p.angleY,
+        );
+      }
+    }
+  };
+
+  // North curved service road parking bay (from t=0.04 seamlessly past Al Gurg, Parking Oval, Street 26 & Pak Darbar!)
+  addParkingAndDividerAlong(sampleWz, 0.04, 1.0, 44, 48, 0.34);
+  // South continuation parking bay (from z=98 down to z=184 just before 32 St Inner!)
+  addParkingAndDividerAlong(sampleSouth, 0.0, 0.92, 24, 26, 0.02);
+
+  // 3. Dashed YELLOW Center Divider along BOTH curved & south continuation service road (matching Street View!)
+  for (let i = 2; i <= 32; i++) {
+    const t = i / 33;
+    const p = sampleWz(t);
+    if (p.z > 60.5 && p.z < 75.5) continue; // Keep Street 26 T-junction box clean
+    addBox(0.22, 0.015, 3.2, mats.roadMarkingYellow, p.x, wzY + SURFACE_ELEVATION.MARKING_Y, p.z, p.angleY);
+  }
+  for (let i = 1; i <= 12; i++) {
+    const t = (i / 13) * 0.9;
+    const p = sampleSouth(t);
+    addBox(0.22, 0.015, 3.2, mats.roadMarkingYellow, p.x, wzY + SURFACE_ELEVATION.MARKING_Y, p.z, p.angleY);
+  }
+
+  // 4. White Painted Directional Lane Arrows (Right lane: straight; Left lane: straight + left-turn fork!)
+  for (const t of [0.72, 0.845]) {
+    const p = sampleWz(t);
+    addLaneArrow(p, 2.55, false);
+    addLaneArrow(p, -2.55, true);
+  }
+  const pSouthArrow = sampleSouth(0.26);
+  addLaneArrow(pSouthArrow, 2.55, false);
+  addLaneArrow(pSouthArrow, -2.55, true);
+}
+
+/**
+ * Builds the curved West Zone connector branch road peeling cleanly off the Amman St Service Road
+ * near Al Gurg 212 (`(237.0, -35.0)`), curving east of Al Hawai Twin Towers (`New West Zone Supermarket`),
+ * and joining Street 26 (`z = 68.0`) dead-center at `x = 224.0` opposite `28 St East Loop`.
+ */
+export function buildWestZoneBranchRoad(
+  ctx: SceneBuildContext,
+  group: THREE.Group,
+  ownedGeometries: THREE.BufferGeometry[],
+  s26NorthCurbZ: number,
+  s26Y: number,
+  nwTrimT: number,
+  neTrimT: number,
+): void {
+  const mats = ctx.materials;
+  const geo = ctx.geometries;
+  const halfW = 4.6;
+  const rightWalkW = 3.4; // West (Al Hawai Twin Towers side)
+  const leftWalkW = 3.2; // East (RTA Paid Parking Oval side)
+
+  // Sample clipped smoothly from just inside westzone_service (t = 0.02) to Street 26 north curb (z = 61.7 -> t ≈ 0.94)
+  let tEndAsphalt = 0.96;
+  for (let i = 0; i <= 100; i++) {
+    const t = 0.82 + (0.18 * i) / 100;
+    if (sampleWestZoneBranchCurve(t).z >= s26NorthCurbZ + 0.4) {
+      tEndAsphalt = t;
+      break;
+    }
+  }
+  const asphaltSampler = (u: number) => sampleWestZoneBranchCurve(0.02 + u * (tEndAsphalt - 0.02));
+  const roadMesh = new THREE.Mesh(
+    createCurvedRibbonLocal(ownedGeometries, -halfW, halfW, s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y, 34, asphaltSampler),
+    mats.asphalt,
+  );
+  roadMesh.receiveShadow = true;
+  group.add(roadMesh);
+
+  // West (+offset, Al Hawai side) interlocking brick sidewalk
+  const addWalkSpan = (t0: number, t1: number, isRight: boolean, walkW: number) => {
+    if (t1 - t0 <= 0.02) return;
+    const sub = (u: number) => sampleWestZoneBranchCurve(t0 + u * (t1 - t0));
+    const segs = Math.max(8, Math.round((t1 - t0) * 34));
+    const offA = isRight ? halfW : -(halfW + walkW);
+    const offB = isRight ? halfW + walkW : -halfW;
+    const walk = new THREE.Mesh(
+      createCurvedRibbonLocal(ownedGeometries, offA, offB, s26Y + SURFACE_ELEVATION.SIDEWALK_Y, segs, sub),
+      mats.brickSidewalk,
+    );
+    walk.receiveShadow = true;
+    group.add(walk);
+    group.add(
+      new THREE.Mesh(
+        createCurvedCurbLocal(
+          ownedGeometries,
+          isRight ? halfW : -halfW,
+          s26Y + SURFACE_ELEVATION.SLAB_BASE_Y,
+          s26Y + SURFACE_ELEVATION.CURB_Y,
+          !isRight,
+          segs,
+          sub,
+        ),
+        mats.curbstone,
+      ),
+    );
+  };
+
+  addWalkSpan(0.08, nwTrimT, true, rightWalkW);
+  // East (-offset, RTA Paid Parking Oval side) split cleanly for the oval driveway apron (`t = 0.48..0.72`)
+  addWalkSpan(0.09, 0.48, false, leftWalkW);
+  addWalkSpan(0.72, neTrimT, false, leftWalkW);
+
+  // White dashed center divider & zebra crossing approaching Street 26
+  for (let i = 2; i <= 12; i++) {
+    const t = 0.08 + (i / 14) * 0.78;
+    const p = sampleWestZoneBranchCurve(t);
+    if (p.z > s26NorthCurbZ - 3.5) continue;
+    const dash = new THREE.Mesh(geo.box(0.18, 0.015, 3.0), mats.roadMarkingWhite);
+    dash.position.set(p.x, s26Y + SURFACE_ELEVATION.MARKING_Y, p.z);
+    dash.rotation.y = p.angleY;
+    group.add(dash);
+  }
+  const zp = sampleWestZoneBranchCurve(0.86);
+  const zrx = -zp.tangentZ;
+  const zrz = zp.tangentX;
+  for (let zi = -2; zi <= 2; zi++) {
+    const bar = new THREE.Mesh(geo.box(0.5, 0.016, 2.4), mats.roadMarkingWhite);
+    bar.position.set(zp.x + zrx * (zi * 1.6), s26Y + SURFACE_ELEVATION.MARKING_Y, zp.z + zrz * (zi * 1.6));
+    bar.rotation.y = zp.angleY;
+    group.add(bar);
   }
 }

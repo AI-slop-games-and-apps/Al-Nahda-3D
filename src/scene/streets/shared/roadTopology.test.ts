@@ -407,10 +407,44 @@ test('extended neighborhood road grid has zero building-footprint collisions and
   assert.ok(STREET24_ASPHALT_SPAN.uMax <= 64.0 && STREET24_ASPHALT_SPAN.uMax >= 62.0);
   assert.ok(STREET24_ASPHALT_SPAN.uMin <= -270.0);
 
-  // 4. Street 26 terminates cleanly at Amman St centerline without overshooting past Amman St
+  // 4. Street 26 terminates cleanly at the Amman St Service Road T-junction (~292) and NEVER crosses into Main Amman St (~320)
   const s26 = state.straightStrips.s26_road_main;
   const s26MaxX = s26.x + s26.length * 0.5;
-  assert.ok(s26MaxX <= 321.0 && s26MaxX >= 318.0, `Expected s26_road_main maxX near 320, got ${s26MaxX}`);
+  assert.ok(s26MaxX <= 294.0 && s26MaxX >= 289.0, `Expected s26_road_main maxX at Amman Service Rd (~291.9), got ${s26MaxX}`);
+
+  // 4b. Amman St Service Road stays parallel (26.5..31.5m) inside Main Amman St (D97), continues seamlessly to 32 St Inner,
+  //     and the West Zone curved branch road connects cleanly from Service Rd to Street 26 at x=224 opposite 28 St East Loop
+  const {
+    sampleAmmanEastCurve,
+    sampleAmmanServiceSouthCurve,
+    sampleWestZoneBranchCurve,
+    sampleWestZoneServiceCurve,
+  } = await import('../street2/centerline');
+
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    const svc = sampleWestZoneServiceCurve(t);
+    let minAmmanDist = Infinity;
+    for (let j = 0; j <= 80; j++) {
+      const am = sampleAmmanEastCurve(j / 80);
+      minAmmanDist = Math.min(minAmmanDist, Math.hypot(svc.x - am.x, svc.z - am.z));
+    }
+    assert.ok(
+      minAmmanDist >= 26.5 && minAmmanDist <= 31.5,
+      `Expected Amman Service Rd parallel to Amman St (26.5..31.5m) at t=${t}, got ${minAmmanDist.toFixed(2)}m`,
+    );
+  }
+  const svcEnd = sampleWestZoneServiceCurve(1.0);
+  const southStart = sampleAmmanServiceSouthCurve(0.0);
+  const southEnd = sampleAmmanServiceSouthCurve(1.0);
+  assert.ok(Math.hypot(svcEnd.x - southStart.x, svcEnd.z - southStart.z) < 1e-3);
+  assert.ok(Math.abs(southEnd.z - 192.0) < 0.2, `Expected service road south continuation to join 32 St Inner (z=192), got ${southEnd.z}`);
+
+  const branchStart = sampleWestZoneBranchCurve(0.0);
+  const branchEnd = sampleWestZoneBranchCurve(1.0);
+  const svcAtBranch = sampleWestZoneServiceCurve(0.42);
+  assert.ok(Math.hypot(branchStart.x - svcAtBranch.x, branchStart.z - svcAtBranch.z) < 1.0);
+  assert.ok(Math.abs(branchEnd.x - 224.0) < 0.2 && Math.abs(branchEnd.z - 68.0) < 0.2);
 
   // 5. Every new neighborhood grid corridor has ZERO asphalt overlap with any solid landmark or filler building
   const solidBuildings = STREET_ASSETS.filter(
