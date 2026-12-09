@@ -34,6 +34,11 @@ import { EastFamilyTowerBuilding } from './buildings/EastFamilyTowerBuilding';
 import { EastFamilyFitGymBuilding } from './buildings/EastFamilyFitGymBuilding';
 import { EastPeachTealResidenceBuilding } from './buildings/EastPeachTealResidenceBuilding';
 import { AlReemBuilding } from './buildings/AlReemBuilding';
+import { ShadabTowerBuilding } from './buildings/ShadabTowerBuilding';
+import { AhliHouseCTwinTowersBuilding } from './buildings/AhliHouseCTwinTowersBuilding';
+import { PanoorTerracottaTowerBuilding } from './buildings/PanoorTerracottaTowerBuilding';
+import { AlNahdaResidenceBuilding } from './buildings/AlNahdaResidenceBuilding';
+import { AsterShoeRepublicBuilding } from './buildings/AsterShoeRepublicBuilding';
 import { RtaPaidParkingPlazaAsset } from './buildings/RtaPaidParkingPlazaAsset';
 
 export class Street2Module extends BaseStreetModule {
@@ -53,6 +58,11 @@ export class Street2Module extends BaseStreetModule {
     new EastFamilyFitGymBuilding(),
     new EastPeachTealResidenceBuilding(),
     new AlReemBuilding(),
+    new ShadabTowerBuilding(),
+    new AhliHouseCTwinTowersBuilding(),
+    new PanoorTerracottaTowerBuilding(),
+    new AlNahdaResidenceBuilding(),
+    new AsterShoeRepublicBuilding(),
     new RtaPaidParkingPlazaAsset(),
     new DubaiCarmelSchoolBuilding(),
     new AlNahdaMosqueCanopyBuilding(),
@@ -185,6 +195,16 @@ export class Street2Module extends BaseStreetModule {
         'Street-level view down the Amman St Service Road with continuous left-side RTA roadside parking bays, yellow dashed lane divider, directional arrows, delivery-bike curb nose, paved forecourt, and stepped DEWA substation outside Al Reem Building.',
       position: { x: 285.8, y: 3.1, z: 39.5 },
       target: { x: 274.5, y: 14.5, z: 102.0 },
+    },
+    {
+      id: 'amman_d97_skyline',
+      street: 'street2',
+      label: 'Amman St (D97) Skyline Row (Shadab · SAVA · Panoor · Nawaes · Aster)',
+      shortLabel: 'Amman D97',
+      description:
+        'Sweeping view across Main Amman St (D97) and its service road showing Al Reem Building, Shadab/Ghazal Tower, Ahli House C Twin Spire Towers (SAVA & Chicking), Panoor Terracotta Wave Tower, Al Nahda Residence (Nawaes Al Madina & grand maroon arch), and Aster Pharmacy / Shoe Republic across 32 St Inner.',
+      position: { x: 380.0, y: 12.5, z: 168.0 },
+      target: { x: 276.0, y: 18.0, z: 166.0 },
     },
     {
       id: 'east_salma_fitgym',

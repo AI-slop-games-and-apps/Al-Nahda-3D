@@ -27,6 +27,11 @@ import {
   buildAlReemFootprintPolygon,
 } from '../street2/buildings/AlReemBuilding';
 import { DEWA_AL_REEM_WORLD } from '../street2/buildings/RtaPaidParkingPlazaAsset';
+import { SHADAB_TOWER_SPEC, getShadabTowerWorldAABB } from '../street2/buildings/ShadabTowerBuilding';
+import { AHLI_HOUSE_C_SPEC, getAhliHouseCWorldAABB } from '../street2/buildings/AhliHouseCTwinTowersBuilding';
+import { PANOOR_TOWER_SPEC, getPanoorTowerWorldAABB } from '../street2/buildings/PanoorTerracottaTowerBuilding';
+import { AL_NAHDA_RESIDENCE_SPEC, getAlNahdaResidenceWorldAABB } from '../street2/buildings/AlNahdaResidenceBuilding';
+import { ASTER_SHOE_REPUBLIC_SPEC, getAsterShoeRepublicWorldAABB } from '../street2/buildings/AsterShoeRepublicBuilding';
 import {
   sampleAmmanEastCurve,
   sampleAmmanServiceSouthCurve,
@@ -217,5 +222,65 @@ test('Al Reem Building curved drum + courtyard notch + straight Amman side + poi
   assert.equal(AL_REEM_WORLD.position.z, 105.0);
   assert.equal(AL_REEM_WORLD.rotationY, -Math.PI / 2);
 });
+
+test('Amman St (D97) skyline row south of Al Reem has exact geographic ordering, zero overlaps, and clean street clearances', () => {
+  const row = [
+    { name: 'Shadab Tower', box: getShadabTowerWorldAABB(), x: SHADAB_TOWER_SPEC.position.x, z: SHADAB_TOWER_SPEC.position.z, halfW: SHADAB_TOWER_SPEC.widthZ * 0.5, topY: SHADAB_TOWER_SPEC.crownTopY },
+    { name: 'Ahli House C Twin Towers', box: getAhliHouseCWorldAABB(), x: AHLI_HOUSE_C_SPEC.position.x, z: AHLI_HOUSE_C_SPEC.position.z, halfW: AHLI_HOUSE_C_SPEC.widthZ * 0.5, topY: AHLI_HOUSE_C_SPEC.spireTipY },
+    { name: 'Panoor Terracotta Tower', box: getPanoorTowerWorldAABB(), x: PANOOR_TOWER_SPEC.position.x, z: PANOOR_TOWER_SPEC.position.z, halfW: PANOOR_TOWER_SPEC.widthZ * 0.5, topY: PANOOR_TOWER_SPEC.crownTopY },
+    { name: 'Al Nahda Residence', box: getAlNahdaResidenceWorldAABB(), x: AL_NAHDA_RESIDENCE_SPEC.position.x, z: AL_NAHDA_RESIDENCE_SPEC.position.z, halfW: AL_NAHDA_RESIDENCE_SPEC.widthZ * 0.5, topY: AL_NAHDA_RESIDENCE_SPEC.pedimentTopY },
+    { name: 'Aster Pharmacy & Shoe Republic', box: getAsterShoeRepublicWorldAABB(), x: ASTER_SHOE_REPUBLIC_SPEC.position.x, z: ASTER_SHOE_REPUBLIC_SPEC.position.z, halfW: ASTER_SHOE_REPUBLIC_SPEC.totalWidthZ * 0.5, topY: ASTER_SHOE_REPUBLIC_SPEC.crownTopY },
+  ];
+
+  // 1. Exact geographic order going south (+Z) from Al Reem Building (zMax = 114.0) across 32 St Inner (z = 192.0)
+  const alReemMaxZ = Math.max(...buildAlReemFootprintPolygon(12).map((pt) => alReemLocalToWorld(pt.x, pt.z).z));
+  // Check exact rotated NE corner of Shadab Tower (closest corner to Al Reem's flat south wall)
+  const sinR = Math.sin(SHADAB_TOWER_SPEC.rotationY);
+  const cosR = Math.cos(SHADAB_TOWER_SPEC.rotationY);
+  const shadabClosestNorthZ =
+    SHADAB_TOWER_SPEC.position.z - (SHADAB_TOWER_SPEC.depthX * 0.5) * sinR - (SHADAB_TOWER_SPEC.widthZ * 0.5) * cosR;
+  assert.ok(
+    shadabClosestNorthZ > alReemMaxZ,
+    `Shadab closest north corner Z (${shadabClosestNorthZ.toFixed(2)}) must clear Al Reem maxZ (${alReemMaxZ.toFixed(2)})`,
+  );
+
+  // Verify true oriented wall-to-wall clearance along shared road tangent u = (sin 0.085, cos 0.085)
+  for (let i = 0; i < row.length - 1; i++) {
+    const alongDist = (row[i + 1].x - row[i].x) * sinR + (row[i + 1].z - row[i].z) * cosR;
+    const gap = alongDist - (row[i].halfW + row[i + 1].halfW);
+    assert.ok(
+      gap >= 1.2,
+      `${row[i].name} -> ${row[i + 1].name} oriented wall gap (${gap.toFixed(2)}m) must be >= 1.2m`,
+    );
+  }
+
+  // 2. First four towers stay cleanly north of 32 St Inner north curb (z = 186.5); Aster sits south of south curb (z = 197.5)
+  assert.ok(row[3].box.maxZ <= 185.0, `Al Nahda Residence maxZ (${row[3].box.maxZ.toFixed(1)}) must clear 32 St Inner north curb (186.5)`);
+  assert.ok(row[4].box.minZ >= 200.5, `Aster Pharmacy minZ (${row[4].box.minZ.toFixed(1)}) must clear 32 St Inner south curb (197.5)`);
+  assert.ok(row[4].box.maxZ <= 270.0, `Aster Pharmacy maxZ (${row[4].box.maxZ.toFixed(1)}) must clear 32 St Outer (277.0)`);
+
+  // 3. All 5 buildings clear 28 St East Loop (east sidewalk at x = 232.4) and Amman St Service Road west curb
+  for (const b of row) {
+    assert.ok(b.box.minX >= 250.0, `${b.name} minX (${b.box.minX.toFixed(1)}) must stay well clear of 28 St East Loop (x=232.4)`);
+    assert.ok(b.topY >= 34.0 && b.topY <= 52.0, `${b.name} height (${b.topY}m) must match realistic mid-rise Dubai tower scale`);
+  }
+
+  // First 4 buildings sit behind Amman St Service Road west curb (sampleAmmanServiceSouthCurve)
+  for (let i = 0; i < 4; i++) {
+    const b = row[i];
+    const tApprox = Math.max(0, Math.min(1, (b.z - 98.0) / 94.0));
+    const svc = sampleAmmanServiceSouthCurve(tApprox);
+    const westCurbX = svc.x - 5.2;
+    assert.ok(
+      b.box.maxX <= westCurbX - 4.0,
+      `${b.name} maxX (${b.box.maxX.toFixed(1)}) must sit cleanly behind Amman Service Rd west curb (${westCurbX.toFixed(1)})`,
+    );
+  }
+
+  // 4. Ahli House C Twin Spire Towers maintain symmetric twin-tower split & taller spire tip
+  assert.ok(Math.abs(AHLI_HOUSE_C_SPEC.twinWidthZ * 2 + AHLI_HOUSE_C_SPEC.gapWidthZ - AHLI_HOUSE_C_SPEC.widthZ) < 1e-9);
+  assert.ok(AHLI_HOUSE_C_SPEC.spireTipY > AHLI_HOUSE_C_SPEC.towerTopY + 5.0);
+});
+
 
 
