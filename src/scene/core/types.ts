@@ -21,6 +21,7 @@ export type CameraPresetId =
   | 'east_west_zone'
   | 'al_reem_parking'
   | 'amman_d97_skyline'
+  | 'al_nahda_map'
   | 'east_salma_fitgym'
   | 'kallos_carmel'
   | 'mosque_palm'

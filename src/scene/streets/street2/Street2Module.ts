@@ -207,6 +207,16 @@ export class Street2Module extends BaseStreetModule {
       target: { x: 276.0, y: 18.0, z: 166.0 },
     },
     {
+      id: 'al_nahda_map',
+      street: 'street2',
+      label: 'Al Nahda 2 District Road Network Map',
+      shortLabel: 'Map View',
+      description:
+        'High-altitude district map overview showing Amman St (D97), 7A St, 204th Rd, 19A St, 6A St, 32 St, 15 St, 27 St, 19 St, all roundabouts, and Al Nahda Pond Park.',
+      position: { x: -24, y: 845, z: 290 },
+      target: { x: -24, y: 0, z: 175 },
+    },
+    {
       id: 'east_salma_fitgym',
       street: 'street2',
       label: 'East St & 26 St (Carmel, Fit GYM & Old Lootah)',

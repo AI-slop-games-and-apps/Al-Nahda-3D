@@ -471,4 +471,80 @@ test('extended neighborhood road grid has zero building-footprint collisions and
   }
 });
 
+test('full Al Nahda 2 district perimeter (7A St, 204th Rd, Amman D97), district roundabouts, and Al Nahda Pond Park align with zero collisions', async () => {
+  const {
+    AL_NAHDA_POND_PARK_SPEC,
+    DISTRICT_ROUNDABOUTS,
+    NEIGHBORHOOD_GRID_CORRIDORS,
+    STREET24_ASPHALT_SPAN,
+    doesCorridorOverlapBox,
+  } = await import('./NeighborhoodRoadGridSpec');
+  const { street24LocalToWorld } = await import('../street24/centerline');
+  const { STREET_ASSETS } = await import('../../streetData');
+
+  // 1. 7A St divided arterial runs continuously from D97 (Street 24 at u=-450) past 6A St, 32 St, Pond Park, to 204th Rd
+  const s7a = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's7a_main');
+  assert.ok(s7a, 'Expected s7a_main corridor');
+  assert.equal(s7a.axis, 'z');
+  assert.equal(s7a.divided, true);
+  assert.ok(STREET24_ASPHALT_SPAN.uMin <= -450.0, 'Street 24 / D97 must reach 7A St junction at u=-450');
+  const j7aD97 = street24LocalToWorld(-450, 0);
+  assert.ok(Math.abs(j7aD97.x - s7a.fixedCoord) < 1.0, `7A St x=${s7a.fixedCoord} must align with D97 u=-450 x=${j7aD97.x.toFixed(1)}`);
+  assert.ok(s7a.start <= j7aD97.z + 1.0 && s7a.end >= 475.0 + 30.0);
+
+  // 2. 204th Rd divided arterial forms the SE perimeter spanning 7A St, 19A St, and Amman St D97
+  const s204 = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's204_rd');
+  assert.ok(s204, 'Expected s204_rd corridor');
+  assert.equal(s204.axis, 'x');
+  assert.equal(s204.divided, true);
+  assert.ok(s204.width >= 20.0);
+  assert.ok(s204.start < s7a.fixedCoord && s204.end > 344.0);
+
+  // 3. All 3 district roundabouts sit dead-center on their target intersections and clear landmarks
+  const rb6a = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_6a_central_school');
+  const rb7a = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_7a_pond_sw');
+  const rb32 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_32st_amman_service');
+  assert.ok(rb6a && rb7a && rb32);
+
+  const s15 = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's15_main');
+  const s25 = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's25_west');
+  assert.ok(s15 && s25);
+  assert.equal(rb6a.x, s15.fixedCoord);
+  assert.equal(rb6a.z, s25.fixedCoord);
+  assert.equal(rb7a.x, s7a.fixedCoord);
+  assert.ok(rb7a.z > 285.75 && rb7a.z < s204.fixedCoord);
+  assert.equal(rb32.z, 192.0);
+
+  // rb_32st_amman_service must not clip Al Nahda Residence or Aster Pharmacy building footprints
+  for (const id of ['al_nahda_residence', 'aster_pharmacy_building']) {
+    const b = STREET_ASSETS.find((a) => a.id === id);
+    if (!b) continue;
+    const dx = Math.max(0, Math.abs(rb32.x - b.position.x) - b.bounds.x * 0.5);
+    const dz = Math.max(0, Math.abs(rb32.z - b.position.z) - b.bounds.z * 0.5);
+    assert.ok(
+      Math.hypot(dx, dz) >= rb32.outerRadius - 1.5,
+      `Roundabout rb_32st_amman_service overlaps ${id} (clearance=${Math.hypot(dx, dz).toFixed(1)}m)`,
+    );
+  }
+
+  // 4. Al Nahda Pond Park fits strictly inside the rectangle bounded by 7A St, 19A St, 32 St Outer, and 204th Rd
+  assert.ok(AL_NAHDA_POND_PARK_SPEC.minX > s7a.fixedCoord + s7a.width * 0.5 + 3.0);
+  assert.ok(AL_NAHDA_POND_PARK_SPEC.maxX < -114.5 - 12.0);
+  assert.ok(AL_NAHDA_POND_PARK_SPEC.minZ > 285.75 + 8.75 + 2.0);
+  assert.ok(AL_NAHDA_POND_PARK_SPEC.maxZ < s204.fixedCoord - s204.width * 0.5 - 3.0);
+
+  const parkW = AL_NAHDA_POND_PARK_SPEC.maxX - AL_NAHDA_POND_PARK_SPEC.minX;
+  const parkD = AL_NAHDA_POND_PARK_SPEC.maxZ - AL_NAHDA_POND_PARK_SPEC.minZ;
+  const parkCx = (AL_NAHDA_POND_PARK_SPEC.minX + AL_NAHDA_POND_PARK_SPEC.maxX) * 0.5;
+  const parkCz = (AL_NAHDA_POND_PARK_SPEC.minZ + AL_NAHDA_POND_PARK_SPEC.maxZ) * 0.5;
+  for (const corridor of NEIGHBORHOOD_GRID_CORRIDORS) {
+    assert.equal(
+      doesCorridorOverlapBox(corridor, parkCx, parkCz, parkW, parkD, 0.5),
+      false,
+      `Corridor ${corridor.id} overlaps Al Nahda Pond Park`,
+    );
+  }
+});
+
+
 

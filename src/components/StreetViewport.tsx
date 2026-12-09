@@ -412,7 +412,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(LIGHTING_CONFIGS.noon.skyHorizon);
-      scene.fog = new THREE.FogExp2(LIGHTING_CONFIGS.noon.fogColor, LIGHTING_CONFIGS.noon.fogDensity);
+      let currentBaseFogDensity = LIGHTING_CONFIGS.noon.fogDensity;
+      scene.fog = new THREE.FogExp2(LIGHTING_CONFIGS.noon.fogColor, currentBaseFogDensity);
 
       // Mandatory studio environment reflections via RoomEnvironment on every device
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -422,7 +423,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       pmrem.dispose();
 
       // Gradient sky dome centered on the camera every frame so it never clips far plane
-      const skyGeo = new THREE.SphereGeometry(900, 32, 20);
+      const skyGeo = new THREE.SphereGeometry(1600, 32, 20);
       let skyTex = createSkyDomeTexture(LIGHTING_CONFIGS.noon);
       const skyMat = new THREE.MeshBasicMaterial({
         map: skyTex,
@@ -440,7 +441,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         52,
         (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
         0.3,
-        1600,
+        2800,
       );
       camera.position.set(
         initialPreset.position.x,
@@ -458,7 +459,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.62;
       controls.minDistance = 2.2;
-      controls.maxDistance = 460;
+      controls.maxDistance = 1050;
       controls.update();
 
       // TransformControls for live 3D object & road handle editing (Three.js r169+ getHelper API)
@@ -990,6 +991,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             camera.near = nextNear;
             camera.updateProjectionMatrix();
           }
+          const camAlt = camera.position.y;
+          const altitudeFogFactor = camAlt > 220 ? Math.max(0.14, 1 - (camAlt - 220) / 520) : 1;
+          const fogExp = scene.fog as THREE.FogExp2 | null;
+          if (fogExp) {
+            fogExp.density = currentBaseFogDensity * altitudeFogFactor;
+          }
           skyDome.position.copy(camera.position);
           renderer.render(scene, camera);
 
@@ -1334,8 +1341,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           skyTex = nextSky;
 
           scene.background = new THREE.Color(cfg.skyHorizon);
+          currentBaseFogDensity = cfg.fogDensity;
           (scene.fog as THREE.FogExp2).color.setHex(cfg.fogColor);
-          (scene.fog as THREE.FogExp2).density = cfg.fogDensity;
+          (scene.fog as THREE.FogExp2).density = currentBaseFogDensity;
           scene.environmentIntensity = cfg.environmentIntensity;
 
           sunLight.color.setHex(cfg.sunColor);
