@@ -27,6 +27,7 @@ import {
   deleteRoundaboutSpec,
   duplicateRoundaboutSpec,
   parseEditorState,
+  summarizeSceneEdits,
   type CoordDisplayMode,
   type DividerStyle,
   type EditableCurvedRoadId,
@@ -112,10 +113,14 @@ export default function App() {
     return applyAssetTransformOverrides([base], editorState.objectTransforms)[0];
   }, [selectedAssetId, editorState.objectTransforms]);
 
-  // Persist editor layout edits to localStorage
+  // Persist editor layout edits to localStorage (and clear storage cleanly when restored to default)
   useEffect(() => {
     try {
-      window.localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(editorState));
+      if (summarizeSceneEdits(editorState).totalCount === 0) {
+        window.localStorage.removeItem(EDITOR_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(editorState));
+      }
     } catch {
       // Ignore storage quota errors
     }
@@ -569,7 +574,17 @@ export default function App() {
   );
 
   const handleResetAll = useCallback(() => {
-    applyEditorMutation(() => createDefaultEditorState(), true);
+    const defaults = createDefaultEditorState();
+    applyEditorMutation(() => defaults, true);
+    setSelectedRoadTarget((curr) => {
+      if (
+        curr.kind === 'roundabout' &&
+        !defaults.roundabouts.some((rb) => rb.id === curr.id)
+      ) {
+        return { kind: 'curved', id: 'amman_east', pointIndex: 1 };
+      }
+      return curr;
+    });
   }, [applyEditorMutation]);
 
   const handleExportJson = useCallback(() => {

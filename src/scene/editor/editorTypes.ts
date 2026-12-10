@@ -561,3 +561,48 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
     return null;
   }
 }
+
+export interface SceneEditSummary {
+  objectCount: number;
+  roadCount: number;
+  geoOriginEdited: boolean;
+  totalCount: number;
+}
+
+/** Counts every deviation from createDefaultEditorState() across objects, roads, roundabouts, dividers, and geo origin. */
+export function summarizeSceneEdits(state: SceneEditorState): SceneEditSummary {
+  const defaults = createDefaultEditorState();
+  const objectCount = Object.keys(state.objectTransforms).length;
+
+  let roadCount = 0;
+  for (const id of CURVED_ROAD_IDS) {
+    if (JSON.stringify(state.curvedRoads[id]) !== JSON.stringify(defaults.curvedRoads[id])) {
+      roadCount += 1;
+    }
+  }
+  for (const id of STRAIGHT_STRIP_IDS) {
+    if (JSON.stringify(state.straightStrips[id]) !== JSON.stringify(defaults.straightStrips[id])) {
+      roadCount += 1;
+    }
+  }
+  if (JSON.stringify(state.roundabouts) !== JSON.stringify(defaults.roundabouts)) {
+    roadCount += 1;
+  }
+  if (state.divider19aStyle !== defaults.divider19aStyle) {
+    roadCount += 1;
+  }
+
+  const geoOriginEdited =
+    state.geoOrigin.lat !== defaults.geoOrigin.lat ||
+    state.geoOrigin.lng !== defaults.geoOrigin.lng ||
+    state.geoOrigin.elevationMeters !== defaults.geoOrigin.elevationMeters ||
+    state.geoOrigin.northYawRad !== defaults.geoOrigin.northYawRad;
+
+  return {
+    objectCount,
+    roadCount,
+    geoOriginEdited,
+    totalCount: objectCount + roadCount + (geoOriginEdited ? 1 : 0),
+  };
+}
+
