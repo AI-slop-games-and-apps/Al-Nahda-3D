@@ -12,7 +12,7 @@ import {
   isPositionBlocked,
 } from '../character/CharacterController';
 
-test('StreetRegistry registers all 5 Dubai streets in display order with 59 unique assets', () => {
+test('StreetRegistry registers all 5 Dubai streets in display order with 76 unique assets', () => {
   const streets = StreetRegistry.getStreets();
   assert.deepEqual(
     streets.map((s) => s.id),
@@ -20,7 +20,7 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 59 uniq
   );
 
   const assets = StreetRegistry.getAllAssets();
-  assert.equal(assets.length, 59);
+  assert.equal(assets.length, 76);
   assert.ok(assets.some((a) => a.id === 'al_reem_building'), 'Al Reem Building must be registered');
   assert.ok(assets.some((a) => a.id === 'shadab_bms_tower'), 'Shadab Tower must be registered');
   assert.ok(assets.some((a) => a.id === 'ahli_house_c_sava'), 'Ahli House C Twin Towers must be registered');
@@ -28,6 +28,13 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 59 uniq
   assert.ok(assets.some((a) => a.id === 'al_nahda_residence_nawaes'), 'Al Nahda Residence must be registered');
   assert.ok(assets.some((a) => a.id === 'aster_shoe_republic_tower'), 'Aster Pharmacy Tower must be registered');
   assert.ok(assets.some((a) => a.id === 'rta_paid_parking_plaza'), 'RTA Paid Parking plaza must be registered');
+  assert.ok(assets.some((a) => a.id === 'haji_ali_al_ahli'), 'Haji Ali / Al Ahli Building must be registered');
+  assert.ok(assets.some((a) => a.id === 'emarat_petrol_station'), 'Emarat Petrol Station must be registered');
+  assert.ok(assets.some((a) => a.id === 'union_coop_al_nahda'), 'Union Coop Hypermarket must be registered');
+  assert.ok(assets.some((a) => a.id === 'al_amin_bombay_naan_tower'), 'Al Amin Opticals Corner Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'amman_steps_clinic_twin_towers'), 'Steps Clinic Twin Towers must be registered');
+  assert.ok(assets.some((a) => a.id === 'nmc_specialty_hospital'), 'NMC Specialty Hospital must be registered');
+  assert.ok(assets.some((a) => a.id === 'emirates_stars_hotel_apartments'), 'Emirates Stars Hotel Apartments must be registered');
 
   const ids = new Set<string>();
   const slugs = new Set<string>();

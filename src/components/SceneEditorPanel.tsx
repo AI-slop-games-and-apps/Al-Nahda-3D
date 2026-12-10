@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Check,
   ChevronDown,
   ChevronRight,
   CircleDot,
@@ -24,9 +25,7 @@ import {
 import {
   CURVED_ROAD_IDS,
   STRAIGHT_STRIP_IDS,
-  createDefaultCurvedRoads,
-  createDefaultRoundabouts,
-  createDefaultStraightStrips,
+  summarizeSceneEdits,
   type CoordDisplayMode,
   type DividerStyle,
   type EditableCurvedRoadId,
@@ -135,6 +134,8 @@ export function SceneEditorPanel({
   const [nudgeStep, setNudgeStep] = useState<number>(0.5);
   const [searchQuery, setSearchQuery] = useState('');
   const [geoCalibrationOpen, setGeoCalibrationOpen] = useState(false);
+  const [confirmingResetAll, setConfirmingResetAll] = useState(false);
+  const [justRestored, setJustRestored] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedDescriptor = useMemo(
@@ -160,28 +161,22 @@ export function SceneEditorPanel({
     );
   }, [editableDescriptors, searchQuery]);
 
-  const editedObjectCount = Object.keys(editorState.objectTransforms).length;
+  const editSummary = useMemo(() => summarizeSceneEdits(editorState), [editorState]);
+  const editedObjectCount = editSummary.objectCount;
+  const editedRoadCount = editSummary.roadCount;
+  const totalEditCount = editSummary.totalCount;
 
-  const editedRoadCount = useMemo(() => {
-    const defCurved = createDefaultCurvedRoads();
-    const defStrips = createDefaultStraightStrips();
-    const defRoundabouts = createDefaultRoundabouts();
-    let count = 0;
-    for (const id of CURVED_ROAD_IDS) {
-      if (JSON.stringify(editorState.curvedRoads[id]) !== JSON.stringify(defCurved[id])) count += 1;
+  useEffect(() => {
+    if (totalEditCount === 0) {
+      setConfirmingResetAll(false);
     }
-    for (const id of STRAIGHT_STRIP_IDS) {
-      if (JSON.stringify(editorState.straightStrips[id]) !== JSON.stringify(defStrips[id])) count += 1;
-    }
-    if (JSON.stringify(editorState.roundabouts) !== JSON.stringify(defRoundabouts)) count += 1;
-    if (editorState.divider19aStyle !== 'landscaped') count += 1;
-    return count;
-  }, [
-    editorState.curvedRoads,
-    editorState.straightStrips,
-    editorState.roundabouts,
-    editorState.divider19aStyle,
-  ]);
+  }, [totalEditCount]);
+
+  useEffect(() => {
+    if (!justRestored) return;
+    const timer = window.setTimeout(() => setJustRestored(false), 2600);
+    return () => window.clearTimeout(timer);
+  }, [justRestored]);
 
   if (!open) return null;
 
@@ -320,15 +315,6 @@ export function SceneEditorPanel({
             className="p-1.5 rounded-md bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
           >
             <Redo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onResetAll}
-            title="Reset all scene edits"
-            aria-label="Reset all edits"
-            className="p-1.5 rounded-md bg-slate-900 hover:bg-rose-950/80 hover:text-rose-200 text-slate-300 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -1692,36 +1678,93 @@ export function SceneEditorPanel({
         </div>
       </div>
 
-      {/* Footer: Export / Import JSON Layout */}
-      <div className="px-4 py-3 border-t border-white/10 flex items-center gap-2 shrink-0 bg-slate-950">
-        <button
-          type="button"
-          onClick={onExportJson}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Save JSON</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
-        >
-          <Upload className="w-3.5 h-3.5" />
-          <span>Load</span>
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            file.text().then((txt) => onImportJson(txt));
-            e.target.value = '';
-          }}
-        />
+      {/* Footer: Reset All Edits + Export / Import JSON Layout */}
+      <div className="px-4 py-3 border-t border-white/10 space-y-2 shrink-0 bg-slate-950">
+        {confirmingResetAll ? (
+          <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 p-2.5 space-y-2">
+            <p className="text-[11px] text-rose-100 leading-snug">
+              {totalEditCount === 1
+                ? 'Remove 1 edit (objects, roads & settings) and restore defaults?'
+                : `Remove all ${totalEditCount} edits (objects, roads & settings) and restore defaults?`}
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onResetAll();
+                  setConfirmingResetAll(false);
+                  setJustRestored(true);
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-md cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Confirm Restore Defaults</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingResetAll(false)}
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-md cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : justRestored && totalEditCount === 0 ? (
+          <div className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-200 bg-emerald-950/50 border border-emerald-500/35 rounded-lg">
+            <Check className="w-3.5 h-3.5" />
+            <span>All edits removed — restored to default</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={totalEditCount === 0}
+            onClick={() => setConfirmingResetAll(true)}
+            title={
+              totalEditCount === 0
+                ? 'Scene is already at default settings'
+                : 'Remove all object, road, roundabout, and origin edits and restore defaults'
+            }
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer disabled:cursor-not-allowed text-rose-200 bg-rose-950/45 border-rose-500/35 hover:bg-rose-900/60 hover:text-white disabled:text-slate-500 disabled:bg-slate-900/70 disabled:border-white/10"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>
+              {totalEditCount > 0
+                ? `Reset All Edits & Restore Defaults (${totalEditCount})`
+                : 'Reset All Edits & Restore Defaults'}
+            </span>
+          </button>
+        )}
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onExportJson}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Save JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Load</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              file.text().then((txt) => onImportJson(txt));
+              e.target.value = '';
+            }}
+          />
+        </div>
       </div>
     </aside>
   );

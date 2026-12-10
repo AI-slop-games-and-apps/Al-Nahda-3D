@@ -40,6 +40,14 @@ import {
   sampleWestZoneServiceCurve,
 } from '../street2/centerline';
 import { street24LocalToWorld } from '../street24/centerline';
+import { StreetRegistry } from '../../core/StreetRegistry';
+import {
+  NEIGHBORHOOD_GRID_CORRIDORS,
+  OSM_CURVED_CONNECTORS,
+  STREET24_NW_LOOP_CORRIDORS,
+  doesCorridorOverlapBox,
+  doesCurvedRoadOverlapBox,
+} from './NeighborhoodRoadGridSpec';
 
 test('Nesto Hypermarket monotone cubic wave spline is C1-smooth with zero flat kinks and positive thickness', () => {
   // Monotone cubic spline must maintain non-zero slope across rising interior knots (unlike pairwise smoothstep)
@@ -281,6 +289,205 @@ test('Amman St (D97) skyline row south of Al Reem has exact geographic ordering,
   assert.ok(Math.abs(AHLI_HOUSE_C_SPEC.twinWidthZ * 2 + AHLI_HOUSE_C_SPEC.gapWidthZ - AHLI_HOUSE_C_SPEC.widthZ) < 1e-9);
   assert.ok(AHLI_HOUSE_C_SPEC.spireTipY > AHLI_HOUSE_C_SPEC.towerTopY + 5.0);
 });
+
+test('Post-Nesto Amman St frontage (Haji Ali -> Emarat -> Open Sandy Lot -> Union Coop -> Al Amin), 5 relocated South-of-Street-24 towers, and 2 new cross-streets have zero overlap', () => {
+  const frontageIds = [
+    'nesto_hypermarket_al_nahda_2',
+    'haji_ali_al_ahli',
+    'emarat_petrol_station',
+    'union_coop_al_nahda',
+    'al_amin_bombay_naan_tower',
+  ];
+  const southOfS24Ids = [
+    'amman_pink_arch_lowrise',
+    'amman_silver_blue_tower',
+    'amman_terracotta_frame_tower',
+    'amman_cream_pediment_tower',
+    'amman_grand_ivory_tower',
+  ];
+
+  // Inverse of street24LocalToWorld: origin (52, -58.5), rotated by -0.26 rad
+  const cosA = Math.cos(-0.26);
+  const sinA = Math.sin(-0.26);
+  const worldToS24 = (wx: number, wz: number) => {
+    const dx = wx - 52;
+    const dz = wz - -58.5;
+    return {
+      u: dx * cosA - dz * sinA,
+      v: dx * sinA + dz * cosA,
+    };
+  };
+
+  const toLocalItem = (id: string) => {
+    const asset = StreetRegistry.getAllAssets().find((a) => a.id === id);
+    assert.ok(asset, `Missing expected Amman St asset: ${id}`);
+    return {
+      asset,
+      ...worldToS24(asset.position.x, asset.position.z),
+      halfU: asset.bounds.x * 0.5,
+      halfV: asset.bounds.z * 0.5,
+    };
+  };
+
+  const frontage = frontageIds.map(toLocalItem);
+  const southRow = southOfS24Ids.map(toLocalItem);
+
+  // 1. Frontage row strict East-to-West order + open sandy lot (>= 65m) between Emarat & Union Coop
+  for (let i = 0; i < frontage.length - 1; i++) {
+    const east = frontage[i];
+    const west = frontage[i + 1];
+    assert.ok(west.u < east.u, `${west.asset.id} must sit west of ${east.asset.id}`);
+    const gapU = (east.u - east.halfU) - (west.u + west.halfU);
+    assert.ok(gapU >= 0.8, `${east.asset.id} -> ${west.asset.id} gap (${gapU.toFixed(2)}m) must be >= 0.8m`);
+  }
+  const emarat = frontage[2];
+  const unionCoop = frontage[3];
+  const sandyLotGap = (emarat.u - emarat.halfU) - (unionCoop.u + unionCoop.halfU);
+  assert.ok(sandyLotGap >= 65.0, `Expected wide open sandy lot (>= 65m) between Emarat and Union Coop, got ${sandyLotGap.toFixed(1)}m`);
+
+  // 2. Relocated 5 towers sit strictly on the South side of Street 24 (v > 10.5) in East-to-West order
+  for (let i = 0; i < southRow.length - 1; i++) {
+    const east = southRow[i];
+    const west = southRow[i + 1];
+    assert.ok(west.u < east.u, `${west.asset.id} must sit west of ${east.asset.id}`);
+    const gapU = (east.u - east.halfU) - (west.u + west.halfU);
+    assert.ok(gapU >= 1.5, `${east.asset.id} -> ${west.asset.id} gap (${gapU.toFixed(2)}m) must be >= 1.5m`);
+  }
+  for (const item of southRow) {
+    assert.ok(
+      item.v - item.halfV >= 10.5,
+      `${item.asset.id} north edge (v=${(item.v - item.halfV).toFixed(1)}) must clear Street 24 south sidewalk (v=10.9)`,
+    );
+  }
+
+  // 3. Both missing cross-streets exist in STREET24_NW_LOOP_CORRIDORS with proper spans
+  const road15 = STREET24_NW_LOOP_CORRIDORS.find((c) => c.id === 's15_emarat_west');
+  const roadCoop = STREET24_NW_LOOP_CORRIDORS.find((c) => c.id === 's_union_coop_west');
+  assert.ok(road15 && road15.axis === 'v', 'Missing s15_emarat_west cross-street west of Emarat');
+  assert.ok(roadCoop && roadCoop.axis === 'v', 'Missing s_union_coop_west cross-street between Union Coop and Al Amin');
+  assert.ok(road15.start <= -46 && road15.end >= 0, 's15_emarat_west must connect Amman Service Rd to Street 24');
+  assert.ok(roadCoop.start <= -46 && roadCoop.end >= 70, 's_union_coop_west must connect Amman Service Rd across Street 24 into 10 St NW');
+
+  // 4. Every post-Nesto building (frontage + relocated south row) has zero overlap with all world corridors,
+  //    curved roads, and local Street 24 cross-streets (including sidewalks)
+  for (const item of [...frontage.slice(1), ...southRow]) {
+    const { asset, u, v, halfU, halfV } = item;
+    if (frontageIds.includes(asset.id)) {
+      assert.ok(v - halfV >= -36.5, `${asset.id} north edge encroaches on Amman Service Rd`);
+      assert.ok(v + halfV <= -8.5, `${asset.id} south edge encroaches on Street 24`);
+    }
+
+    const c = Math.abs(Math.cos(asset.rotationY));
+    const s = Math.abs(Math.sin(asset.rotationY));
+    const aabbW = c * asset.bounds.x + s * asset.bounds.z;
+    const aabbD = s * asset.bounds.x + c * asset.bounds.z;
+
+    for (const corr of NEIGHBORHOOD_GRID_CORRIDORS) {
+      assert.equal(
+        doesCorridorOverlapBox(corr, asset.position.x, asset.position.z, aabbW, aabbD, 0),
+        false,
+        `${asset.id} overlaps straight corridor ${corr.id}`,
+      );
+    }
+    for (const curved of OSM_CURVED_CONNECTORS) {
+      assert.equal(
+        doesCurvedRoadOverlapBox(curved, asset.position.x, asset.position.z, aabbW, aabbD, 0),
+        false,
+        `${asset.id} overlaps curved corridor ${curved.id}`,
+      );
+    }
+    for (const localRoad of STREET24_NW_LOOP_CORRIDORS) {
+      if (localRoad.axis === 'v') {
+        const roadHalf = localRoad.width * 0.5 + Math.max(localRoad.sidewalkNeg, localRoad.sidewalkPos);
+        const overlapsU = u + halfU > localRoad.fixedCoord - roadHalf && u - halfU < localRoad.fixedCoord + roadHalf;
+        const overlapsV = v + halfV > localRoad.start && v - halfV < localRoad.end;
+        assert.equal(overlapsU && overlapsV, false, `${asset.id} overlaps local cross-street ${localRoad.id}`);
+      }
+    }
+  }
+});
+
+test('West-of-7A-St Amman St landmarks (Karachi Darbar -> Steps Clinic -> Charcoal Tower -> Beit Al Khair -> NMC Hospital -> West Zone -> Bronze Glass -> Emirates Stars) have exact order and zero overlaps', () => {
+  const westAmmanIds = [
+    'amman_karachi_darbar',
+    'amman_steps_clinic_twin_towers',
+    'amman_charcoal_slim_tower',
+    'amman_beit_al_khair',
+    'nmc_specialty_hospital',
+    'amman_west_zone_tower',
+    'amman_bronze_glass_tower',
+    'emirates_stars_hotel_apartments',
+  ];
+
+  const cosA = Math.cos(-0.26);
+  const sinA = Math.sin(-0.26);
+  const worldToS24 = (wx: number, wz: number) => {
+    const dx = wx - 52;
+    const dz = wz - -58.5;
+    return {
+      u: dx * cosA - dz * sinA,
+      v: dx * sinA + dz * cosA,
+    };
+  };
+
+  const items = westAmmanIds.map((id) => {
+    const asset = StreetRegistry.getAllAssets().find((a) => a.id === id);
+    assert.ok(asset, `Missing west Amman St asset: ${id}`);
+    return {
+      asset,
+      ...worldToS24(asset.position.x, asset.position.z),
+      halfU: asset.bounds.x * 0.5,
+      halfV: asset.bounds.z * 0.5,
+    };
+  });
+
+  // 1. First building (Karachi Darbar) sits cleanly west of 7A St west sidewalk (u = -524)
+  assert.ok(
+    items[0].u + items[0].halfU <= -524.5,
+    `Karachi Darbar east edge (u=${(items[0].u + items[0].halfU).toFixed(1)}) must clear 7A St west sidewalk (-524)`,
+  );
+
+  // 2. Strict East-to-West order with >= 1.5m wall-to-wall gap and >= 8m entrance lane between Beit Al Khair & NMC Hospital
+  for (let i = 0; i < items.length - 1; i++) {
+    const east = items[i];
+    const west = items[i + 1];
+    assert.ok(west.u < east.u, `${west.asset.id} must sit west of ${east.asset.id}`);
+    const gapU = (east.u - east.halfU) - (west.u + west.halfU);
+    assert.ok(gapU >= 1.5, `${east.asset.id} -> ${west.asset.id} gap (${gapU.toFixed(2)}m) must be >= 1.5m`);
+  }
+  const beitNmcGap = (items[3].u - items[3].halfU) - (items[4].u + items[4].halfU);
+  assert.ok(beitNmcGap >= 8.0, `Expected >= 8m side driveway gap between Beit Al Khair and NMC Hospital, got ${beitNmcGap.toFixed(1)}m`);
+
+  // 3. All 8 sit cleanly behind Amman Service Rd south sidewalk (v >= -35.5) and clear all world road corridors
+  for (const item of items) {
+    const { asset, v, halfV } = item;
+    assert.ok(
+      v - halfV >= -36.0,
+      `${asset.id} north edge (v=${(v - halfV).toFixed(1)}) encroaches on Amman Service Rd south sidewalk`,
+    );
+
+    const c = Math.abs(Math.cos(asset.rotationY));
+    const s = Math.abs(Math.sin(asset.rotationY));
+    const aabbW = c * asset.bounds.x + s * asset.bounds.z;
+    const aabbD = s * asset.bounds.x + c * asset.bounds.z;
+
+    for (const corr of NEIGHBORHOOD_GRID_CORRIDORS) {
+      assert.equal(
+        doesCorridorOverlapBox(corr, asset.position.x, asset.position.z, aabbW, aabbD, 0),
+        false,
+        `${asset.id} overlaps straight corridor ${corr.id}`,
+      );
+    }
+    for (const curved of OSM_CURVED_CONNECTORS) {
+      assert.equal(
+        doesCurvedRoadOverlapBox(curved, asset.position.x, asset.position.z, aabbW, aabbD, 0),
+        false,
+        `${asset.id} overlaps curved corridor ${curved.id}`,
+      );
+    }
+  }
+});
+
 
 
 

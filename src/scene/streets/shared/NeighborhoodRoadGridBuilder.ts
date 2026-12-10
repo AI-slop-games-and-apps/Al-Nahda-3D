@@ -348,7 +348,7 @@ export function buildNeighborhoodGrid(
       if (cutS) southWalkCuts.push(cutS);
     }
 
-    // Cut 42 St & Doha Rd / 204th Rd sidewalks cleanly where Amman St Service Rd & Main Amman St (D97) cross
+    // Cut 42 St, Doha Rd / 204th Rd, and 10 St NW sidewalks cleanly where cross-corridors join
     if (ew.id === 's42_ew') {
       northWalkCuts.push([306.0, 322.0]);
       southWalkCuts.push([306.0, 322.0]);
@@ -357,6 +357,9 @@ export function buildNeighborhoodGrid(
       southWalkCuts.push([328.0, 362.0]);
       // Also clear north sidewalk where 9 St / 7A St SW curve merges into Doha Rd
       northWalkCuts.push([-432.0, -382.0]);
+    } else if (ew.id === 's10_nw') {
+      // Clear north sidewalk where Union Coop West Street (u=-471.5) joins 10 St NW at (-423.8, -104)
+      northWalkCuts.push([-432.5, -415.0]);
     }
 
     for (const ns of allNsRef) {
@@ -827,8 +830,9 @@ export function buildStreet24NWLoop(
   for (const corr of STREET24_NW_LOOP_CORRIDORS) {
     const hw = corr.width * 0.5;
     if (corr.axis === 'v') {
+      const asphaltEnd = corr.id === 's_union_coop_west' ? corr.end - 1.4 : corr.end;
       const asphaltSpans = subtractIntervals(
-        [[corr.start, corr.end]],
+        [[corr.start, asphaltEnd]],
         [
           [-52.5, -39.5], // Amman Service Rd
           [-6.5, 6.5], // Street 24
@@ -841,19 +845,25 @@ export function buildStreet24NWLoop(
           mats.asphalt,
         );
         quad.rotation.y = Math.PI / 2;
-        quad.position.set(corr.fixedCoord, SURFACE_ELEVATION.ROAD_BASE_Y, (v0 + v1) * 0.5);
+        const yOff = corr.id === 's_union_coop_west' && v1 > 65 ? -0.004 : 0;
+        quad.position.set(corr.fixedCoord, SURFACE_ELEVATION.ROAD_BASE_Y + yOff, (v0 + v1) * 0.5);
         quad.receiveShadow = true;
         street24Group.add(quad);
-        for (let v = v0 + 4.5; v <= v1 - 4.5; v += 8.5) {
+        const dashEnd = corr.id === 's_union_coop_west' && v1 > 65 ? v1 - 7.5 : v1 - 4.5;
+        for (let v = v0 + 4.5; v <= dashEnd; v += 8.5) {
           street24Group.add(makeBox(0.16, 0.015, 3.0, mats.roadMarkingWhite, corr.fixedCoord, SURFACE_ELEVATION.MARKING_Y, v, false));
         }
       }
 
       const walkCuts: ParamInterval[] = [
-        [-52.5, -36.0],
-        [-10.0, 10.0],
-        [16.0, 30.0],
+        [-52.5, -35.5],
+        [-10.8, 10.9],
       ];
+      if (corr.id === 's21_nesto_west') {
+        walkCuts.push([16.0, 30.0]);
+      } else if (corr.id === 's_union_coop_west') {
+        walkCuts.push([corr.end - 9.0, corr.end + 2.0]);
+      }
       for (const [sv0, sv1] of subtractIntervals([[corr.start, corr.end]], walkCuts, 0.8)) {
         const len = sv1 - sv0;
         const midV = (sv0 + sv1) * 0.5;
