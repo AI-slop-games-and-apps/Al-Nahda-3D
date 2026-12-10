@@ -388,10 +388,10 @@ export class Street19AModule extends BaseStreetModule {
     });
 
     const westSouthBlocks: [number, number, number, number, THREE.Material][] = [
-      [138, 17, 24, 24, mats.damasIvoryStucco],
-      [174, 17, 22, 22, mats.p557SandBeige],
-      [210, 17, 26, 26, mats.fillerLimestone],
-      [248, 18, 24, 28, mats.p531TaupeStucco],
+      [165, 17, 22, 24, mats.damasIvoryStucco],
+      [197, 17, 22, 22, mats.p557SandBeige],
+      [231, 17, 24, 26, mats.fillerLimestone],
+      [265, 18, 22, 28, mats.p531TaupeStucco],
     ];
     westSouthBlocks.forEach(([bz, bw, bd, bh, bodyMat], idx) => {
       const blk = new THREE.Group();

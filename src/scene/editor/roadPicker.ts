@@ -161,8 +161,8 @@ function evaluateCurvedRoadHit(
     prev = cur;
   }
 
-  // 19A St straight southern boulevard continuation (z = 151.5..310 around x = -114.5)
-  if (spec.id === 'street_19a' && worldZ >= 150.0 && worldZ <= 312.0) {
+  // 19A St straight southern boulevard continuation (z = 151.5..540 around x = -114.5)
+  if (spec.id === 'street_19a' && worldZ >= 150.0 && worldZ <= 540.0) {
     const absLat = Math.abs(worldX - -114.5);
     const maxLat = spec.roadHalfWidth + Math.max(spec.leftSidewalkWidth, spec.rightSidewalkWidth, 5.2) + 0.8;
     if (absLat <= maxLat) {

@@ -37,7 +37,6 @@ import { mergeStaticMeshesByMaterial } from '../../core/MeshOptimizer';
 import { SURFACE_ELEVATION, SURFACE_Y_INDEX } from './SurfaceLayering';
 import {
   DISTRICT_ROUNDABOUTS,
-  NEIGHBORHOOD_GRID_CORRIDORS,
   STREET24_ASPHALT_SPAN,
   STREET26_SOUTH_JUNCTIONS,
 } from './NeighborhoodRoadGridSpec';
@@ -535,24 +534,8 @@ export function buildRoadNetwork(
 
   // ==================== COMPUTE & BUILD ALL ROUNDED JUNCTION FILLETS ====================
 
-  // 1. 19A St x Street 26 (NW, NE, SW, SE) + 19A St x Street 24 South (SW, SE)
-  const s19aS26NW = buildCurvedToLineCorner({
-    sampler: sampleS19A,
-    edgeOffset: s19a.roadHalfWidth,
-    linePoint: s26OriginN,
-    lineAxis: axisEast,
-    lineAwayDir: axisWest,
-    tMin: 0.58,
-    tMax: 0.74,
-    awaySign: -1,
-    radius: 4.6,
-    roadWalkWidth: s19a.rightSidewalkWidth,
-    lineWalkWidth: 4.4,
-    yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
-    ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
-    fallbackT: 0.688,
-    fallbackLinePos: -129.6,
-  });
+  // 1. 19A St x Street 26 T-junction on East curb ONLY (NE, SE — Street 26 does not cross west of 19A St on OpenStreetMap!)
+  //    + 19A St x Street 24 South (SW, SE)
   const s19aS26NE = buildCurvedToLineCorner({
     sampler: sampleS19A,
     edgeOffset: -s19a.roadHalfWidth,
@@ -570,23 +553,6 @@ export function buildRoadNetwork(
     curbMat: mats.blackWhiteCurb,
     fallbackT: 0.688,
     fallbackLinePos: -100.5,
-  });
-  const s19aS26SW = buildCurvedToLineCorner({
-    sampler: sampleS19A,
-    edgeOffset: s19a.roadHalfWidth,
-    linePoint: s26OriginS,
-    lineAxis: axisEast,
-    lineAwayDir: axisWest,
-    tMin: 0.70,
-    tMax: 0.84,
-    awaySign: 1,
-    radius: 4.8,
-    roadWalkWidth: s19a.rightSidewalkWidth,
-    lineWalkWidth: 4.4,
-    yAsphalt: s26Y + SURFACE_ELEVATION.ROAD_CURVED_Y,
-    ySidewalk: s26Y + SURFACE_ELEVATION.SIDEWALK_Y,
-    fallbackT: 0.748,
-    fallbackLinePos: -129.8,
   });
   const s19aS26SE = buildCurvedToLineCorner({
     sampler: sampleS19A,
@@ -1232,8 +1198,7 @@ export function buildRoadNetwork(
     group.add(southCross);
   }
 
-  // Street 26 North raised interlocking brick sidewalks (each trimmed seamlessly to rounded corner fillets!)
-  addS26SidewalkSegment(-170.0, s19aS26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
+  // Street 26 North raised interlocking brick sidewalks (East of 19A St only, trimmed seamlessly to rounded corner fillets!)
   addS26SidewalkSegment(s19aS26NE.linePos, s31S26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
   addS26SidewalkSegment(s31S26NE.linePos, s33S26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
 
@@ -1273,9 +1238,8 @@ export function buildRoadNetwork(
   // North brick sidewalk framing the RTA Paid Parking Oval pocket (between West Zone Branch Rd & Amman St Service Rd)
   addS26SidewalkSegment(wzBranchS26NE.linePos, wzS26NW.linePos, s26NorthCurbZ, 4.4, true, s26Y);
 
-  // Street 26 South raised interlocking brick sidewalks (split cleanly around 19A St, south grid connectors,
-  // and the open Al Reem / DEWA parking forecourt driveway between x = 248 and x = 278!)
-  addS26SidewalkSegment(-170.0, s19aS26SW.linePos, s26SouthCurbZ, 4.4, false, s26Y);
+  // Street 26 South raised interlocking brick sidewalks (unbroken along the Row 1 residential block
+  // from 19A St SE corner to the open Al Reem / DEWA parking forecourt driveway between x = 248 and x = 278!)
   const s26South = strips.s26_south_main;
   const s26SouthCuts: ParamInterval[] = [[248.0, 278.0]];
   for (const junc of STREET26_SOUTH_JUNCTIONS) {
@@ -1387,26 +1351,24 @@ export function buildRoadNetwork(
     ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
   });
 
-  // Street 24 North curb interlocking brick sidewalks (trimmed cleanly at 7A St, West Collector, 21 St, 19A St & East St!)
-  addS24SidewalkSegment(-436.0, -390.0, -6.5, 4.2, true);
-  addS24SidewalkSegment(-371.0, -278.5, -6.5, 4.2, true);
+  // Street 24 North curb interlocking brick sidewalks (trimmed cleanly at 9 St / 7A St u=-511.2, 21 St u=-270, 19A St & East St!)
+  addS24SidewalkSegment(-496.0, -278.5, -6.5, 4.2, true);
   addS24SidewalkSegment(-261.5, -171.0 - r19aS24, -6.5, 4.2, true);
   addS24SidewalkSegment(-149.0 + r19aS24, 62.5, -6.5, 4.2, true);
 
-  // Street 24 South curb interlocking brick sidewalks (split & trimmed cleanly at 7A St, West Collector, 21 St, 19A St, St 31, St 33, St 35 & East St!)
-  addS24SidewalkSegment(-436.0, -390.0, 6.5, 4.4, false);
-  addS24SidewalkSegment(-371.0, -320.0, 6.5, 4.4, false);
-  addS24SidewalkSegment(-300.0, -278.5, 6.5, 4.4, false);
+  // Street 24 South curb interlocking brick sidewalks (split & trimmed cleanly at 9 St / 7A St u=-511.2, 15 St North u=-345.5, 21 St u=-270, 19A St, St 31, St 33, St 35 & East St!)
+  addS24SidewalkSegment(-496.0, -354.5, 6.5, 4.4, false);
+  addS24SidewalkSegment(-336.5, -278.5, 6.5, 4.4, false);
   addS24SidewalkSegment(-261.5, s19aS24SW.linePos, 6.5, 4.4, false);
   addS24SidewalkSegment(s19aS24SE.linePos, s31S24SW.linePos, 6.5, 4.4, false);
   addS24SidewalkSegment(s31S24SE.linePos, s33S24SW.linePos, 6.5, 4.2, false);
   addS24SidewalkSegment(s33S24SE.linePos, s35S24SW.linePos, 6.5, 4.2, false);
   addS24SidewalkSegment(s35S24SE.linePos, 62.5, 6.5, 4.2, false);
 
-  // 7A St North Arterial Crossing Stub at u = -450 (joins 7A St x=-383 cleanly across Amman Service Rd & Main Amman St D97 near NMC Hospital!)
-  street24Group.add(makeBox(18.0, 0.04, 114.0, mats.asphalt, -450.0, SURFACE_ELEVATION.ROAD_BASE_Y - 0.02, -52.0, false, true));
+  // 9 St / 7A St North Arterial Crossing Stub at u = -511.2 (joins 9 St / 7A St x=-442 cleanly across Amman Service Rd & Main Amman St D97 near NMC Hospital!)
+  street24Group.add(makeBox(18.0, 0.04, 114.0, mats.asphalt, -511.2, SURFACE_ELEVATION.ROAD_BASE_Y - 0.02, -52.0, false, true));
   addRoundedRectIsland(street24Group, ownedGeometries, {
-    cx: -450.0,
+    cx: -511.2,
     cz: -23.0,
     width: 2.2,
     depth: 22.0,
@@ -1520,14 +1482,14 @@ export function buildRoadNetwork(
     street24Group.add(makeBox(2.4, 0.015, 0.55, mats.roadMarkingWhite, -148.2, SURFACE_ELEVATION.MARKING_Y, i * 1.9, false, false));
   }
 
-  // EXTRA AMMAN ST SERVICE ROAD (v = -46.0, width 13m, u = -505..+90 all the way past Nesto & 7A St × D97!)
+  // EXTRA AMMAN ST SERVICE ROAD (v = -46.0, width 13m, u = -565..+90 all the way past Nesto & 9 St / 7A St × D97!)
   const srAsphaltCutouts: ParamInterval[] = [];
   for (const lr of s24LocalRoundabouts) {
     const cutR = Math.max(lr.rb.islandRadius + 1.4, lr.rb.outerRadius - 0.8);
-    const cut = findCircleCutoutsOnStraightLine(0, -46.0, 1, 0, -505, 90, lr.u, lr.v, cutR);
+    const cut = findCircleCutoutsOnStraightLine(0, -46.0, 1, 0, -565, 90, lr.u, lr.v, cutR);
     if (cut) srAsphaltCutouts.push(cut);
   }
-  for (const [su0, su1] of subtractIntervals([[-505, 90]], srAsphaltCutouts, 1.0)) {
+  for (const [su0, su1] of subtractIntervals([[-565, 90]], srAsphaltCutouts, 1.0)) {
     const srMesh = new THREE.Mesh(
       createStraightAsphaltQuad(ownedGeometries, su1 - su0, 13.0),
       mats.asphalt,
@@ -1542,23 +1504,23 @@ export function buildRoadNetwork(
   const srEastEnd = 90.0;
   addS24CarvedSidewalkSpan(srEastStart, srEastEnd, -39.5, 4.0, false);
 
-  const srWestStart = -505.0;
+  const srWestStart = -565.0;
   const srWestEnd = -171.0 - rRbApproach;
-  // Split Service Road south sidewalk cleanly around 7A St (u=-450) and 21 St (u=-270)
-  addS24CarvedSidewalkSpan(srWestStart, -463.0, -39.5, 4.0, false);
-  addS24CarvedSidewalkSpan(-437.0, -278.5, -39.5, 4.0, false);
+  // Split Service Road south sidewalk cleanly around 9 St / 7A St (u=-511.2) and 21 St (u=-270)
+  addS24CarvedSidewalkSpan(srWestStart, -524.0, -39.5, 4.0, false);
+  addS24CarvedSidewalkSpan(-498.0, -278.5, -39.5, 4.0, false);
   addS24CarvedSidewalkSpan(-261.5, srWestEnd, -39.5, 4.0, false);
 
-  // Service Road white dashed center divider & yellow curb lines (automatically cleared around any roundabout & 7A St!)
-  for (let u = -496; u <= 84; u += 8.5) {
-    if (Math.abs(u - -450) < 12) continue;
+  // Service Road white dashed center divider & yellow curb lines (automatically cleared around any roundabout & 9 St / 7A St!)
+  for (let u = -556; u <= 84; u += 8.5) {
+    if (Math.abs(u - -511.2) < 12) continue;
     if (isS24LocalInsideRoundabout(u, -46.0, 2.2)) continue;
     street24Group.add(makeBox(3.6, 0.015, 0.2, mats.roadMarkingWhite, u, SURFACE_ELEVATION.MARKING_Y, -46.0, false, false));
   }
   const srYellowCutouts = s24LocalRoundabouts
-    .map((lr) => findCircleCutoutsOnStraightLine(0, -39.75, 1, 0, -505, 90, lr.u, lr.v, lr.rb.outerRadius + 2.4))
+    .map((lr) => findCircleCutoutsOnStraightLine(0, -39.75, 1, 0, -565, 90, lr.u, lr.v, lr.rb.outerRadius + 2.4))
     .filter((c): c is ParamInterval => c !== null);
-  for (const [yu0, yu1] of subtractIntervals([[-505, -463], [-437, srWestEnd], [srEastStart, srEastEnd]], srYellowCutouts, 1.0)) {
+  for (const [yu0, yu1] of subtractIntervals([[-565, -524], [-498, srWestEnd], [srEastStart, srEastEnd]], srYellowCutouts, 1.0)) {
     street24Group.add(makeBox(yu1 - yu0, 0.015, 0.22, mats.roadMarkingYellow, (yu0 + yu1) * 0.5, SURFACE_ELEVATION.MARKING_Y, -39.75, false, false));
   }
 
@@ -1572,13 +1534,13 @@ export function buildRoadNetwork(
 
   // Continuous Divider / RTA Bus-Bay & Angled Parking Islands separating the Service Road (v = -52.5) from Main Amman St D97 (v = -66.0).
   const dividerSpans: [number, number][] = [
-    [-505, -466],
-    [-434, -264],
+    [-565, -527],
+    [-495, -264],
     [-252, -175],
     [-145, 90],
   ];
-  // Continuous asphalt apron only at real signalized/roundabout junctions (7A St u=-450, Emarat u=-258 & 19A u=-160)
-  for (const rampU of [-450, -258, -160]) {
+  // Continuous asphalt apron only at real signalized/roundabout junctions (9 St / 7A St u=-511.2, Emarat u=-258 & 19A u=-160)
+  for (const rampU of [-511.2, -258, -160]) {
     street24Group.add(makeBox(rampU === -160 ? 36.0 : 28.0, 0.04, 18.0, mats.asphalt, rampU, SURFACE_ELEVATION.ROAD_BASE_Y - 0.022, -59.25, false, true));
   }
   for (const [u0, u1] of dividerSpans) {
@@ -1611,19 +1573,19 @@ export function buildRoadNetwork(
     }
   }
 
-  // MAIN AMMAN ST (D97) MULTI-LANE DUAL CARRIAGEWAY (v = -76.0, u = -505..+90)
+  // MAIN AMMAN ST (D97) MULTI-LANE DUAL CARRIAGEWAY (v = -76.0, u = -565..+90)
   const ammanMainAsphalt = new THREE.Mesh(
-    createStraightAsphaltQuad(ownedGeometries, 595.0, 20.0),
+    createStraightAsphaltQuad(ownedGeometries, 655.0, 20.0),
     mats.asphalt,
   );
-  ammanMainAsphalt.position.set(-207.5, SURFACE_ELEVATION.ROAD_THROUGH_Y, -76.0);
+  ammanMainAsphalt.position.set(-237.5, SURFACE_ELEVATION.ROAD_THROUGH_Y, -76.0);
   ammanMainAsphalt.receiveShadow = true;
   street24Group.add(ammanMainAsphalt);
 
-  // Central brick medians along Main Amman St D97 with rounded semicircular bullnose ends at 19A St & 7A St junctions
+  // Central brick medians along Main Amman St D97 with rounded semicircular bullnose ends at 19A St & 9 St / 7A St junctions
   for (const [m0, m1] of [
-    [-504.0, -464.0],
-    [-436.0, -172.0],
+    [-564.0, -525.0],
+    [-497.0, -172.0],
     [-150.0, 90.0],
   ] as [number, number][]) {
     addRoundedRectIsland(street24Group, ownedGeometries, {
@@ -1641,8 +1603,8 @@ export function buildRoadNetwork(
   }
 
   // White lane dashes along both carriageways of Main Amman St D97
-  for (let u = -496; u <= 84; u += 10) {
-    if (Math.abs(u - -160) < 12 || Math.abs(u - -450) < 14) continue;
+  for (let u = -556; u <= 84; u += 10) {
+    if (Math.abs(u - -160) < 12 || Math.abs(u - -511.2) < 14) continue;
     if (isS24LocalInsideRoundabout(u, -76.0, 2.0)) continue;
     street24Group.add(makeBox(4.2, 0.015, 0.22, mats.roadMarkingWhite, u, SURFACE_ELEVATION.MARKING_Y, -70.8, false, false));
     street24Group.add(makeBox(4.2, 0.015, 0.22, mats.roadMarkingWhite, u, SURFACE_ELEVATION.MARKING_Y, -81.2, false, false));
@@ -1919,26 +1881,45 @@ export function buildRoadNetwork(
   // ==================== 19A ST DIVIDED BOULEVARD (SEPARATE OOP DIVIDER CLASS + MERGED STREETLAMPS & BUSHES) ====================
   const s19aY = s19a.elevationY;
   const has19a25Roundabout = isPointInsideAnyRoundabout(-114.5, 145.5, 2.0);
-  const s19aS25NE = has19a25Roundabout
+  // 28 St Gateway meets 19A St East curb at z = 145.5 (width 9.2 -> north curb z = 140.9)
+  const s19aS28NE = has19a25Roundabout
     ? { tTrim: 1.0, linePos: 4.2 }
     : buildCurvedToLineCorner({
         sampler: sampleS19A,
         edgeOffset: -s19a.roadHalfWidth,
-        linePoint: { x: -104.5, z: 140.0 },
+        linePoint: { x: -104.5, z: 140.9 },
         lineAxis: axisEast,
         lineAwayDir: axisEast,
         tMin: 0.88,
         tMax: 1.0,
         awaySign: -1,
-        radius: 4.2,
+        radius: 3.6,
         roadWalkWidth: s19a.leftSidewalkWidth,
-        lineWalkWidth: 4.4,
+        lineWalkWidth: 2.2,
         yAsphalt: SURFACE_ELEVATION.ROAD_THROUGH_Y,
         ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
         curbMat: mats.blackWhiteCurb,
-        fallbackT: 0.935,
+        fallbackT: 0.945,
         fallbackLinePos: 4.2,
       });
+  // 27 St meets 19A St West curb at z = 140.0 (width 9.8 -> north curb z = 135.1, tTrim ≈ 0.915)
+  const s19aS27NW = buildCurvedToLineCorner({
+    sampler: sampleS19A,
+    edgeOffset: s19a.roadHalfWidth,
+    linePoint: { x: -124.5, z: 135.1 },
+    lineAxis: axisEast,
+    lineAwayDir: axisWest,
+    tMin: 0.84,
+    tMax: 0.99,
+    awaySign: -1,
+    radius: 3.6,
+    roadWalkWidth: s19a.rightSidewalkWidth,
+    lineWalkWidth: 3.0,
+    yAsphalt: SURFACE_ELEVATION.ROAD_THROUGH_Y,
+    ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
+    fallbackT: 0.915,
+    fallbackLinePos: -128.5,
+  });
 
   const s19aTopo = solveCurvedRoadTopology({
     id: 'street_19a',
@@ -1950,16 +1931,12 @@ export function buildRoadNetwork(
     baseLeftWalkSpans: [
       [s19aS24SE.tTrim, 0.27],
       [0.355, s19aS26NE.tTrim],
-      [s19aS26SE.tTrim, s19aS25NE.tTrim],
+      [s19aS26SE.tTrim, s19aS28NE.tTrim],
     ],
-    baseRightWalkSpans: [
-      [s19aS24SW.tTrim, s19aS26NW.tTrim],
-      [s19aS26SW.tTrim, 1.0],
-    ],
-    baseMedianSpans: [
-      [0.055, 0.684],
-      [0.752, 0.992],
-    ],
+    // 19A St West sidewalk runs unbroken past Street 26 (carved only around rb_19a_mid at z=21 and 27 St at z=140!)
+    baseRightWalkSpans: [[s19aS24SW.tTrim, s19aS27NW.tTrim]],
+    // Continuous Dubai RTA boulevard median (carved automatically around rb_19a_mid at z=21!)
+    baseMedianSpans: [[0.055, 0.995]],
     curbMat: mats.curbstone,
   });
 
@@ -2080,8 +2057,9 @@ export function buildRoadNetwork(
     );
     if (mCut) s19aSouthMedianCuts.push(mCut);
   }
-  // Cut 19A St South center divider cleanly at 27 St (z=212), 32 St (z=285.75), Sheffield EW (z=380), and 204th Rd (z=475)
-  s19aSouthMedianCuts.push([204.0, 220.0], [275.5, 296.5], [372.0, 388.0], [461.0, 489.0]);
+  // Cut 19A St South center divider ONLY at Doha Rd / 204th Rd (z=484) and any roundabouts (rb_19a_38st at z=416) —
+  // local side streets (27 St, 28 St, 32 St, 22 St, 42 St) are right-in/right-out T-junctions on OpenStreetMap!
+  s19aSouthMedianCuts.push([470.0, 498.0]);
 
   for (const [z0, z1] of subtractIntervals([[151.5, 540.0]], s19aSouthAsphaltCuts, 1.0)) {
     const s19aSouthRoad = new THREE.Mesh(geo.plane(20.0, z1 - z0), mats.asphalt);
@@ -2113,32 +2091,49 @@ export function buildRoadNetwork(
     }),
   );
 
-  // Street 25 SE rounded corner fillet (only when no roundabout occupies 19A × 25 St)
-  const rS25 = 4.2;
+  // Rounded T-junction & X-junction corner fillets along 19A St South:
+  // - East curb (x = -104.5): 28 St SE (150.1), 32 St NE/SE (278.25 / 293.25), 42 St NE/SE (447.4 / 456.6), Doha Rd NE/SE (473.5 / 494.5)
+  // - West curb (x = -124.5): 27 St SW (144.9), 22 St NW/SW (284.8 / 295.2), Doha Rd NW/SW (473.5 / 494.5)
+  const rS28 = 3.6;
   if (!has19a25Roundabout) {
     addRoundedCornerFillet(group, ownedGeometries, mats, {
-      vertex: { x: -104.5, z: 151.0 },
+      vertex: { x: -104.5, z: 150.1 },
       dir1: { x: 0, z: 1 },
       dir2: { x: 1, z: 0 },
-      radius: rS25,
+      radius: rS28,
       walkWidth1: 5.2,
-      walkWidth2: 4.4,
+      walkWidth2: 2.2,
       yAsphalt: SURFACE_ELEVATION.ROAD_THROUGH_Y,
       ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
       curbMat: mats.blackWhiteCurb,
     });
-  } else {
-    // Smooth roundabout approach fillets where 19A St South exits the 19A × 25 St roundabout
-    for (const rb of roundabouts) {
-      if (Math.hypot(rb.x - -114.5, rb.z - 145.5) > rb.outerRadius + 4.0) continue;
-      const flareR = Math.max(2.4, Math.min(4.8, rb.approachFlareRadius));
-      for (const [xCurb, walkW, outSign, cMat] of [
-        [-104.5, 5.2, 1, mats.blackWhiteCurb],
-        [-124.5, 5.2, -1, mats.curbstone],
-      ] as [number, number, number, THREE.Material][]) {
-        const hit = findCircleCutoutsOnStraightLine(xCurb, 0, 0, 1, 145.5, 220.0, rb.x, rb.z, rb.outerRadius + 0.15);
-        if (!hit) continue;
-        const edgeZ = hit[1];
+  }
+  addRoundedCornerFillet(group, ownedGeometries, mats, {
+    vertex: { x: -124.5, z: 144.9 },
+    dir1: { x: 0, z: 1 },
+    dir2: { x: -1, z: 0 },
+    radius: 3.6,
+    walkWidth1: 5.2,
+    walkWidth2: 3.0,
+    yAsphalt: SURFACE_ELEVATION.ROAD_THROUGH_Y,
+    ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
+    curbMat: mats.curbstone,
+  });
+
+  // Smooth roundabout approach fillets where 19A St South enters/exits rb_19a_38st (or any moved roundabout along 19A South)
+  for (const rb of allDistrictRoundabouts) {
+    if (Math.abs(rb.x - -114.5) > rb.outerRadius + 4.0 || rb.z < 140) continue;
+    const flareR = Math.max(2.4, Math.min(4.6, rb.approachFlareRadius));
+    for (const [xCurb, walkW, outSign, cMat] of [
+      [-104.5, 5.2, 1, mats.blackWhiteCurb],
+      [-124.5, 5.2, -1, mats.curbstone],
+    ] as [number, number, number, THREE.Material][]) {
+      const hit = findCircleCutoutsOnStraightLine(xCurb, 0, 0, 1, 145.0, 535.0, rb.x, rb.z, rb.outerRadius + 0.15);
+      if (!hit) continue;
+      for (const [edgeZ, awayZ] of [
+        [hit[0], -1],
+        [hit[1], 1],
+      ] as [number, number][]) {
         const radLen = Math.hypot(xCurb - rb.x, edgeZ - rb.z) || 1;
         const rx = (xCurb - rb.x) / radLen;
         const rz = (edgeZ - rb.z) / radLen;
@@ -2147,7 +2142,7 @@ export function buildRoadNetwork(
         const ringTan = cw.x * outSign >= ccw.x * outSign ? cw : ccw;
         addRoundedCornerFillet(group, ownedGeometries, mats, {
           vertex: { x: xCurb, z: edgeZ },
-          dir1: { x: 0, z: 1 },
+          dir1: { x: 0, z: awayZ },
           dir2: ringTan,
           radius: flareR,
           walkWidth1: walkW,
@@ -2161,74 +2156,82 @@ export function buildRoadNetwork(
     }
   }
 
-  // Street 32 & 204th Rd 4-corner rounded fillets on 19A St (East x = -104.5 & West x = -124.5)
-  const rS32 = 5.5;
-  for (const [zCurb, dirZ] of [
-    [277.0, -1],
-    [294.5, 1],
-    [464.5, -1],
-    [485.5, 1],
-  ] as [number, number][]) {
+  // East curb T-junction fillets (32 St, 42 St, Doha Rd)
+  for (const [zCurb, dirZ, rFil, wSide] of [
+    [278.25, -1, 4.6, 4.0],
+    [293.25, 1, 4.6, 4.0],
+    [447.4, -1, 3.2, 2.6],
+    [456.6, 1, 3.2, 2.6],
+    [473.5, -1, 5.2, 4.4],
+    [494.5, 1, 5.2, 4.4],
+  ] as [number, number, number, number][]) {
     addRoundedCornerFillet(group, ownedGeometries, mats, {
       vertex: { x: -104.5, z: zCurb },
       dir1: { x: 0, z: dirZ },
       dir2: { x: 1, z: 0 },
-      radius: rS32,
+      radius: rFil,
       walkWidth1: 5.2,
-      walkWidth2: 4.4,
+      walkWidth2: wSide,
       yAsphalt: SURFACE_ELEVATION.ROAD_THROUGH_Y,
       ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
       curbMat: mats.blackWhiteCurb,
     });
+  }
+
+  // West curb T-junction fillets (22 St north of Pond Park, plus Doha Rd)
+  for (const [zCurb, dirZ, rFil, wSide] of [
+    [284.8, -1, 4.0, 3.2],
+    [295.2, 1, 4.0, 3.4],
+    [473.5, -1, 5.2, 4.4],
+    [494.5, 1, 5.2, 4.4],
+  ] as [number, number, number, number][]) {
     addRoundedCornerFillet(group, ownedGeometries, mats, {
       vertex: { x: -124.5, z: zCurb },
       dir1: { x: 0, z: dirZ },
       dir2: { x: -1, z: 0 },
-      radius: rS32,
+      radius: rFil,
       walkWidth1: 5.2,
-      walkWidth2: 4.4,
+      walkWidth2: wSide,
       yAsphalt: SURFACE_ELEVATION.ROAD_THROUGH_Y,
       ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
       curbMat: mats.curbstone,
     });
   }
 
-  // 19A South East & West interlocking brick sidewalks trimmed cleanly around roundabouts, 27 St, 32 St, Sheffield EW & 204th Rd
+  // 19A South East & West interlocking brick sidewalks trimmed cleanly around their respective side-street junctions & roundabouts
   const s19aEastWalkCuts: ParamInterval[] = [
-    [277.0 - rS32, 294.5 + rS32],
-    [371.0, 389.0],
-    [464.5 - rS32, 485.5 + rS32],
+    [278.25 - 4.6, 293.25 + 4.6], // 32 St East
+    [447.4 - 3.2, 456.6 + 3.2], // 40/42 St East
+    [473.5 - 5.2, 494.5 + 5.2], // Doha Rd / 204th Rd
   ];
   const s19aWestWalkCuts: ParamInterval[] = [
-    [203.0, 221.0],
-    [277.0 - rS32, 294.5 + rS32],
-    [464.5 - rS32, 485.5 + rS32],
+    [284.8 - 4.0, 295.2 + 4.0], // 22 St West (north of Pond Park)
+    [473.5 - 5.2, 494.5 + 5.2], // Doha Rd / 204th Rd
   ];
   for (const rb of allDistrictRoundabouts) {
     const clearR = rb.outerRadius + rb.approachFlareRadius * 0.85 + 1.0;
     const cE = findCircleCutoutsOnStraightLine(-104.5, 0, 0, 1, 145.5, 535.0, rb.x, rb.z, clearR);
     if (cE) s19aEastWalkCuts.push(cE);
-    const cW = findCircleCutoutsOnStraightLine(-124.5, 0, 0, 1, 145.5, 535.0, rb.x, rb.z, clearR);
+    const cW = findCircleCutoutsOnStraightLine(-124.5, 0, 0, 1, 145.0, 535.0, rb.x, rb.z, clearR);
     if (cW) s19aWestWalkCuts.push(cW);
   }
-  for (const [sz0, sz1] of subtractIntervals([[151.0 + rS25, 535.0]], s19aEastWalkCuts, 1.0)) {
+  for (const [sz0, sz1] of subtractIntervals([[150.1 + rS28, 535.0]], s19aEastWalkCuts, 1.0)) {
     const len = sz1 - sz0;
     const mid = (sz0 + sz1) * 0.5;
     group.add(makeBox(5.2, walkSlabH, len, mats.brickSidewalk, -101.9, walkSlabCenterY, mid, false, true));
     group.add(makeBox(0.24, curbSlabH, len, mats.blackWhiteCurb, -104.5, curbSlabCenterY, mid, false, true));
   }
-  for (const [sz0, sz1] of subtractIntervals([[152.0, 535.0]], s19aWestWalkCuts, 1.0)) {
+  for (const [sz0, sz1] of subtractIntervals([[148.5, 535.0]], s19aWestWalkCuts, 1.0)) {
     const len = sz1 - sz0;
     const mid = (sz0 + sz1) * 0.5;
     group.add(makeBox(5.2, walkSlabH, len, mats.brickSidewalk, -127.1, walkSlabCenterY, mid, false, true));
     group.add(makeBox(0.24, curbSlabH, len, mats.curbstone, -124.5, curbSlabCenterY, mid, false, true));
   }
 
-  // Extended Full Al Nahda 2 Neighborhood & District Arterial Road Grid
-  // (7A St, 204th Rd, 6A St, 15 St, 27 St, 19 St, 28 St, 30 St, 33 St South, 37 St W/E, 39 St, 32 St Inner, Sheffield / Day to Day Grid)
+  // Extended OpenStreetMap Al Nahda 2 Neighborhood & District Arterial Road Grid
   buildNeighborhoodGrid(ctx, group, ownedGeometries, allDistrictRoundabouts, s26Road.z, s26HalfW);
 
-  // Iconic Al Nahda Pond Park bounded cleanly by 7A St, 19A St, 32 St, and 204th Rd
+  // Authentic OpenStreetMap Al Nahda Pond Park (stepped L-polygon, asymmetric lagoon & tartan jogging tracks)
   buildAlNahdaPondPark(ctx, group, ownedGeometries);
 
   // Zebra Pedestrian Crosswalk & Yellow Hatched Box Junction at z = 205.5 (hollow 4-bar border, zero overlap)
@@ -2240,62 +2243,18 @@ export function buildRoadNetwork(
   group.add(makeBox(0.3, 0.015, 3.6, mats.roadMarkingYellow, -108.4 - 3.45, SURFACE_ELEVATION.MARKING_Y, 200.5, false, false));
   group.add(makeBox(0.3, 0.015, 3.6, mats.roadMarkingYellow, -108.4 + 3.45, SURFACE_ELEVATION.MARKING_Y, 200.5, false, false));
 
-  // 32 Street Wide Outer Avenue (running from 7A St x = -383 across 15 St & 19A St all the way East to Main Amman St D97 x = 344!)
-  const street32MinX = -383.0;
-  const street32MaxX = 344.0;
-  const street32Asphalt = new THREE.Mesh(
-    createStraightAsphaltQuad(ownedGeometries, street32MaxX - street32MinX, 17.5),
-    mats.asphalt,
-  );
-  street32Asphalt.position.set((street32MinX + street32MaxX) * 0.5, SURFACE_ELEVATION.ROAD_BASE_Y, 285.75);
-  street32Asphalt.receiveShadow = true;
-  group.add(street32Asphalt);
-
-  // Street 32 North & South interlocking sidewalks split cleanly around 7A St, 15 St, 19A St, all grid streets & Amman Service Rd
-  const s32NorthCuts: ParamInterval[] = [
-    [-396.0, -370.0], // 7A St
-    [-124.5 - rS32, -104.5 + rS32], // 19A St
-    [298.0, 344.0], // Amman Service Rd & Main Amman St D97
-  ];
-  const s32SouthCuts: ParamInterval[] = [
-    [-396.0, -370.0], // 7A St
-    [-124.5 - rS32, -104.5 + rS32], // 19A St
-    [298.0, 344.0], // Amman Service Rd & Main Amman St D97
-  ];
-  for (const corr of NEIGHBORHOOD_GRID_CORRIDORS) {
-    if (corr.axis !== 'z') continue;
-    const r32 = Math.min(3.8, Math.max(2.6, Math.min(corr.width, 17.5) * 0.36));
-    if (corr.start < 276.0 && corr.end >= 284.0) {
-      s32NorthCuts.push([corr.fixedCoord - corr.width * 0.5 - r32, corr.fixedCoord + corr.width * 0.5 + r32]);
-    }
-    if (corr.end > 295.5 && corr.start <= 287.5) {
-      s32SouthCuts.push([corr.fixedCoord - corr.width * 0.5 - r32, corr.fixedCoord + corr.width * 0.5 + r32]);
-    }
+  for (let cx = -103.5; cx <= -98.5; cx += 1.25) {
+    group.add(makeBox(0.55, 0.016, 3.4, mats.roadMarkingWhite, cx, SURFACE_ELEVATION.MARKING_Y, 285.75, false, false));
   }
-  for (const [sx0, sx1] of subtractIntervals([[street32MinX, 326.0]], s32NorthCuts, 0.8)) {
-    addS26SidewalkSegment(sx0, sx1, 277.0, 4.4, true, 0);
-  }
-  for (const [sx0, sx1] of subtractIntervals([[street32MinX, 326.0]], s32SouthCuts, 0.8)) {
-    addS26SidewalkSegment(sx0, sx1, 294.5, 4.4, false, 0);
-  }
-
-  for (let cx = -111.5; cx <= -105.2; cx += 1.25) {
-    group.add(makeBox(0.55, 0.016, 3.4, mats.roadMarkingWhite, cx, SURFACE_ELEVATION.MARKING_Y, 276.2, false, false));
-  }
-  for (let lz = 166; lz <= 532; lz += 10.5) {
-    if ((lz > 197 && lz < 220) || (lz > 274 && lz < 298) || (lz > 372 && lz < 388) || (lz > 460 && lz < 490)) continue;
-    if (isPointInsideAnyRoundabout(-114.5, lz, 2.0)) continue;
+  for (let lz = 160; lz <= 532; lz += 10.5) {
+    if ((lz > 197 && lz < 210) || (lz > 468 && lz < 500)) continue;
+    if (isPointInsideAnyRoundabout(-114.5, lz, 2.5)) continue;
     group.add(makeBox(0.16, 0.015, 3.2, mats.roadMarkingWhite, -108.4, SURFACE_ELEVATION.MARKING_Y, lz, false, false));
     group.add(makeBox(0.16, 0.015, 3.2, mats.roadMarkingWhite, -120.6, SURFACE_ELEVATION.MARKING_Y, lz, false, false));
   }
-  for (let sx = -368; sx <= 316; sx += 10.0) {
-    if ((sx > -256 && sx < -240) || (sx > -125 && sx < -104) || (sx > 296 && sx < 316)) continue;
-    group.add(makeBox(3.6, 0.015, 0.18, mats.roadMarkingWhite, sx, SURFACE_ELEVATION.MARKING_Y, 285.75, false, false));
-  }
 
-  // Dashed lane center markings along South Avenue West & East Street (auto-cleared around roundabouts!)
-  for (let sx = -148; sx <= 128; sx += 9.5) {
-    if (sx > -126 && sx < -102) continue;
+  // Dashed lane center markings along Street 26 (East of 19A St only) & East Street (auto-cleared around roundabouts!)
+  for (let sx = -96; sx <= 128; sx += 9.5) {
     if (isPointInsideAnyRoundabout(sx, 68, 2.0)) continue;
     group.add(makeBox(3.8, 0.015, 0.16, mats.roadMarkingWhite, sx, SURFACE_ELEVATION.MARKING_Y, 68, false, false));
   }

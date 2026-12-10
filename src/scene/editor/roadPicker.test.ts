@@ -87,7 +87,8 @@ test('pickRoadTargetAtPoint selects every curved street along its centerline wit
 
   for (const roadId of CURVED_ROAD_IDS) {
     const spec = state.curvedRoads[roadId];
-    const mid = sampleEditableRoad(spec, 0.5);
+    const sampleT = roadId === 'street_19a' ? 0.32 : 0.5;
+    const mid = sampleEditableRoad(spec, sampleT);
     const picked = pickRoadTargetAtPoint(mid.x, mid.z, state);
     assert.ok(picked, `Expected a hit at midpoint of ${roadId} (${mid.x}, ${mid.z})`);
     assert.equal(picked.kind, 'curved', `Expected curved road hit for ${roadId}`);

@@ -10,16 +10,21 @@ import {
   type Vec2,
 } from './JunctionFilletGeometry';
 import {
+  computeRoundaboutCarving,
   findCircleCutoutsOnStraightLine,
   subtractIntervals,
   type ParamInterval,
+  type RoundaboutCircle,
 } from './RoadTopologySolver';
 import { SURFACE_ELEVATION } from './SurfaceLayering';
 import {
   AL_NAHDA_POND_PARK_SPEC,
   NEIGHBORHOOD_GRID_CORRIDORS,
+  OSM_CURVED_CONNECTORS,
   S115_INTERCHANGE_WORLD,
   STREET24_NW_LOOP_CORRIDORS,
+  isPointInPolygon2D,
+  sampleOsmCurvedRoad,
 } from './NeighborhoodRoadGridSpec';
 import {
   sampleAmmanServiceSouthCurve,
@@ -188,8 +193,6 @@ export function buildNeighborhoodGrid(
   roundabouts: readonly EditableRoundaboutSpec[],
   s26CenterZ: number,
   s26HalfW: number,
-  s32OuterCenterZ = 285.75,
-  s32OuterHalfW = 8.75,
 ): void {
   const mats = ctx.materials;
   const geo = ctx.geometries;
@@ -222,7 +225,7 @@ export function buildNeighborhoodGrid(
   const ewCorridors = NEIGHBORHOOD_GRID_CORRIDORS.filter((c) => c.axis === 'x');
   const nsCorridors = NEIGHBORHOOD_GRID_CORRIDORS.filter((c) => c.axis === 'z');
 
-  // Include Street 26 and Street 32 Outer as virtual E-W boundaries for N-S road clipping & fillets
+  // Include Street 26 (East of 19A St only, matching OpenStreetMap) as a virtual E-W boundary for N-S road clipping
   const allEwRef: readonly {
     id: string;
     z: number;
@@ -232,7 +235,7 @@ export function buildNeighborhoodGrid(
     walkNeg: number;
     walkPos: number;
   }[] = [
-    { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: -383, end: 292, walkNeg: 4.4, walkPos: 4.4 },
+    { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: -108, end: 292, walkNeg: 4.4, walkPos: 4.4 },
     ...ewCorridors.map((c) => ({
       id: c.id,
       z: c.fixedCoord,
@@ -242,10 +245,9 @@ export function buildNeighborhoodGrid(
       walkNeg: c.sidewalkNeg,
       walkPos: c.sidewalkPos,
     })),
-    { id: 's32_outer', z: s32OuterCenterZ, halfW: s32OuterHalfW, start: -383, end: 344, walkNeg: 4.4, walkPos: 4.4 },
   ];
 
-  // Include 19A St South (full length to 204th Rd) as a virtual N-S boundary for E-W sidewalk cutouts
+  // Include 19A St South (full length to Doha Rd / 204th Rd) as a virtual N-S boundary for E-W sidewalk cutouts
   const allNsRef: readonly {
     id: string;
     x: number;
@@ -346,16 +348,15 @@ export function buildNeighborhoodGrid(
       if (cutS) southWalkCuts.push(cutS);
     }
 
-    // Cut 32 St Inner, Sheffield EW & 204th Rd sidewalks cleanly where Amman St Service Rd & Main Amman St (D97) cross
-    if (ew.id === 's32_inner') {
-      northWalkCuts.push([291.0, 344.0]);
-      southWalkCuts.push([291.0, 344.0]);
-    } else if (ew.id === 's_sheffield_ew') {
-      northWalkCuts.push([304.0, 326.0]);
-      southWalkCuts.push([304.0, 326.0]);
+    // Cut 42 St & Doha Rd / 204th Rd sidewalks cleanly where Amman St Service Rd & Main Amman St (D97) cross
+    if (ew.id === 's42_ew') {
+      northWalkCuts.push([306.0, 322.0]);
+      southWalkCuts.push([306.0, 322.0]);
     } else if (ew.id === 's204_rd') {
-      northWalkCuts.push([305.0, 360.0]);
-      southWalkCuts.push([328.0, 360.0]);
+      northWalkCuts.push([305.0, 362.0]);
+      southWalkCuts.push([328.0, 362.0]);
+      // Also clear north sidewalk where 9 St / 7A St SW curve merges into Doha Rd
+      northWalkCuts.push([-432.0, -382.0]);
     }
 
     for (const ns of allNsRef) {
@@ -434,8 +435,7 @@ export function buildNeighborhoodGrid(
       }
     }
 
-    // Also trim east end of s32_inner cleanly before Amman St west curb (~x=312)
-    const eastWalkCap = ew.id === 's32_inner' ? 311.5 : ew.end;
+    const eastWalkCap = ew.id === 's42_ew' ? 308.5 : ew.end;
 
     for (const [sx0, sx1] of subtractIntervals([[ew.start, eastWalkCap]], northWalkCuts, 0.8)) {
       const len = sx1 - sx0;
@@ -464,7 +464,8 @@ export function buildNeighborhoodGrid(
         medCuts.push([ns.x - ns.halfW - 3.6, ns.x + ns.halfW + 3.6]);
       }
       if (ew.id === 's204_rd') {
-        medCuts.push([308.0, 362.0]); // Amman St Service Rd & Main Amman St D97 interchange
+        medCuts.push([308.0, 364.0]); // Amman St Service Rd & Main Amman St D97 interchange
+        medCuts.push([-426.0, -392.0]); // 9 St / 7A St SW curve merge opening
       }
       for (const [mx0, mx1] of subtractIntervals([[ew.start + 6, ew.end - 4]], medCuts, 8.0)) {
         addRoundedRectIsland(group, ownedGeometries, {
@@ -640,6 +641,11 @@ export function buildNeighborhoodGrid(
       }
     }
 
+    // Clear east sidewalk on 9 St / 7A St where s7a_sw_pond_curve peels off toward Doha Rd
+    if (ns.id === 's7a_main') {
+      eastWalkCuts.push([418.0, 444.0]);
+    }
+
     // West & East sidewalks cleanly trimmed between rounded fillets
     for (const [sz0, sz1] of subtractIntervals([[ns.start, ns.end]], westWalkCuts, 0.8)) {
       const len = sz1 - sz0;
@@ -653,62 +659,138 @@ export function buildNeighborhoodGrid(
       group.add(makeBox(ns.sidewalkPos, WALK_SLAB_H, len, mats.brickSidewalk, xE + ns.sidewalkPos * 0.5, WALK_SLAB_CENTER_Y, midZ));
       group.add(makeBox(0.26, CURB_SLAB_H, len, mats.curbstone, xE + 0.13, CURB_SLAB_CENTER_Y, midZ));
     }
+  }
 
-    // Add rounded corners where N-S corridors meet Street 32 Outer north curb (z = s32OuterCenterZ - s32OuterHalfW)
-    const s32NorthCurbZ = s32OuterCenterZ - s32OuterHalfW;
-    const s32SouthCurbZ = s32OuterCenterZ + s32OuterHalfW;
-    const r32 = cornerRadiusFor(ns.width, s32OuterHalfW * 2);
-    if (ns.start < s32NorthCurbZ - 1.0 && ns.end >= s32OuterCenterZ - 1.5) {
-      if (ns.fixedCoord > -382.0) {
-        addRoundedCornerFillet(group, ownedGeometries, mats, {
-          vertex: { x: xW, z: s32NorthCurbZ },
-          dir1: { x: -1, z: 0 },
-          dir2: { x: 0, z: -1 },
-          radius: r32,
-          walkWidth1: 4.4,
-          walkWidth2: ns.sidewalkNeg,
-          yAsphalt: SURFACE_ELEVATION.ROAD_CURVED_Y,
-          ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
-          segments: 10,
-        });
-      }
+  // 3. Build ALL Smooth OpenStreetMap Curved Connectors (12 St / 6A St divided arterial, 32 St East curve,
+  //    15 St Pond Park bend, 27 St L-bend, 28 St J-hook loop, 30 St L-bend, 38/43/45 St bends, 9 St SW curve)
+  for (const curve of OSM_CURVED_CONNECTORS) {
+    const sampler = (t: number) => sampleOsmCurvedRoad(curve, t);
+    const hw = curve.width * 0.5;
+    const fullSegs = curve.segments ?? 24;
+
+    const baseLeft = subtractIntervals([[0, 1]], (curve.leftWalkCuts ?? []) as ParamInterval[], 0.01);
+    const baseRight = subtractIntervals([[0, 1]], (curve.rightWalkCuts ?? []) as ParamInterval[], 0.01);
+
+    const carved = computeRoundaboutCarving({
+      sampler,
+      roadHalfWidth: hw,
+      leftSidewalkWidth: curve.sidewalkLeft,
+      rightSidewalkWidth: curve.sidewalkRight,
+      elevationY: 0,
+      roundabouts: [...roundabouts] as RoundaboutCircle[],
+      baseAsphaltSpans: [[0, 1]],
+      baseLeftWalkSpans: baseLeft,
+      baseRightWalkSpans: baseRight,
+      baseMedianSpans: curve.divided ? [[0.02, 0.98]] : [],
+    });
+
+    for (const [t0, t1] of carved.asphaltSpans) {
+      if (t1 - t0 <= 0.01) continue;
+      const sub = (u: number) => sampler(t0 + u * (t1 - t0));
+      const segs = Math.max(6, Math.round((t1 - t0) * fullSegs));
+      const asphaltMesh = new THREE.Mesh(
+        createCurvedRibbonLocal(ownedGeometries, -hw, hw, SURFACE_ELEVATION.ROAD_CURVED_Y, segs, sub),
+        mats.asphalt,
+      );
+      asphaltMesh.receiveShadow = true;
+      group.add(asphaltMesh);
+    }
+
+    // Smooth curved roundabout approach fillets where divided 12 St or 32 St East Curve enters a roundabout
+    for (const fillet of carved.approachFillets) {
       addRoundedCornerFillet(group, ownedGeometries, mats, {
-        vertex: { x: xE, z: s32NorthCurbZ },
-        dir1: { x: 1, z: 0 },
-        dir2: { x: 0, z: -1 },
-        radius: r32,
-        walkWidth1: 4.4,
-        walkWidth2: ns.sidewalkPos,
-        yAsphalt: SURFACE_ELEVATION.ROAD_CURVED_Y,
-        ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
+        vertex: fillet.vertex,
+        dir1: fillet.roadAwayDir,
+        dir2: fillet.ringTangentDir,
+        radius: fillet.radius,
+        walkWidth1: fillet.walkWidth,
+        walkWidth2: Math.min(3.4, fillet.walkWidth),
+        yAsphalt: fillet.yAsphalt,
+        ySidewalk: fillet.ySidewalk,
         segments: 10,
       });
     }
-    if (ns.end > s32SouthCurbZ + 1.0 && ns.start <= s32OuterCenterZ + 1.5) {
-      if (ns.fixedCoord > -382.0) {
-        addRoundedCornerFillet(group, ownedGeometries, mats, {
-          vertex: { x: xW, z: s32SouthCurbZ },
-          dir1: { x: -1, z: 0 },
-          dir2: { x: 0, z: 1 },
-          radius: r32,
-          walkWidth1: 4.4,
-          walkWidth2: ns.sidewalkNeg,
-          yAsphalt: SURFACE_ELEVATION.ROAD_CURVED_Y,
-          ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
-          segments: 10,
-        });
+
+    if (curve.sidewalkLeft > 0.05) {
+      for (const [t0, t1] of carved.leftSidewalkSpans) {
+        if (t1 - t0 <= 0.015) continue;
+        const sub = (u: number) => sampler(t0 + u * (t1 - t0));
+        const segs = Math.max(6, Math.round((t1 - t0) * fullSegs));
+        const walk = new THREE.Mesh(
+          createCurvedRibbonLocal(ownedGeometries, -(hw + curve.sidewalkLeft), -hw, SURFACE_ELEVATION.SIDEWALK_Y, segs, sub),
+          mats.brickSidewalk,
+        );
+        walk.receiveShadow = true;
+        group.add(walk);
+        group.add(
+          new THREE.Mesh(
+            createCurvedCurbLocal(ownedGeometries, -hw, SURFACE_ELEVATION.SLAB_BASE_Y, SURFACE_ELEVATION.CURB_Y, true, segs, sub),
+            mats.curbstone,
+          ),
+        );
       }
-      addRoundedCornerFillet(group, ownedGeometries, mats, {
-        vertex: { x: xE, z: s32SouthCurbZ },
-        dir1: { x: 1, z: 0 },
-        dir2: { x: 0, z: 1 },
-        radius: r32,
-        walkWidth1: 4.4,
-        walkWidth2: ns.sidewalkPos,
-        yAsphalt: SURFACE_ELEVATION.ROAD_CURVED_Y,
-        ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
-        segments: 10,
-      });
+    }
+
+    if (curve.sidewalkRight > 0.05) {
+      for (const [t0, t1] of carved.rightSidewalkSpans) {
+        if (t1 - t0 <= 0.015) continue;
+        const sub = (u: number) => sampler(t0 + u * (t1 - t0));
+        const segs = Math.max(6, Math.round((t1 - t0) * fullSegs));
+        const walk = new THREE.Mesh(
+          createCurvedRibbonLocal(ownedGeometries, hw, hw + curve.sidewalkRight, SURFACE_ELEVATION.SIDEWALK_Y, segs, sub),
+          mats.brickSidewalk,
+        );
+        walk.receiveShadow = true;
+        group.add(walk);
+        group.add(
+          new THREE.Mesh(
+            createCurvedCurbLocal(ownedGeometries, hw, SURFACE_ELEVATION.SLAB_BASE_Y, SURFACE_ELEVATION.CURB_Y, false, segs, sub),
+            mats.curbstone,
+          ),
+        );
+      }
+    }
+
+    if (curve.divided) {
+      for (const [t0, t1] of carved.medianSpans) {
+        if (t1 - t0 <= 0.04) continue;
+        const sub = (u: number) => sampler(t0 + u * (t1 - t0));
+        const segs = Math.max(8, Math.round((t1 - t0) * fullSegs));
+        const med = new THREE.Mesh(
+          createCurvedRibbonLocal(ownedGeometries, -1.1, 1.1, SURFACE_ELEVATION.MEDIAN_Y, segs, sub),
+          mats.brickSidewalk,
+        );
+        med.receiveShadow = true;
+        group.add(med);
+        group.add(new THREE.Mesh(createCurvedCurbLocal(ownedGeometries, -1.1, SURFACE_ELEVATION.SLAB_BASE_Y, SURFACE_ELEVATION.MEDIAN_Y, false, segs, sub), mats.curbstone));
+        group.add(new THREE.Mesh(createCurvedCurbLocal(ownedGeometries, 1.1, SURFACE_ELEVATION.SLAB_BASE_Y, SURFACE_ELEVATION.MEDIAN_Y, true, segs, sub), mats.curbstone));
+        addCurvedMedianBullnose(group, ownedGeometries, sampler(t0), -1, 1.1, SURFACE_ELEVATION.SLAB_BASE_Y, SURFACE_ELEVATION.MEDIAN_Y, mats.brickSidewalk, mats.curbstone, 'brick');
+        addCurvedMedianBullnose(group, ownedGeometries, sampler(t1), 1, 1.1, SURFACE_ELEVATION.SLAB_BASE_Y, SURFACE_ELEVATION.MEDIAN_Y, mats.brickSidewalk, mats.curbstone, 'brick');
+      }
+      const dashCount = Math.max(6, Math.round(fullSegs * 0.55));
+      const laneOff = hw * 0.56;
+      for (let i = 1; i < dashCount; i++) {
+        const t = i / dashCount;
+        const p = sampler(t);
+        if (isInsideRoundabout(p.x, p.z, 2.5)) continue;
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        for (const off of [-laneOff, laneOff]) {
+          const dash = makeBox(0.18, 0.015, 3.4, mats.roadMarkingWhite, p.x + rx * off, SURFACE_ELEVATION.MARKING_Y, p.z + rz * off, false);
+          dash.rotation.y = p.angleY;
+          group.add(dash);
+        }
+      }
+    } else if (fullSegs >= 18) {
+      const dashCount = Math.max(4, Math.round(fullSegs * 0.45));
+      for (let i = 1; i < dashCount; i++) {
+        const t = i / dashCount;
+        const p = sampler(t);
+        if (isInsideRoundabout(p.x, p.z, 2.2)) continue;
+        const dash = makeBox(0.16, 0.015, 3.0, mats.roadMarkingWhite, p.x, SURFACE_ELEVATION.MARKING_Y, p.z, false);
+        dash.rotation.y = p.angleY;
+        group.add(dash);
+      }
     }
   }
 }
@@ -982,13 +1064,11 @@ export function buildAmmanStSouthContinuation(
   asphaltMesh.receiveShadow = true;
   group.add(asphaltMesh);
 
-  // Central brick median split cleanly at 32 St Inner (z=192 -> t≈0.17..0.225), 32 St Outer (z=285.75 -> t≈0.37..0.435),
-  // and 204th Rd (z=475 -> t≈0.775..0.845)
+  // Central brick median split cleanly at 32 St (z=192 -> t≈0.17..0.225) and Doha Rd / 204th Rd (z=484 -> t≈0.79..0.865)
   for (const [t0, t1] of [
     [0.0, 0.17],
-    [0.225, 0.37],
-    [0.435, 0.775],
-    [0.845, 0.99],
+    [0.225, 0.79],
+    [0.865, 0.99],
   ] as [number, number][]) {
     const segSampler = (u: number) => contSampler(t0 + u * (t1 - t0));
     const segs = Math.max(10, Math.round((t1 - t0) * 56));
@@ -1006,13 +1086,12 @@ export function buildAmmanStSouthContinuation(
     addCurvedMedianBullnose(group, ownedGeometries, contSampler(t1), 1, 1.2, ammanY + SURFACE_ELEVATION.SLAB_BASE_Y, ammanY + SURFACE_ELEVATION.MEDIAN_Y, mats.brickSidewalk, mats.curbstone, 'brick');
   }
 
-  // Right (West) interlocking brick sidewalk split cleanly at 32 St Inner, 32 St Outer, and 204th Rd
+  // Right (West) interlocking brick sidewalk split cleanly at 32 St and Doha Rd / 204th Rd
   if (ammanSpec.rightSidewalkWidth > 0.05) {
     for (const [t0, t1] of [
       [0.0, 0.165],
-      [0.23, 0.365],
-      [0.44, 0.77],
-      [0.85, 0.99],
+      [0.23, 0.785],
+      [0.87, 0.99],
     ] as [number, number][]) {
       const segSampler = (u: number) => contSampler(t0 + u * (t1 - t0));
       const segs = Math.max(10, Math.round((t1 - t0) * 56));
@@ -1030,7 +1109,7 @@ export function buildAmmanStSouthContinuation(
   const laneOff = Math.max(2.6, hw * 0.52);
   for (let i = 1; i <= 40; i++) {
     const t = i / 41;
-    if ((t > 0.168 && t < 0.228) || (t > 0.368 && t < 0.438) || (t > 0.772 && t < 0.848)) continue;
+    if ((t > 0.168 && t < 0.228) || (t > 0.788 && t < 0.868)) continue;
     const p = contSampler(t);
     const rx = -p.tangentZ;
     const rz = p.tangentX;
@@ -1242,12 +1321,12 @@ export function buildAmmanServiceRoadExtensionAndParking(
   addLaneArrow(pSouthArrow, 2.55, false);
   addLaneArrow(pSouthArrow, -2.55, true);
 
-  // 5. South-East Service Road Continuation past 32 St × Amman Service Rd Roundabout (z = 202.0) -> Aster Pharmacy -> Day to Day -> 204th Rd (z = 475.0)
+  // 5. South-East Service Road Continuation past 32 St × Amman Service Rd Roundabout (z = 202.0) -> Aster Pharmacy -> Day to Day -> 42 St -> Doha Rd / 204th Rd (z = 484.0)
   const sampleServiceTo204 = makeCubicSampler(
     { x: 304.6, z: 202.0 },
-    { x: 308.0, z: 295.0 },
-    { x: 312.0, z: 385.0 },
-    { x: 315.5, z: 475.0 },
+    { x: 308.2, z: 298.0 },
+    { x: 312.2, z: 392.0 },
+    { x: 315.8, z: 484.0 },
   );
   const svc204Asphalt = new THREE.Mesh(
     createCurvedRibbonLocal(ownedGeometries, -hw, hw, wzY + SURFACE_ELEVATION.ROAD_THROUGH_Y, 34, sampleServiceTo204),
@@ -1256,14 +1335,13 @@ export function buildAmmanServiceRoadExtensionAndParking(
   svc204Asphalt.receiveShadow = true;
   group.add(svc204Asphalt);
 
-  // West sidewalk along Aster Pharmacy, Day to Day & HQ Store (split cleanly at 32 St Outer z=285.75 and Sheffield EW z=380)
+  // West sidewalk along Aster Pharmacy, Day to Day & HQ Store (split cleanly at 42 St z=452 -> t≈0.86..0.915)
   for (const [t0, t1] of [
-    [0.01, 0.255],
-    [0.36, 0.615],
-    [0.69, 0.945],
+    [0.01, 0.855],
+    [0.92, 0.96],
   ] as [number, number][]) {
     const sub = (u: number) => sampleServiceTo204(t0 + u * (t1 - t0));
-    const segs = Math.max(8, Math.round((t1 - t0) * 34));
+    const segs = Math.max(6, Math.round((t1 - t0) * 34));
     const walk = new THREE.Mesh(
       createCurvedRibbonLocal(ownedGeometries, hw, hw + wzSpec.rightSidewalkWidth, wzY + SURFACE_ELEVATION.SIDEWALK_Y, segs, sub),
       mats.brickSidewalk,
@@ -1278,22 +1356,26 @@ export function buildAmmanServiceRoadExtensionAndParking(
     );
   }
 
-  // East-side parking & divider along the Aster / Day to Day / HQ Store Service Road segments
-  addParkingAndDividerAlong(sampleServiceTo204, 0.01, 0.255, 10, 12, 0.02);
-  addParkingAndDividerAlong(sampleServiceTo204, 0.36, 0.945, 22, 24, 0.37);
+  // East-side parking & divider along the Aster / Day to Day / HQ Store Service Road
+  addParkingAndDividerAlong(sampleServiceTo204, 0.01, 0.95, 32, 34, 0.02);
 
   for (let i = 1; i <= 26; i++) {
     const t = i / 27;
-    if ((t > 0.26 && t < 0.355) || (t > 0.62 && t < 0.685) || t > 0.95) continue;
+    if ((t > 0.858 && t < 0.918) || t > 0.955) continue;
     const p = sampleServiceTo204(t);
     addBox(0.22, 0.015, 3.2, mats.roadMarkingYellow, p.x, wzY + SURFACE_ELEVATION.MARKING_Y, p.z, p.angleY);
   }
 }
 
 /**
- * Builds the iconic Al Nahda Pond Park bounded cleanly by 7A St (SW), 19A St (NE), 32 St (NW), and 204th Rd (SE):
- * lush green park lawn, outer stone walkway border, continuous turquoise jogging track oval,
- * smooth kidney-shaped sky-blue Al Nahda Pond with embankment curb, and perimeter shade trees.
+ * Builds the iconic Al Nahda Pond Park directly from OpenStreetMap vector polygons:
+ * - True stepped L-shaped perimeter (WAY 245925909 + WAY 1426610404): northern wing extending to 22 Street,
+ *   smooth quarter-circle NW curve hugging 15 Street's 90° bend around Pond View / Park View Residence,
+ *   eastern arc around the 19A St × 38 St Roundabout, and rounded SW corner along 9 St / 7A St
+ * - Asymmetric 52-vertex Al Nahda Pond Lagoon (WAY 101366066) with wide eastern lobe, narrow central waist,
+ *   south-shore viewing pier, rounded western basin, and stone embankment promenade
+ * - Dual OpenStreetMap running & cycling tracks (outer tartan loop WAY 49126783 sweeping into the NE wing +
+ *   inner shoreline promenade WAY 685981383), NE multi-sport courts, shaded playground plaza, and park trees.
  */
 export function buildAlNahdaPondPark(
   ctx: SceneBuildContext,
@@ -1303,110 +1385,227 @@ export function buildAlNahdaPondPark(
   const mats = ctx.materials;
   const geo = ctx.geometries;
   const spec = AL_NAHDA_POND_PARK_SPEC;
-  const parkW = spec.maxX - spec.minX; // 235m along X
-  const parkD = spec.maxZ - spec.minZ; // 156.5m along Z
-  const cx = (spec.minX + spec.maxX) * 0.5;
-  const cz = (spec.minZ + spec.maxZ) * 0.5;
 
-  // 1. Raised perimeter stone promenade & lush green park lawn
-  const borderSlab = new THREE.Mesh(geo.box(parkW, WALK_SLAB_H, parkD), mats.parkGreyPaver);
-  borderSlab.position.set(cx, WALK_SLAB_CENTER_Y, cz);
-  borderSlab.receiveShadow = true;
-  group.add(borderSlab);
+  const makeExtrudedPolygon = (
+    pts: readonly [number, number][],
+    thickness: number,
+    yBottom: number,
+    mat: THREE.Material,
+  ): THREE.Mesh => {
+    const shape = new THREE.Shape();
+    pts.forEach(([px, pz], idx) => {
+      // rotateX(-Math.PI / 2) maps local (x, y, z) -> (x, z, -y), so y = -pz lands at world z = pz!
+      if (idx === 0) shape.moveTo(px, -pz);
+      else shape.lineTo(px, -pz);
+    });
+    shape.closePath();
+    const extGeo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+    extGeo.rotateX(-Math.PI / 2);
+    ownedGeometries.push(extGeo);
+    const mesh = new THREE.Mesh(extGeo, mat);
+    mesh.position.y = yBottom;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
 
-  const lawnW = parkW - 9.0;
-  const lawnD = parkD - 9.0;
-  const lawn = new THREE.Mesh(geo.box(lawnW, 0.04, lawnD), mats.parkEpdmGreen);
-  lawn.position.set(cx, SURFACE_ELEVATION.SIDEWALK_Y + 0.015, cz);
-  lawn.receiveShadow = true;
-  group.add(lawn);
-
-  // 2. Continuous turquoise jogging track oval around the pond
-  const makeOvalRing = (rxOut: number, rzOut: number, rxIn: number, rzIn: number, y: number, mat: THREE.Material) => {
-    const outer = new THREE.Shape();
-    const steps = 64;
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      const px = Math.cos(a) * rxOut;
-      const py = Math.sin(a) * rzOut;
-      if (i === 0) outer.moveTo(px, py);
-      else outer.lineTo(px, py);
-    }
-    const hole = new THREE.Path();
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      const px = Math.cos(a) * rxIn;
-      const py = Math.sin(a) * rzIn;
-      if (i === 0) hole.moveTo(px, py);
-      else hole.lineTo(px, py);
-    }
-    outer.holes.push(hole);
-    const shapeGeo = new THREE.ShapeGeometry(outer, 1);
+  const makeFlatPolygon = (
+    pts: readonly [number, number][],
+    y: number,
+    mat: THREE.Material,
+  ): THREE.Mesh => {
+    const shape = new THREE.Shape();
+    pts.forEach(([px, pz], idx) => {
+      if (idx === 0) shape.moveTo(px, -pz);
+      else shape.lineTo(px, -pz);
+    });
+    shape.closePath();
+    const shapeGeo = new THREE.ShapeGeometry(shape, 1);
     shapeGeo.rotateX(-Math.PI / 2);
     ownedGeometries.push(shapeGeo);
     const mesh = new THREE.Mesh(shapeGeo, mat);
-    mesh.position.set(spec.pondCenterX, y, spec.pondCenterZ);
+    mesh.position.y = y;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    return mesh;
   };
 
-  makeOvalRing(spec.pondHalfLenX + 19.0, spec.pondHalfWidthZ + 17.0, spec.pondHalfLenX + 14.2, spec.pondHalfWidthZ + 12.2, SURFACE_ELEVATION.SIDEWALK_Y + 0.045, mats.parkTurquoiseTrack);
-
-  // Cross-park pedestrian paths connecting the jogging oval to all 4 bounding avenues (19A St, 7A St, 32 St, 204th Rd)
-  const addPath = (w: number, d: number, x: number, z: number) => {
-    const p = new THREE.Mesh(geo.box(w, 0.04, d), mats.parkGreyPaver);
-    p.position.set(x, SURFACE_ELEVATION.SIDEWALK_Y + 0.042, z);
-    p.receiveShadow = true;
-    group.add(p);
-  };
-  addPath(4.8, 22.0, cx, spec.minZ + 11.0); // 32 St North gate
-  addPath(4.8, 22.0, cx, spec.maxZ - 11.0); // 204th Rd South gate
-  addPath(20.0, 4.8, spec.minX + 10.0, cz); // 7A St West gate
-  addPath(20.0, 4.8, spec.maxX - 10.0, cz); // 19A St East gate
-
-  // 3. Smooth kidney/oval-shaped Al Nahda Pond embankment & sky-blue water basin
-  const buildPondShape = (scaleX: number, scaleZ: number): THREE.Shape => {
-    const s = new THREE.Shape();
-    const steps = 64;
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      // Gentle organic kidney indentation matching Al Nahda Pond Park on Google Maps!
-      const pinch = 1.0 - 0.14 * Math.exp(-((a - Math.PI * 0.5) ** 2) * 3.2) + 0.07 * Math.cos(a * 2);
-      const px = Math.cos(a) * scaleX;
-      const py = Math.sin(a) * scaleZ * pinch;
-      if (i === 0) s.moveTo(px, py);
-      else s.lineTo(px, py);
+  const insetPolygon = (
+    pts: readonly [number, number][],
+    insetDist: number,
+  ): [number, number][] => {
+    const n = pts.length;
+    // Signed area in (x, z) to determine inward normal direction
+    let area2 = 0;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = pts[i];
+      const [x1, z1] = pts[(i + 1) % n];
+      area2 += x0 * z1 - x1 * z0;
     }
-    s.closePath();
-    return s;
+    const sign = area2 >= 0 ? 1 : -1;
+    const result: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n];
+      const curr = pts[i];
+      const next = pts[(i + 1) % n];
+      const dx1 = curr[0] - prev[0];
+      const dz1 = curr[1] - prev[1];
+      const l1 = Math.hypot(dx1, dz1) || 1;
+      const dx2 = next[0] - curr[0];
+      const dz2 = next[1] - curr[1];
+      const l2 = Math.hypot(dx2, dz2) || 1;
+      let nx = sign * (-(dz1 / l1) - dz2 / l2);
+      let nz = sign * (dx1 / l1 + dx2 / l2);
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+      result.push([curr[0] + nx * insetDist, curr[1] + nz * insetDist]);
+    }
+    return result;
   };
 
-  const rimGeo = new THREE.ShapeGeometry(buildPondShape(spec.pondHalfLenX + 4.0, spec.pondHalfWidthZ + 3.8), 1);
-  rimGeo.rotateX(-Math.PI / 2);
-  ownedGeometries.push(rimGeo);
-  const rimMesh = new THREE.Mesh(rimGeo, mats.parkGreyPaver);
-  rimMesh.position.set(spec.pondCenterX, SURFACE_ELEVATION.SIDEWALK_Y + 0.055, spec.pondCenterZ);
-  rimMesh.receiveShadow = true;
-  group.add(rimMesh);
+  const makeClosedLoopRibbon = (
+    loopPts: readonly [number, number][],
+    halfWidth: number,
+    y: number,
+    mat: THREE.Material,
+  ): THREE.Mesh => {
+    const n = loopPts.length;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    let accum = 0;
 
-  const waterGeo = new THREE.ShapeGeometry(buildPondShape(spec.pondHalfLenX, spec.pondHalfWidthZ), 1);
-  waterGeo.rotateX(-Math.PI / 2);
-  ownedGeometries.push(waterGeo);
-  const waterMesh = new THREE.Mesh(waterGeo, mats.rooftopPoolWater);
-  waterMesh.position.set(spec.pondCenterX, SURFACE_ELEVATION.SIDEWALK_Y + 0.072, spec.pondCenterZ);
-  waterMesh.receiveShadow = true;
-  group.add(waterMesh);
+    for (let i = 0; i <= n; i++) {
+      const prev = loopPts[(i - 1 + n) % n];
+      const curr = loopPts[i % n];
+      const next = loopPts[(i + 1) % n];
+      if (i > 0) accum += Math.hypot(curr[0] - prev[0], curr[1] - prev[1]);
 
-  // 4. Perimeter park shade trees around the jogging track & corners
-  const treeAngles = 22;
-  for (let i = 0; i < treeAngles; i++) {
-    const a = (i / treeAngles) * Math.PI * 2;
-    const tx = spec.pondCenterX + Math.cos(a) * (spec.pondHalfLenX + 25.5);
-    const tz = spec.pondCenterZ + Math.sin(a) * (spec.pondHalfWidthZ + 24.5);
-    if (tx < spec.minX + 6 || tx > spec.maxX - 6 || tz < spec.minZ + 6 || tz > spec.maxZ - 6) continue;
-    const tree = ctx.furniture.createParkTree(1.25 + (i % 3) * 0.18);
+      const dx1 = curr[0] - prev[0];
+      const dz1 = curr[1] - prev[1];
+      const l1 = Math.hypot(dx1, dz1) || 1;
+      const dx2 = next[0] - curr[0];
+      const dz2 = next[1] - curr[1];
+      const l2 = Math.hypot(dx2, dz2) || 1;
+
+      let nx = -(dz1 / l1 + dz2 / l2);
+      let nz = dx1 / l1 + dx2 / l2;
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+
+      positions.push(
+        curr[0] - nx * halfWidth,
+        y,
+        curr[1] - nz * halfWidth,
+        curr[0] + nx * halfWidth,
+        y,
+        curr[1] + nz * halfWidth,
+      );
+      normals.push(0, 1, 0, 0, 1, 0);
+      uvs.push(0, accum / 40, 1, accum / 40);
+
+      if (i < n) {
+        const b = i * 2;
+        indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+    }
+
+    const rGeo = new THREE.BufferGeometry();
+    rGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    rGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    rGeo.setIndex(indices);
+    ownedGeometries.push(rGeo);
+    const mesh = new THREE.Mesh(rGeo, mat);
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  // 1. Raised Stepped L-Shaped Perimeter Stone Promenade & Lush Green Park Lawn (OSM WAY 245925909)
+  group.add(
+    makeExtrudedPolygon(
+      spec.perimeterPolygon,
+      WALK_SLAB_H,
+      SURFACE_ELEVATION.SLAB_BASE_Y,
+      mats.parkGreyPaver,
+    ),
+  );
+
+  const lawnPolygon = insetPolygon(spec.perimeterPolygon, 3.8);
+  group.add(makeFlatPolygon(lawnPolygon, SURFACE_ELEVATION.SIDEWALK_Y + 0.018, mats.parkEpdmGreen));
+
+  // 2. Dual OpenStreetMap Jogging & Shoreline Tracks (WAY 49126783 tartan loop + WAY 685981383 inner promenade)
+  group.add(
+    makeClosedLoopRibbon(
+      spec.outerJoggingTrack,
+      1.65,
+      SURFACE_ELEVATION.SIDEWALK_Y + 0.044,
+      mats.parkTurquoiseTrack,
+    ),
+  );
+  group.add(
+    makeClosedLoopRibbon(
+      spec.innerJoggingTrack,
+      1.15,
+      SURFACE_ELEVATION.SIDEWALK_Y + 0.038,
+      mats.parkGreyPaver,
+    ),
+  );
+
+  // 3. Asymmetric 52-Vertex Al Nahda Pond Embankment & Sky-Blue Water Lagoon (OSM WAY 101366066)
+  const pondEmbankmentPoly = insetPolygon(spec.pondWaterPolygon, -2.6);
+  group.add(
+    makeFlatPolygon(pondEmbankmentPoly, SURFACE_ELEVATION.SIDEWALK_Y + 0.054, mats.parkGreyPaver),
+  );
+  group.add(
+    makeClosedLoopRibbon(
+      spec.pondWaterPolygon,
+      0.38,
+      SURFACE_ELEVATION.SIDEWALK_Y + 0.064,
+      mats.curbstone,
+    ),
+  );
+  group.add(
+    makeFlatPolygon(spec.pondWaterPolygon, SURFACE_ELEVATION.SIDEWALK_Y + 0.072, mats.rooftopPoolWater),
+  );
+
+  // 4. North-East Park Wing Sports Courts, Shaded Playground Plaza & Entrance Gate Walks
+  const addPlazaSlab = (w: number, d: number, x: number, z: number, mat: THREE.Material, yOff = 0.036) => {
+    const m = new THREE.Mesh(geo.box(w, 0.03, d), mat);
+    m.position.set(x, SURFACE_ELEVATION.SIDEWALK_Y + yOff, z);
+    m.receiveShadow = true;
+    group.add(m);
+  };
+
+  // Multi-sport basketball / tennis court pad in NE park wing (south of 22 St)
+  addPlazaSlab(26.0, 15.5, -172.0, 323.5, mats.parkGreyPaver, 0.034);
+  addPlazaSlab(22.5, 12.2, -172.0, 323.5, mats.parkTurquoiseTrack, 0.046);
+  // Shaded children's playground island in NW corner of NE park wing
+  addPlazaSlab(20.0, 14.0, -244.0, 323.0, mats.parkGreyPaver, 0.034);
+  addPlazaSlab(16.4, 10.6, -244.0, 323.0, mats.gravelYard, 0.044);
+
+  // Gate walkways linking perimeter avenues to the outer tartan track
+  addPlazaSlab(5.2, 18.0, -206.0, 312.5, mats.parkGreyPaver, 0.04); // 22 St North gate
+  addPlazaSlab(14.0, 5.0, -137.0, 388.0, mats.parkGreyPaver, 0.04); // 19A St East gate
+  addPlazaSlab(5.2, 12.0, -294.0, 461.0, mats.parkGreyPaver, 0.04); // Doha Rd South Pier gate
+  addPlazaSlab(12.0, 4.8, -421.0, 412.0, mats.parkGreyPaver, 0.04); // 9 St / 7A St West gate
+
+  // 5. Lush Park Shade Trees distributed along the real outer tartan track & NE park wing
+  for (let i = 0; i < spec.outerJoggingTrack.length; i += 2) {
+    const prev = spec.outerJoggingTrack[(i - 1 + spec.outerJoggingTrack.length) % spec.outerJoggingTrack.length];
+    const curr = spec.outerJoggingTrack[i];
+    const dx = curr[0] - prev[0];
+    const dz = curr[1] - prev[1];
+    const len = Math.hypot(dx, dz) || 1;
+    // Offset outward from track onto the surrounding green lawn
+    const tx = curr[0] + (dz / len) * 4.6;
+    const tz = curr[1] - (dx / len) * 4.6;
+    if (!isPointInPolygon2D(tx, tz, lawnPolygon)) continue;
+    if (isPointInPolygon2D(tx, tz, pondEmbankmentPoly)) continue;
+    const tree = ctx.furniture.createParkTree(1.2 + (i % 3) * 0.18);
     tree.position.set(tx, SURFACE_ELEVATION.SIDEWALK_Y + 0.02, tz);
-    tree.rotation.y = i * 1.1;
+    tree.rotation.y = i * 1.15;
     group.add(tree);
   }
 }

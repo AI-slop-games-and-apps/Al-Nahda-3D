@@ -12,7 +12,6 @@ import {
   createDefaultEditorState,
   parseEditorState,
   sampleEditableRoad,
-  summarizeSceneEdits,
 } from './editorTypes';
 import { StreetRegistry } from '../core/StreetRegistry';
 import {
@@ -108,30 +107,3 @@ test('parseEditorState round-trips valid JSON and safely ignores malformed input
 
   assert.equal(parseEditorState('{not valid json'), null);
 });
-
-test('summarizeSceneEdits detects object, road, roundabout, divider, and geo edits and returns zero after restoring defaults', () => {
-  const fresh = createDefaultEditorState();
-  assert.deepEqual(summarizeSceneEdits(fresh), {
-    objectCount: 0,
-    roadCount: 0,
-    geoOriginEdited: false,
-    totalCount: 0,
-  });
-
-  const edited = createDefaultEditorState();
-  edited.objectTransforms['salma_tower'] = { x: 205, y: 0, z: 95, rotationY: 0 };
-  edited.curvedRoads.amman_east.roadHalfWidth = 12;
-  edited.divider19aStyle = 'sand_only';
-  edited.geoOrigin = { ...edited.geoOrigin, elevationMeters: 12 };
-
-  assert.deepEqual(summarizeSceneEdits(edited), {
-    objectCount: 1,
-    roadCount: 2,
-    geoOriginEdited: true,
-    totalCount: 4,
-  });
-
-  const restored = createDefaultEditorState();
-  assert.equal(summarizeSceneEdits(restored).totalCount, 0);
-});
-

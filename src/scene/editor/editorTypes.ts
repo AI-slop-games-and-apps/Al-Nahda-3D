@@ -111,7 +111,7 @@ export type SelectedRoadTarget =
   | { kind: 'straight'; id: EditableSidewalkStripId }
   | { kind: 'roundabout'; id: string };
 
-export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v4';
+export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v5';
 
 export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [
   'amman_east',
@@ -230,10 +230,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_road_main',
       label: 'Street 26 Asphalt (Straight)',
       kind: 'road',
-      x: 59.95,
+      x: 91.95,
       z: 68.0,
       elevationY: 0,
-      length: 463.9,
+      length: 399.9,
       width: 12.6,
       rotationY: 0,
     },
@@ -300,13 +300,13 @@ export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
     },
     {
       id: 'rb_19a_mid',
-      label: '19A St × 25 St Roundabout',
-      x: -114.5,
-      z: 145.5,
+      label: '19A St × 12 St (6A St) Roundabout',
+      x: -112.1,
+      z: 21.0,
       elevationY: 0,
-      outerRadius: 13.6,
-      islandRadius: 7.4,
-      approachFlareRadius: 3.6,
+      outerRadius: 12.4,
+      islandRadius: 6.2,
+      approachFlareRadius: 3.2,
       style: 'landscaped',
     },
   ];
@@ -527,22 +527,22 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         const islandRadius = Math.max(2, Math.min(outerRadius - 2.2, item.islandRadius));
         const isLegacyMisplacedMidRb =
           item.id === 'rb_19a_mid' &&
-          Math.abs(item.x - -129.0) < 0.75 &&
-          Math.abs(item.z - 26.0) < 0.75;
+          ((Math.abs(item.x - -129.0) < 0.75 && Math.abs(item.z - 26.0) < 0.75) ||
+            (Math.abs(item.x - -114.5) < 0.75 && Math.abs(item.z - 145.5) < 0.75));
         validRoundabouts.push({
           id: item.id,
           label: isLegacyMisplacedMidRb
-            ? '19A St × 25 St Roundabout'
+            ? '19A St × 12 St (6A St) Roundabout'
             : typeof item.label === 'string' && item.label.trim()
               ? item.label
               : item.id,
-          x: isLegacyMisplacedMidRb ? -114.5 : item.x,
-          z: isLegacyMisplacedMidRb ? 145.5 : item.z,
+          x: isLegacyMisplacedMidRb ? -112.1 : item.x,
+          z: isLegacyMisplacedMidRb ? 21.0 : item.z,
           elevationY: isFiniteNum(item.elevationY) ? item.elevationY : 0,
-          outerRadius: isLegacyMisplacedMidRb ? 13.6 : outerRadius,
-          islandRadius: isLegacyMisplacedMidRb ? 7.4 : islandRadius,
+          outerRadius: isLegacyMisplacedMidRb ? 12.4 : outerRadius,
+          islandRadius: isLegacyMisplacedMidRb ? 6.2 : islandRadius,
           approachFlareRadius: isLegacyMisplacedMidRb
-            ? 3.6
+            ? 3.2
             : isFiniteNum(item.approachFlareRadius)
               ? Math.max(1.5, Math.min(8, item.approachFlareRadius))
               : 4.2,
@@ -561,48 +561,3 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
     return null;
   }
 }
-
-export interface SceneEditSummary {
-  objectCount: number;
-  roadCount: number;
-  geoOriginEdited: boolean;
-  totalCount: number;
-}
-
-/** Counts every deviation from createDefaultEditorState() across objects, roads, roundabouts, dividers, and geo origin. */
-export function summarizeSceneEdits(state: SceneEditorState): SceneEditSummary {
-  const defaults = createDefaultEditorState();
-  const objectCount = Object.keys(state.objectTransforms).length;
-
-  let roadCount = 0;
-  for (const id of CURVED_ROAD_IDS) {
-    if (JSON.stringify(state.curvedRoads[id]) !== JSON.stringify(defaults.curvedRoads[id])) {
-      roadCount += 1;
-    }
-  }
-  for (const id of STRAIGHT_STRIP_IDS) {
-    if (JSON.stringify(state.straightStrips[id]) !== JSON.stringify(defaults.straightStrips[id])) {
-      roadCount += 1;
-    }
-  }
-  if (JSON.stringify(state.roundabouts) !== JSON.stringify(defaults.roundabouts)) {
-    roadCount += 1;
-  }
-  if (state.divider19aStyle !== defaults.divider19aStyle) {
-    roadCount += 1;
-  }
-
-  const geoOriginEdited =
-    state.geoOrigin.lat !== defaults.geoOrigin.lat ||
-    state.geoOrigin.lng !== defaults.geoOrigin.lng ||
-    state.geoOrigin.elevationMeters !== defaults.geoOrigin.elevationMeters ||
-    state.geoOrigin.northYawRad !== defaults.geoOrigin.northYawRad;
-
-  return {
-    objectCount,
-    roadCount,
-    geoOriginEdited,
-    totalCount: objectCount + roadCount + (geoOriginEdited ? 1 : 0),
-  };
-}
-

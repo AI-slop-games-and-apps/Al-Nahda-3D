@@ -26,10 +26,10 @@ export interface GeoPoint {
 }
 
 export const DEFAULT_GEO_ORIGIN: GeoOrigin = {
-  lat: 25.2902,
-  lng: 55.3775,
+  lat: 25.295711,
+  lng: 55.378183,
   elevationMeters: 6.0,
-  northYawRad: 0,
+  northYawRad: 0.999,
 };
 
 /**

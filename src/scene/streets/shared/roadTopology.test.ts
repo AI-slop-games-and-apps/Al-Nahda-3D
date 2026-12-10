@@ -360,38 +360,46 @@ test('clipPolygonToHalfPlanes2D trims T-junction road ribbons flush at Street 26
   }
 });
 
-test('extended neighborhood road grid has zero building-footprint collisions and aligns roundabouts & Street 24/26 terminations', async () => {
+test('extended OpenStreetMap road grid (straight + curved) has zero building-footprint collisions and aligns roundabouts & Street 24/26 terminations', async () => {
   const { STREET_ASSETS } = await import('../../streetData');
   const { FILLER_BUILDING_SPECS } = await import('../street2/buildings/NeighborhoodFillerBlocksAsset');
   const {
     NEIGHBORHOOD_GRID_CORRIDORS,
+    OSM_CURVED_CONNECTORS,
     ROUNDABOUT_19A_25ST,
     S115_INTERCHANGE_WORLD,
     STREET24_ASPHALT_SPAN,
+    STREET26_SOUTH_JUNCTIONS,
     doesCorridorOverlapBox,
+    doesCurvedRoadOverlapBox,
   } = await import('./NeighborhoodRoadGridSpec');
   const { sampleEditableRoad } = await import('../../editor/editorTypes');
 
   const state = createDefaultEditorState();
 
-  // 1. rb_19a_mid sits dead-center on 19A St × 25 St, and legacy saved (-129, 26) auto-migrates
+  // 1. rb_19a_mid sits at the real OpenStreetMap 19A St × 12 St (6A St) roundabout (-112.1, 21.0), and legacy misplaced coords auto-migrate
   const rbMid = state.roundabouts.find((r) => r.id === 'rb_19a_mid');
   assert.ok(rbMid, 'Expected rb_19a_mid in default roundabouts');
   assert.equal(rbMid.x, ROUNDABOUT_19A_25ST.x);
   assert.equal(rbMid.z, ROUNDABOUT_19A_25ST.z);
 
-  const legacyBroken = JSON.stringify({
-    ...state,
-    roundabouts: state.roundabouts.map((r) =>
-      r.id === 'rb_19a_mid' ? { ...r, x: -129.0, z: 26.0, outerRadius: 12.2, islandRadius: 7.6 } : r,
-    ),
-  });
-  const migratedState = parseEditorState(legacyBroken);
-  assert.ok(migratedState);
-  const migratedMid = migratedState.roundabouts.find((r) => r.id === 'rb_19a_mid');
-  assert.ok(migratedMid);
-  assert.equal(migratedMid.x, -114.5);
-  assert.equal(migratedMid.z, 145.5);
+  for (const [legX, legZ] of [
+    [-129.0, 26.0],
+    [-114.5, 145.5],
+  ]) {
+    const legacyBroken = JSON.stringify({
+      ...state,
+      roundabouts: state.roundabouts.map((r) =>
+        r.id === 'rb_19a_mid' ? { ...r, x: legX, z: legZ, outerRadius: 13.6, islandRadius: 7.4 } : r,
+      ),
+    });
+    const migratedState = parseEditorState(legacyBroken);
+    assert.ok(migratedState);
+    const migratedMid = migratedState.roundabouts.find((r) => r.id === 'rb_19a_mid');
+    assert.ok(migratedMid);
+    assert.equal(migratedMid.x, -112.1);
+    assert.equal(migratedMid.z, 21.0);
+  }
 
   // 2. Sharjah S 115 green roundabout stays cleanly separated across the border buffer from Amman St (zero overlap / ramps)
   for (let i = 0; i <= 20; i++) {
@@ -403,17 +411,21 @@ test('extended neighborhood road grid has zero building-footprint collisions and
     );
   }
 
-  // 3. Street 24 stops cleanly at East St without a dead-end stub east of Dar Al Sahil, and reaches 21 St west of Nesto
+  // 3. Street 24 stops cleanly at East St without a dead-end stub east of Dar Al Sahil, and reaches 9 St / 7A St west of Nesto
   assert.ok(STREET24_ASPHALT_SPAN.uMax <= 64.0 && STREET24_ASPHALT_SPAN.uMax >= 62.0);
-  assert.ok(STREET24_ASPHALT_SPAN.uMin <= -270.0);
+  assert.ok(STREET24_ASPHALT_SPAN.uMin <= -511.0);
 
-  // 4. Street 26 terminates cleanly at the Amman St Service Road T-junction (~292) and NEVER crosses into Main Amman St (~320)
+  // 4. Street 26 terminates cleanly at 19A St East curb on the west (~-108, zero fake west extension)
+  //    and at Amman St Service Road T-junction on the east (~291.9), with zero fake south-of-26-St cross-cuts
   const s26 = state.straightStrips.s26_road_main;
+  const s26MinX = s26.x - s26.length * 0.5;
   const s26MaxX = s26.x + s26.length * 0.5;
+  assert.ok(s26MinX >= -112.0 && s26MinX <= -104.5, `Expected s26_road_main minX at 19A St East curb (~-108), got ${s26MinX}`);
   assert.ok(s26MaxX <= 294.0 && s26MaxX >= 289.0, `Expected s26_road_main maxX at Amman Service Rd (~291.9), got ${s26MaxX}`);
+  assert.equal(STREET26_SOUTH_JUNCTIONS.length, 0, 'No fake cross-streets may cut south out of Street 26 on OpenStreetMap');
 
-  // 4b. Amman St Service Road stays parallel (26.5..31.5m) inside Main Amman St (D97), continues seamlessly to 32 St Inner,
-  //     and the West Zone curved branch road connects cleanly from Service Rd to Street 26 at x=224 opposite 28 St East Loop
+  // 4b. Amman St Service Road stays parallel (26.5..31.5m) inside Main Amman St (D97), continues seamlessly to 32 St,
+  //     and the West Zone curved branch road connects cleanly from Service Rd to Street 26 at x=224
   const {
     sampleAmmanEastCurve,
     sampleAmmanServiceSouthCurve,
@@ -438,7 +450,7 @@ test('extended neighborhood road grid has zero building-footprint collisions and
   const southStart = sampleAmmanServiceSouthCurve(0.0);
   const southEnd = sampleAmmanServiceSouthCurve(1.0);
   assert.ok(Math.hypot(svcEnd.x - southStart.x, svcEnd.z - southStart.z) < 1e-3);
-  assert.ok(Math.abs(southEnd.z - 192.0) < 0.2, `Expected service road south continuation to join 32 St Inner (z=192), got ${southEnd.z}`);
+  assert.ok(Math.abs(southEnd.z - 192.0) < 0.2, `Expected service road south continuation to join 32 St (z=192), got ${southEnd.z}`);
 
   const branchStart = sampleWestZoneBranchCurve(0.0);
   const branchEnd = sampleWestZoneBranchCurve(1.0);
@@ -446,7 +458,7 @@ test('extended neighborhood road grid has zero building-footprint collisions and
   assert.ok(Math.hypot(branchStart.x - svcAtBranch.x, branchStart.z - svcAtBranch.z) < 1.0);
   assert.ok(Math.abs(branchEnd.x - 224.0) < 0.2 && Math.abs(branchEnd.z - 68.0) < 0.2);
 
-  // 5. Every new neighborhood grid corridor has ZERO asphalt overlap with any solid landmark or filler building
+  // 5. Every straight corridor AND curved OSM connector has ZERO asphalt overlap with any solid landmark or filler building
   const solidBuildings = STREET_ASSETS.filter(
     (a) =>
       a.category === 'building' &&
@@ -469,30 +481,48 @@ test('extended neighborhood road grid has zero building-footprint collisions and
       );
     }
   }
+  for (const curve of OSM_CURVED_CONNECTORS) {
+    for (const b of solidBuildings) {
+      assert.equal(
+        doesCurvedRoadOverlapBox(curve, b.position.x, b.position.z, b.bounds.x, b.bounds.z, 0.2),
+        false,
+        `Curved OSM road ${curve.id} overlaps registered building ${b.id}`,
+      );
+    }
+    for (const f of FILLER_BUILDING_SPECS) {
+      assert.equal(
+        doesCurvedRoadOverlapBox(curve, f.x, f.z, f.width, f.depth, 0.2),
+        false,
+        `Curved OSM road ${curve.id} overlaps filler building ${f.id}`,
+      );
+    }
+  }
 });
 
-test('full Al Nahda 2 district perimeter (7A St, 204th Rd, Amman D97), district roundabouts, and Al Nahda Pond Park align with zero collisions', async () => {
+test('OpenStreetMap district perimeter (9 St / 7A St, Doha Rd / 204th Rd, Amman D97), 5 district roundabouts, unified 32 St, and stepped L-shaped Al Nahda Pond Park align with zero collisions', async () => {
   const {
     AL_NAHDA_POND_PARK_SPEC,
     DISTRICT_ROUNDABOUTS,
     NEIGHBORHOOD_GRID_CORRIDORS,
+    OSM_CURVED_CONNECTORS,
     STREET24_ASPHALT_SPAN,
-    doesCorridorOverlapBox,
+    isPointInPolygon2D,
+    sampleOsmCurvedRoad,
   } = await import('./NeighborhoodRoadGridSpec');
   const { street24LocalToWorld } = await import('../street24/centerline');
   const { STREET_ASSETS } = await import('../../streetData');
 
-  // 1. 7A St divided arterial runs continuously from D97 (Street 24 at u=-450) past 6A St, 32 St, Pond Park, to 204th Rd
+  // 1. 9 St / 7A St divided arterial runs continuously from D97 (Street 24 at u=-511.2) past 12 St, 15 St, Pond Park, to Doha Rd
   const s7a = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's7a_main');
   assert.ok(s7a, 'Expected s7a_main corridor');
   assert.equal(s7a.axis, 'z');
   assert.equal(s7a.divided, true);
-  assert.ok(STREET24_ASPHALT_SPAN.uMin <= -450.0, 'Street 24 / D97 must reach 7A St junction at u=-450');
-  const j7aD97 = street24LocalToWorld(-450, 0);
-  assert.ok(Math.abs(j7aD97.x - s7a.fixedCoord) < 1.0, `7A St x=${s7a.fixedCoord} must align with D97 u=-450 x=${j7aD97.x.toFixed(1)}`);
-  assert.ok(s7a.start <= j7aD97.z + 1.0 && s7a.end >= 475.0 + 30.0);
+  assert.ok(STREET24_ASPHALT_SPAN.uMin <= -511.2, 'Street 24 / D97 must reach 9 St / 7A St junction at u=-511.2');
+  const j7aD97 = street24LocalToWorld(-511.2, 0);
+  assert.ok(Math.abs(j7aD97.x - s7a.fixedCoord) < 1.0, `9 St / 7A St x=${s7a.fixedCoord} must align with D97 u=-511.2 x=${j7aD97.x.toFixed(1)}`);
+  assert.ok(s7a.start <= j7aD97.z + 1.5 && s7a.end >= 484.0 + 30.0);
 
-  // 2. 204th Rd divided arterial forms the SE perimeter spanning 7A St, 19A St, and Amman St D97
+  // 2. Doha Road / 204th Rd divided arterial forms the SE perimeter spanning 9 St / 7A St, Pond Park, 19A St, and Amman St D97
   const s204 = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's204_rd');
   assert.ok(s204, 'Expected s204_rd corridor');
   assert.equal(s204.axis, 'x');
@@ -500,23 +530,36 @@ test('full Al Nahda 2 district perimeter (7A St, 204th Rd, Amman D97), district 
   assert.ok(s204.width >= 20.0);
   assert.ok(s204.start < s7a.fixedCoord && s204.end > 344.0);
 
-  // 3. All 3 district roundabouts sit dead-center on their target intersections and clear landmarks
+  // 3. Unified 32 Street exists ONLY East of 19A St (s32_west straight + s32_east_curve sweeping NE to rb_32st_amman_service)
+  const s32West = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's32_west');
+  const s32EastCurve = OSM_CURVED_CONNECTORS.find((c) => c.id === 's32_east_curve');
+  assert.ok(s32West && s32EastCurve);
+  assert.ok(s32West.start >= -105.0, '32 Street must terminate on 19A St East curb and not cross west of 19A St');
+  assert.equal(s32West.end, s32EastCurve.p0.x);
+  assert.equal(s32West.fixedCoord, s32EastCurve.p0.z);
+
+  // 4. All 5 OpenStreetMap district roundabouts sit dead-center on their target intersections
   const rb6a = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_6a_central_school');
+  const rb9_12 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_9st_12st');
   const rb7a = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_7a_pond_sw');
+  const rb19a38 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_19a_38st');
   const rb32 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_32st_amman_service');
-  assert.ok(rb6a && rb7a && rb32);
+  assert.ok(rb6a && rb9_12 && rb7a && rb19a38 && rb32);
 
   const s15 = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's15_main');
-  const s25 = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's25_west');
-  assert.ok(s15 && s25);
+  const s15West = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's15_pond_west');
+  const s38Ew = NEIGHBORHOOD_GRID_CORRIDORS.find((c) => c.id === 's38_ew');
+  assert.ok(s15 && s15West && s38Ew);
   assert.equal(rb6a.x, s15.fixedCoord);
-  assert.equal(rb6a.z, s25.fixedCoord);
+  assert.equal(rb9_12.x, s7a.fixedCoord);
   assert.equal(rb7a.x, s7a.fixedCoord);
-  assert.ok(rb7a.z > 285.75 && rb7a.z < s204.fixedCoord);
+  assert.equal(rb7a.z, s15West.fixedCoord);
+  assert.equal(rb19a38.x, -114.5);
+  assert.equal(rb19a38.z, s38Ew.fixedCoord);
   assert.equal(rb32.z, 192.0);
 
   // rb_32st_amman_service must not clip Al Nahda Residence or Aster Pharmacy building footprints
-  for (const id of ['al_nahda_residence', 'aster_pharmacy_building']) {
+  for (const id of ['al_nahda_residence_nawaes', 'aster_shoe_republic_tower']) {
     const b = STREET_ASSETS.find((a) => a.id === id);
     if (!b) continue;
     const dx = Math.max(0, Math.abs(rb32.x - b.position.x) - b.bounds.x * 0.5);
@@ -527,23 +570,57 @@ test('full Al Nahda 2 district perimeter (7A St, 204th Rd, Amman D97), district 
     );
   }
 
-  // 4. Al Nahda Pond Park fits strictly inside the rectangle bounded by 7A St, 19A St, 32 St Outer, and 204th Rd
-  assert.ok(AL_NAHDA_POND_PARK_SPEC.minX > s7a.fixedCoord + s7a.width * 0.5 + 3.0);
-  assert.ok(AL_NAHDA_POND_PARK_SPEC.maxX < -114.5 - 12.0);
-  assert.ok(AL_NAHDA_POND_PARK_SPEC.minZ > 285.75 + 8.75 + 2.0);
-  assert.ok(AL_NAHDA_POND_PARK_SPEC.maxZ < s204.fixedCoord - s204.width * 0.5 - 3.0);
+  // 5. Al Nahda Pond Park has its true OpenStreetMap stepped L-shaped polygon & asymmetric lagoon with zero road overlaps
+  const parkPoly = AL_NAHDA_POND_PARK_SPEC.perimeterPolygon;
+  const waterPoly = AL_NAHDA_POND_PARK_SPEC.pondWaterPolygon;
+  assert.ok(parkPoly.length >= 25, 'Expected detailed OSM Pond Park perimeter polygon');
+  assert.ok(waterPoly.length >= 45, 'Expected detailed OSM asymmetric Pond Lagoon water polygon');
 
-  const parkW = AL_NAHDA_POND_PARK_SPEC.maxX - AL_NAHDA_POND_PARK_SPEC.minX;
-  const parkD = AL_NAHDA_POND_PARK_SPEC.maxZ - AL_NAHDA_POND_PARK_SPEC.minZ;
-  const parkCx = (AL_NAHDA_POND_PARK_SPEC.minX + AL_NAHDA_POND_PARK_SPEC.maxX) * 0.5;
-  const parkCz = (AL_NAHDA_POND_PARK_SPEC.minZ + AL_NAHDA_POND_PARK_SPEC.maxZ) * 0.5;
-  for (const corridor of NEIGHBORHOOD_GRID_CORRIDORS) {
-    assert.equal(
-      doesCorridorOverlapBox(corridor, parkCx, parkCz, parkW, parkD, 0.5),
-      false,
-      `Corridor ${corridor.id} overlaps Al Nahda Pond Park`,
-    );
+  // Verify stepped L-shape: NE wing (x=-180, z=325) is INSIDE Pond Park, while NW residential block (x=-310, z=325) is OUTSIDE Pond Park!
+  assert.equal(isPointInPolygon2D(-180, 325, parkPoly), true, 'NE wing south of 22 St must be inside Pond Park');
+  assert.equal(isPointInPolygon2D(-310, 325, parkPoly), false, 'NW residential block north of 15 St bend must be outside Pond Park');
+
+  // Every lagoon water vertex and jogging track vertex lies strictly inside the Pond Park perimeter
+  for (const [wx, wz] of waterPoly) {
+    assert.equal(isPointInPolygon2D(wx, wz, parkPoly), true, `Pond water vertex (${wx}, ${wz}) escaped park perimeter`);
   }
+  for (const [tx, tz] of AL_NAHDA_POND_PARK_SPEC.outerJoggingTrack) {
+    assert.equal(isPointInPolygon2D(tx, tz, parkPoly), true, `Outer jogging track vertex (${tx}, ${tz}) escaped park perimeter`);
+  }
+
+  // Verify zero straight or curved road centerlines cut through Pond Park's polygon
+  for (const corridor of NEIGHBORHOOD_GRID_CORRIDORS) {
+    for (let k = 0; k <= 20; k++) {
+      const u = corridor.start + ((corridor.end - corridor.start) * k) / 20;
+      const px = corridor.axis === 'x' ? u : corridor.fixedCoord;
+      const pz = corridor.axis === 'x' ? corridor.fixedCoord : u;
+      assert.equal(
+        isPointInPolygon2D(px, pz, parkPoly),
+        false,
+        `Corridor ${corridor.id} cuts inside Al Nahda Pond Park at (${px.toFixed(1)}, ${pz.toFixed(1)})`,
+      );
+    }
+  }
+  for (const curve of OSM_CURVED_CONNECTORS) {
+    for (let k = 0; k <= 20; k++) {
+      const p = sampleOsmCurvedRoad(curve, k / 20);
+      assert.equal(
+        isPointInPolygon2D(p.x, p.z, parkPoly),
+        false,
+        `Curved road ${curve.id} cuts inside Al Nahda Pond Park at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`,
+      );
+    }
+  }
+
+  // 6. Full Three.js buildRoadNetwork smoke check in Node verifies all OSM corridors, curved bends, and Pond Park meshes assemble & merge cleanly
+  const { buildRoadNetwork } = await import('./RoadNetworkBuilder');
+  const ctx = createNodeMockBuildContext();
+  const roadGroup = buildRoadNetwork(ctx);
+  assert.ok(roadGroup.children.length > 0, 'Expected merged road network & Pond Park meshes');
+  const owned = (roadGroup.userData.ownedGeometries ?? []) as THREE.BufferGeometry[];
+  assert.ok(owned.length > 0);
+  for (const g of owned) g.dispose();
+  ctx.geometries.dispose();
 });
 
 
