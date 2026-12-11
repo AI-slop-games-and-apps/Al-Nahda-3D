@@ -1,10 +1,21 @@
 import type { RoadSample, StreetAssetMeta } from '../core/types';
 import { DEFAULT_GEO_ORIGIN, type GeoOrigin } from './geoProjection';
 import { sampleStreetCenterline } from '../streets/street1/centerline';
-import { street24LocalToWorld } from '../streets/street24/centerline';
+import { street24LocalToWorld, worldToStreet24Local } from '../streets/street24/centerline';
+import {
+  DISTRICT_ROUNDABOUTS,
+  NEIGHBORHOOD_GRID_CORRIDORS,
+  OSM_CURVED_CONNECTORS,
+  S115_INTERCHANGE_WORLD,
+  STREET24_ASPHALT_SPAN,
+  STREET24_NW_LOOP_CORRIDORS,
+  type OsmCurvedRoadSpec,
+  type StraightGridCorridorSpec,
+} from '../streets/shared/NeighborhoodRoadGridSpec';
 
 export type RoundaboutStyle = 'service' | 'landscaped';
 export type DividerStyle = 'landscaped' | 'sand_only';
+export type StraightCorridorHandle = 'center' | 'start' | 'end';
 
 export interface ObjectTransformOverride {
   x: number;
@@ -77,10 +88,70 @@ export interface EditableRoundaboutSpec {
   style: RoundaboutStyle;
 }
 
+/** Editable straight neighborhood grid road (every corridor in NEIGHBORHOOD_GRID_CORRIDORS). */
+export interface EditableGridCorridorSpec {
+  id: string;
+  label: string;
+  axis: 'x' | 'z';
+  fixedCoord: number;
+  start: number;
+  end: number;
+  width: number;
+  sidewalkNeg: number;
+  sidewalkPos: number;
+  elevationY: number;
+  divided?: boolean;
+}
+
+/**
+ * Editable district curved road or arterial continuation
+ * (all 14 OSM_CURVED_CONNECTORS + West Zone Branch + Amman/Service South + Sharjah Al Nahda / S115).
+ */
+export interface EditableOsmCurvedRoadSpec {
+  id: string;
+  label: string;
+  group: 'osm_connector' | 'arterial_continuation' | 'sharjah';
+  p0: Point2D;
+  p1: Point2D;
+  p2: Point2D;
+  p3: Point2D;
+  width: number;
+  leftSidewalkWidth: number;
+  rightSidewalkWidth: number;
+  elevationY: number;
+  divided?: boolean;
+  segments?: number;
+  leftWalkCuts?: Array<[number, number]>;
+  rightWalkCuts?: Array<[number, number]>;
+}
+
+/**
+ * Editable aligned corridor in either the tilted Street 24 / West Amman frame (`frame: 'street24'`,
+ * coordinates `(u, v)`) or world axes (`frame: 'world'`, e.g. 19A St South Boulevard).
+ */
+export interface EditableAlignedRoadSpec {
+  id: string;
+  label: string;
+  frame: 'street24' | 'world';
+  /** For 'street24': 'u' runs along Street 24 (fixed v), 'v' runs perpendicular (fixed u). For 'world': 'x' or 'z'. */
+  axis: 'u' | 'v' | 'x' | 'z';
+  fixedCoord: number;
+  start: number;
+  end: number;
+  width: number;
+  sidewalkNeg: number;
+  sidewalkPos: number;
+  elevationY: number;
+  divided?: boolean;
+}
+
 export interface RoadNetworkOverrides {
   curvedRoads: Record<EditableCurvedRoadId, EditableCurvedRoadSpec>;
   straightStrips: Record<EditableSidewalkStripId, EditableSidewalkStripSpec>;
   roundabouts?: EditableRoundaboutSpec[];
+  gridCorridors?: Record<string, EditableGridCorridorSpec>;
+  osmCurvedRoads?: Record<string, EditableOsmCurvedRoadSpec>;
+  alignedRoads?: Record<string, EditableAlignedRoadSpec>;
   divider19aStyle?: DividerStyle;
 }
 
@@ -91,6 +162,9 @@ export interface SceneEditorState {
   curvedRoads: Record<EditableCurvedRoadId, EditableCurvedRoadSpec>;
   straightStrips: Record<EditableSidewalkStripId, EditableSidewalkStripSpec>;
   roundabouts: EditableRoundaboutSpec[];
+  gridCorridors: Record<string, EditableGridCorridorSpec>;
+  osmCurvedRoads: Record<string, EditableOsmCurvedRoadSpec>;
+  alignedRoads: Record<string, EditableAlignedRoadSpec>;
   divider19aStyle: DividerStyle;
 }
 
@@ -108,10 +182,13 @@ export type CoordDisplayMode = 'meters' | 'gps';
 
 export type SelectedRoadTarget =
   | { kind: 'curved'; id: EditableCurvedRoadId; pointIndex: 0 | 1 | 2 | 3 }
+  | { kind: 'osm_curved'; id: string; pointIndex: 0 | 1 | 2 | 3 }
   | { kind: 'straight'; id: EditableSidewalkStripId }
+  | { kind: 'corridor'; id: string; handle: StraightCorridorHandle }
+  | { kind: 'aligned'; id: string; handle: StraightCorridorHandle }
   | { kind: 'roundabout'; id: string };
 
-export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v5';
+export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v6';
 
 export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [
   'amman_east',
@@ -309,7 +386,424 @@ export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
       approachFlareRadius: 3.2,
       style: 'landscaped',
     },
+    ...DISTRICT_ROUNDABOUTS.map((r) => ({
+      id: r.id,
+      label: r.label,
+      x: r.x,
+      z: r.z,
+      elevationY: 0,
+      outerRadius: r.outerRadius,
+      islandRadius: r.islandRadius,
+      approachFlareRadius: r.approachFlareRadius,
+      style: r.style,
+    })),
+    {
+      id: 'rb_s115_sharjah',
+      label: 'Sharjah S 115 Green Roundabout',
+      x: S115_INTERCHANGE_WORLD.x,
+      z: S115_INTERCHANGE_WORLD.z,
+      elevationY: 0,
+      outerRadius: S115_INTERCHANGE_WORLD.outerRadius,
+      islandRadius: S115_INTERCHANGE_WORLD.islandRadius,
+      approachFlareRadius: 4.0,
+      style: 'landscaped',
+    },
   ];
+}
+
+export function createDefaultGridCorridors(): Record<string, EditableGridCorridorSpec> {
+  const map: Record<string, EditableGridCorridorSpec> = {};
+  for (const c of NEIGHBORHOOD_GRID_CORRIDORS) {
+    map[c.id] = {
+      id: c.id,
+      label: c.label,
+      axis: c.axis,
+      fixedCoord: c.fixedCoord,
+      start: c.start,
+      end: c.end,
+      width: c.width,
+      sidewalkNeg: c.sidewalkNeg,
+      sidewalkPos: c.sidewalkPos,
+      elevationY: 0,
+      divided: Boolean(c.divided),
+    };
+  }
+  return map;
+}
+
+export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedRoadSpec> {
+  const map: Record<string, EditableOsmCurvedRoadSpec> = {};
+
+  for (const c of OSM_CURVED_CONNECTORS) {
+    map[c.id] = {
+      id: c.id,
+      label: c.label,
+      group: 'osm_connector',
+      p0: { x: c.p0.x, z: c.p0.z },
+      p1: { x: c.p1.x, z: c.p1.z },
+      p2: { x: c.p2.x, z: c.p2.z },
+      p3: { x: c.p3.x, z: c.p3.z },
+      width: c.width,
+      leftSidewalkWidth: c.sidewalkLeft,
+      rightSidewalkWidth: c.sidewalkRight,
+      elevationY: 0,
+      divided: Boolean(c.divided),
+      segments: c.segments ?? 24,
+      leftWalkCuts: c.leftWalkCuts ? c.leftWalkCuts.map(([a, b]) => [a, b]) : undefined,
+      rightWalkCuts: c.rightWalkCuts ? c.rightWalkCuts.map(([a, b]) => [a, b]) : undefined,
+    };
+  }
+
+  // Additional arterial & branch curved roads previously hardcoded in NeighborhoodRoadGridBuilder
+  const s115 = S115_INTERCHANGE_WORLD;
+  const extraCurves: EditableOsmCurvedRoadSpec[] = [
+    {
+      id: 'wz_branch_road',
+      label: 'West Zone Branch Road (Al Hawai → 26 St)',
+      group: 'arterial_continuation',
+      p0: { x: 237.0, z: -35.0 },
+      p1: { x: 218.0, z: -10.0 },
+      p2: { x: 217.0, z: 28.0 },
+      p3: { x: 224.0, z: 68.0 },
+      width: 9.2,
+      leftSidewalkWidth: 3.2,
+      rightSidewalkWidth: 3.4,
+      elevationY: 0,
+      divided: false,
+      segments: 34,
+    },
+    {
+      id: 'amman_service_south',
+      label: 'Amman St Service Rd South (Al Reem → 32 St)',
+      group: 'arterial_continuation',
+      p0: { x: 296.0, z: 98.0 },
+      p1: { x: 298.7, z: 129.0 },
+      p2: { x: 301.8, z: 161.0 },
+      p3: { x: 304.2, z: 192.0 },
+      width: 10.4,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 3.6,
+      elevationY: 0,
+      divided: false,
+      segments: 26,
+    },
+    {
+      id: 'amman_service_to_204',
+      label: 'Amman St Service Rd SE (32 St → Doha Rd)',
+      group: 'arterial_continuation',
+      p0: { x: 304.6, z: 202.0 },
+      p1: { x: 308.2, z: 298.0 },
+      p2: { x: 312.2, z: 392.0 },
+      p3: { x: 315.8, z: 484.0 },
+      width: 10.4,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 3.6,
+      elevationY: 0,
+      divided: false,
+      segments: 34,
+    },
+    {
+      id: 'amman_d97_south',
+      label: 'Main Amman St (D97) South Continuation',
+      group: 'arterial_continuation',
+      p0: { x: 324.0, z: 98.0 },
+      p1: { x: 335.8, z: 242.5 },
+      p2: { x: 341.0, z: 395.0 },
+      p3: { x: 345.0, z: 565.0 },
+      width: 20.0,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 3.6,
+      elevationY: 0,
+      divided: true,
+      segments: 56,
+    },
+    {
+      id: 'sharjah_al_nahda_north',
+      label: 'Sharjah Al Nahda St (North Leg)',
+      group: 'sharjah',
+      p0: { x: -95.0, z: -290.0 },
+      p1: { x: 95.0, z: -238.0 },
+      p2: { x: 268.0, z: -182.0 },
+      p3: { x: s115.x - 14, z: s115.z - 18 },
+      width: 19.2,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 0,
+      elevationY: 0,
+      divided: true,
+      segments: 48,
+    },
+    {
+      id: 'sharjah_al_nahda_south',
+      label: 'Sharjah Al Nahda St (South-East Leg)',
+      group: 'sharjah',
+      p0: { x: s115.x + 8, z: s115.z + 20 },
+      p1: { x: s115.x + 36, z: s115.z + 150 },
+      p2: { x: s115.x + 58, z: 360.0 },
+      p3: { x: s115.x + 76, z: 560.0 },
+      width: 19.2,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 0,
+      elevationY: 0,
+      divided: true,
+      segments: 32,
+    },
+    {
+      id: 'sharjah_s115_spur',
+      label: 'Sharjah S 115 Eastbound Spur',
+      group: 'sharjah',
+      p0: { x: s115.x + 20, z: s115.z - 4 },
+      p1: { x: s115.x + 62, z: s115.z - 22 },
+      p2: { x: s115.x + 98, z: s115.z - 52 },
+      p3: { x: s115.x + 128, z: s115.z - 86 },
+      width: 14.4,
+      leftSidewalkWidth: 0,
+      rightSidewalkWidth: 0,
+      elevationY: 0,
+      divided: false,
+      segments: 24,
+    },
+  ];
+
+  for (const c of extraCurves) {
+    map[c.id] = c;
+  }
+
+  return map;
+}
+
+export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadSpec> {
+  const map: Record<string, EditableAlignedRoadSpec> = {
+    s24_main: {
+      id: 's24_main',
+      label: 'Street 24 Main (West Amman → East St)',
+      frame: 'street24',
+      axis: 'u',
+      fixedCoord: 0.0,
+      start: STREET24_ASPHALT_SPAN.uMin,
+      end: STREET24_ASPHALT_SPAN.uMax,
+      width: 13.0,
+      sidewalkNeg: 4.4,
+      sidewalkPos: 4.4,
+      elevationY: 0,
+      divided: false,
+    },
+    amman_service_west: {
+      id: 'amman_service_west',
+      label: 'Amman St Service Road West (NMC → Dar Al Sahil)',
+      frame: 'street24',
+      axis: 'u',
+      fixedCoord: -46.0,
+      start: -840.0,
+      end: 90.0,
+      width: 13.0,
+      sidewalkNeg: 0,
+      sidewalkPos: 4.0,
+      elevationY: 0,
+      divided: false,
+    },
+    amman_d97_west: {
+      id: 'amman_d97_west',
+      label: 'Main Amman St (D97) West Dual Carriageway',
+      frame: 'street24',
+      axis: 'u',
+      fixedCoord: -76.0,
+      start: -840.0,
+      end: 90.0,
+      width: 20.0,
+      sidewalkNeg: 0,
+      sidewalkPos: 0,
+      elevationY: 0,
+      divided: true,
+    },
+    s19a_north_stub: {
+      id: 's19a_north_stub',
+      label: '19A St North Crossing (Amman D97 → St 24)',
+      frame: 'street24',
+      axis: 'v',
+      fixedCoord: -160.0,
+      start: -82.0,
+      end: 0.0,
+      width: 22.0,
+      sidewalkNeg: 3.8,
+      sidewalkPos: 3.8,
+      elevationY: 0,
+      divided: true,
+    },
+    s7a_north_stub: {
+      id: 's7a_north_stub',
+      label: '9 St / 7A St North Crossing (Amman D97 → St 24)',
+      frame: 'street24',
+      axis: 'v',
+      fixedCoord: -511.2,
+      start: -109.0,
+      end: 5.0,
+      width: 18.0,
+      sidewalkNeg: 3.0,
+      sidewalkPos: 3.0,
+      elevationY: 0,
+      divided: true,
+    },
+    s19a_south_ext: {
+      id: 's19a_south_ext',
+      label: '19A St South Boulevard (Pond Park → Doha Rd)',
+      frame: 'world',
+      axis: 'z',
+      fixedCoord: -114.5,
+      start: 151.5,
+      end: 540.0,
+      width: 20.0,
+      sidewalkNeg: 5.2,
+      sidewalkPos: 5.2,
+      elevationY: 0,
+      divided: true,
+    },
+  };
+
+  for (const c of STREET24_NW_LOOP_CORRIDORS) {
+    map[c.id] = {
+      id: c.id,
+      label: c.label,
+      frame: 'street24',
+      axis: c.axis,
+      fixedCoord: c.fixedCoord,
+      start: c.start,
+      end: c.end,
+      width: c.width,
+      sidewalkNeg: c.sidewalkNeg,
+      sidewalkPos: c.sidewalkPos,
+      elevationY: 0,
+      divided: false,
+    };
+  }
+
+  return map;
+}
+
+/** Evaluates a point along an `EditableAlignedRoadSpec` in world `(x, z)` coordinates. */
+export function getAlignedRoadWorldPoint(
+  spec: EditableAlignedRoadSpec,
+  handle: StraightCorridorHandle,
+): Point2D {
+  const param =
+    handle === 'start'
+      ? spec.start
+      : handle === 'end'
+        ? spec.end
+        : (spec.start + spec.end) * 0.5;
+  if (spec.frame === 'world') {
+    return spec.axis === 'x'
+      ? { x: param, z: spec.fixedCoord }
+      : { x: spec.fixedCoord, z: param };
+  }
+  const u = spec.axis === 'u' ? param : spec.fixedCoord;
+  const v = spec.axis === 'u' ? spec.fixedCoord : param;
+  return street24LocalToWorld(u, v);
+}
+
+/** Projects a dragged world `(x, z)` back onto an `EditableAlignedRoadSpec` handle update. */
+export function applyAlignedRoadHandleDrag(
+  spec: EditableAlignedRoadSpec,
+  handle: StraightCorridorHandle,
+  worldX: number,
+  worldZ: number,
+  elevationY: number,
+): EditableAlignedRoadSpec {
+  const coordAlong =
+    spec.frame === 'world'
+      ? spec.axis === 'x'
+        ? worldX
+        : worldZ
+      : spec.axis === 'u'
+        ? worldToStreet24Local(worldX, worldZ).u
+        : worldToStreet24Local(worldX, worldZ).v;
+  const coordFixed =
+    spec.frame === 'world'
+      ? spec.axis === 'x'
+        ? worldZ
+        : worldX
+      : spec.axis === 'u'
+        ? worldToStreet24Local(worldX, worldZ).v
+        : worldToStreet24Local(worldX, worldZ).u;
+
+  const round2 = (n: number) => Number(n.toFixed(2));
+  if (handle === 'start') {
+    return {
+      ...spec,
+      fixedCoord: round2(coordFixed),
+      start: round2(Math.min(coordAlong, spec.end - 4)),
+      elevationY: round2(elevationY),
+    };
+  }
+  if (handle === 'end') {
+    return {
+      ...spec,
+      fixedCoord: round2(coordFixed),
+      end: round2(Math.max(coordAlong, spec.start + 4)),
+      elevationY: round2(elevationY),
+    };
+  }
+  const oldMid = (spec.start + spec.end) * 0.5;
+  const delta = coordAlong - oldMid;
+  return {
+    ...spec,
+    fixedCoord: round2(coordFixed),
+    start: round2(spec.start + delta),
+    end: round2(spec.end + delta),
+    elevationY: round2(elevationY),
+  };
+}
+
+/** Evaluates a point along an `EditableGridCorridorSpec` in world `(x, z)` coordinates. */
+export function getGridCorridorWorldPoint(
+  spec: EditableGridCorridorSpec,
+  handle: StraightCorridorHandle,
+): Point2D {
+  const param =
+    handle === 'start'
+      ? spec.start
+      : handle === 'end'
+        ? spec.end
+        : (spec.start + spec.end) * 0.5;
+  return spec.axis === 'x' ? { x: param, z: spec.fixedCoord } : { x: spec.fixedCoord, z: param };
+}
+
+/** Applies a 3D gizmo drag `(worldX, worldZ, elevationY)` to a straight grid corridor handle. */
+export function applyGridCorridorHandleDrag(
+  spec: EditableGridCorridorSpec,
+  handle: StraightCorridorHandle,
+  worldX: number,
+  worldZ: number,
+  elevationY: number,
+): EditableGridCorridorSpec {
+  const coordAlong = spec.axis === 'x' ? worldX : worldZ;
+  const coordFixed = spec.axis === 'x' ? worldZ : worldX;
+  const round2 = (n: number) => Number(n.toFixed(2));
+
+  if (handle === 'start') {
+    return {
+      ...spec,
+      fixedCoord: round2(coordFixed),
+      start: round2(Math.min(coordAlong, spec.end - 4)),
+      elevationY: round2(elevationY),
+    };
+  }
+  if (handle === 'end') {
+    return {
+      ...spec,
+      fixedCoord: round2(coordFixed),
+      end: round2(Math.max(coordAlong, spec.start + 4)),
+      elevationY: round2(elevationY),
+    };
+  }
+  const oldMid = (spec.start + spec.end) * 0.5;
+  const delta = coordAlong - oldMid;
+  return {
+    ...spec,
+    fixedCoord: round2(coordFixed),
+    start: round2(spec.start + delta),
+    end: round2(spec.end + delta),
+    elevationY: round2(elevationY),
+  };
 }
 
 export function duplicateRoundaboutSpec(
@@ -359,6 +853,9 @@ export function createDefaultEditorState(): SceneEditorState {
     curvedRoads: createDefaultCurvedRoads(),
     straightStrips: createDefaultStraightStrips(),
     roundabouts: createDefaultRoundabouts(),
+    gridCorridors: createDefaultGridCorridors(),
+    osmCurvedRoads: createDefaultOsmCurvedRoads(),
+    alignedRoads: createDefaultAlignedRoads(),
     divider19aStyle: 'landscaped',
   };
 }
@@ -371,7 +868,13 @@ export function cloneEditorState(state: SceneEditorState): SceneEditorState {
  * Pure cubic Bezier road centerline sampler matching all street centerline conventions.
  * For untouched Street 33 (`customCurve === false`), delegates to the exact analytic S-curve.
  */
-export function sampleEditableRoad(spec: EditableCurvedRoadSpec, t: number): RoadSample {
+export function sampleEditableRoad(
+  spec: Pick<EditableCurvedRoadSpec, 'p0' | 'p1' | 'p2' | 'p3'> & {
+    id?: string;
+    customCurve?: boolean;
+  },
+  t: number,
+): RoadSample {
   if (spec.id === 'street_33' && !spec.customCurve) {
     return sampleStreetCenterline(t);
   }
@@ -406,6 +909,56 @@ export function sampleEditableRoad(spec: EditableCurvedRoadSpec, t: number): Roa
     tangentZ: dz / len,
     angleY: Math.atan2(dx / len, dz / len),
   };
+}
+
+/**
+ * Converts `EditableGridCorridorSpec` record back into the `GridCorridorSpec[]` array
+ * consumed by `buildNeighborhoodGrid`.
+ */
+export function toGridCorridorList(
+  corridors?: Record<string, EditableGridCorridorSpec>,
+): Array<StraightGridCorridorSpec & { elevationY?: number }> {
+  const source = corridors ?? createDefaultGridCorridors();
+  return Object.values(source).map((c) => ({
+    id: c.id,
+    label: c.label,
+    axis: c.axis,
+    fixedCoord: c.fixedCoord,
+    start: c.start,
+    end: c.end,
+    width: c.width,
+    sidewalkNeg: c.sidewalkNeg,
+    sidewalkPos: c.sidewalkPos,
+    divided: c.divided,
+    elevationY: c.elevationY,
+  }));
+}
+
+/**
+ * Converts `EditableOsmCurvedRoadSpec` connectors back into `OsmCurvedRoadSpec[]` for `buildNeighborhoodGrid`.
+ */
+export function toOsmConnectorList(
+  curves?: Record<string, EditableOsmCurvedRoadSpec>,
+): Array<OsmCurvedRoadSpec & { elevationY?: number }> {
+  const source = curves ?? createDefaultOsmCurvedRoads();
+  return Object.values(source)
+    .filter((c) => c.group === 'osm_connector')
+    .map((c) => ({
+      id: c.id,
+      label: c.label,
+      p0: c.p0,
+      p1: c.p1,
+      p2: c.p2,
+      p3: c.p3,
+      width: c.width,
+      sidewalkLeft: c.leftSidewalkWidth,
+      sidewalkRight: c.rightSidewalkWidth,
+      divided: c.divided,
+      segments: c.segments,
+      leftWalkCuts: c.leftWalkCuts,
+      rightWalkCuts: c.rightWalkCuts,
+      elevationY: c.elevationY,
+    }));
 }
 
 /**
@@ -447,6 +1000,9 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
       if (isFiniteNum(g.lng)) base.geoOrigin.lng = g.lng;
       if (isFiniteNum(g.elevationMeters)) base.geoOrigin.elevationMeters = g.elevationMeters;
       if (isFiniteNum(g.northYawRad)) base.geoOrigin.northYawRad = g.northYawRad;
+      if (isFiniteNum(g.metersPerUnit) && g.metersPerUnit > 0.1 && g.metersPerUnit < 20) {
+        base.geoOrigin.metersPerUnit = g.metersPerUnit;
+      }
     }
 
     if (parsed.objectTransforms && typeof parsed.objectTransforms === 'object') {
@@ -510,6 +1066,66 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
       }
     }
 
+    if (parsed.gridCorridors && typeof parsed.gridCorridors === 'object') {
+      for (const [id, incoming] of Object.entries(parsed.gridCorridors)) {
+        const target = base.gridCorridors[id];
+        if (!target || !incoming || typeof incoming !== 'object') continue;
+        if (isFiniteNum(incoming.fixedCoord)) target.fixedCoord = incoming.fixedCoord;
+        if (isFiniteNum(incoming.start)) target.start = incoming.start;
+        if (isFiniteNum(incoming.end)) target.end = incoming.end;
+        if (isFiniteNum(incoming.width) && incoming.width > 1.5) target.width = incoming.width;
+        if (isFiniteNum(incoming.sidewalkNeg) && incoming.sidewalkNeg >= 0) {
+          target.sidewalkNeg = incoming.sidewalkNeg;
+        }
+        if (isFiniteNum(incoming.sidewalkPos) && incoming.sidewalkPos >= 0) {
+          target.sidewalkPos = incoming.sidewalkPos;
+        }
+        if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
+        if (typeof incoming.divided === 'boolean') target.divided = incoming.divided;
+      }
+    }
+
+    if (parsed.osmCurvedRoads && typeof parsed.osmCurvedRoads === 'object') {
+      for (const [id, incoming] of Object.entries(parsed.osmCurvedRoads)) {
+        const target = base.osmCurvedRoads[id];
+        if (!target || !incoming || typeof incoming !== 'object') continue;
+        for (const key of ['p0', 'p1', 'p2', 'p3'] as const) {
+          const pt = incoming[key];
+          if (pt && isFiniteNum(pt.x) && isFiniteNum(pt.z)) {
+            target[key] = { x: pt.x, z: pt.z };
+          }
+        }
+        if (isFiniteNum(incoming.width) && incoming.width > 1.5) target.width = incoming.width;
+        if (isFiniteNum(incoming.leftSidewalkWidth) && incoming.leftSidewalkWidth >= 0) {
+          target.leftSidewalkWidth = incoming.leftSidewalkWidth;
+        }
+        if (isFiniteNum(incoming.rightSidewalkWidth) && incoming.rightSidewalkWidth >= 0) {
+          target.rightSidewalkWidth = incoming.rightSidewalkWidth;
+        }
+        if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
+        if (typeof incoming.divided === 'boolean') target.divided = incoming.divided;
+      }
+    }
+
+    if (parsed.alignedRoads && typeof parsed.alignedRoads === 'object') {
+      for (const [id, incoming] of Object.entries(parsed.alignedRoads)) {
+        const target = base.alignedRoads[id];
+        if (!target || !incoming || typeof incoming !== 'object') continue;
+        if (isFiniteNum(incoming.fixedCoord)) target.fixedCoord = incoming.fixedCoord;
+        if (isFiniteNum(incoming.start)) target.start = incoming.start;
+        if (isFiniteNum(incoming.end)) target.end = incoming.end;
+        if (isFiniteNum(incoming.width) && incoming.width > 1.5) target.width = incoming.width;
+        if (isFiniteNum(incoming.sidewalkNeg) && incoming.sidewalkNeg >= 0) {
+          target.sidewalkNeg = incoming.sidewalkNeg;
+        }
+        if (isFiniteNum(incoming.sidewalkPos) && incoming.sidewalkPos >= 0) {
+          target.sidewalkPos = incoming.sidewalkPos;
+        }
+        if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
+        if (typeof incoming.divided === 'boolean') target.divided = incoming.divided;
+      }
+    }
+
     if (Array.isArray(parsed.roundabouts)) {
       const validRoundabouts: EditableRoundaboutSpec[] = [];
       for (const item of parsed.roundabouts) {
@@ -523,7 +1139,7 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         ) {
           continue;
         }
-        const outerRadius = Math.max(6, Math.min(30, item.outerRadius));
+        const outerRadius = Math.max(6, Math.min(34, item.outerRadius));
         const islandRadius = Math.max(2, Math.min(outerRadius - 2.2, item.islandRadius));
         const isLegacyMisplacedMidRb =
           item.id === 'rb_19a_mid' &&
@@ -585,6 +1201,21 @@ export function summarizeSceneEdits(state: SceneEditorState): SceneEditSummary {
       roadCount += 1;
     }
   }
+  for (const [id, defSpec] of Object.entries(defaults.gridCorridors)) {
+    if (JSON.stringify(state.gridCorridors[id]) !== JSON.stringify(defSpec)) {
+      roadCount += 1;
+    }
+  }
+  for (const [id, defSpec] of Object.entries(defaults.osmCurvedRoads)) {
+    if (JSON.stringify(state.osmCurvedRoads[id]) !== JSON.stringify(defSpec)) {
+      roadCount += 1;
+    }
+  }
+  for (const [id, defSpec] of Object.entries(defaults.alignedRoads)) {
+    if (JSON.stringify(state.alignedRoads[id]) !== JSON.stringify(defSpec)) {
+      roadCount += 1;
+    }
+  }
   if (JSON.stringify(state.roundabouts) !== JSON.stringify(defaults.roundabouts)) {
     roadCount += 1;
   }
@@ -596,7 +1227,8 @@ export function summarizeSceneEdits(state: SceneEditorState): SceneEditSummary {
     state.geoOrigin.lat !== defaults.geoOrigin.lat ||
     state.geoOrigin.lng !== defaults.geoOrigin.lng ||
     state.geoOrigin.elevationMeters !== defaults.geoOrigin.elevationMeters ||
-    state.geoOrigin.northYawRad !== defaults.geoOrigin.northYawRad;
+    state.geoOrigin.northYawRad !== defaults.geoOrigin.northYawRad ||
+    (state.geoOrigin.metersPerUnit ?? 1.0) !== (defaults.geoOrigin.metersPerUnit ?? 1.0);
 
   return {
     objectCount,
@@ -605,4 +1237,3 @@ export function summarizeSceneEdits(state: SceneEditorState): SceneEditSummary {
     totalCount: objectCount + roadCount + (geoOriginEdited ? 1 : 0),
   };
 }
-

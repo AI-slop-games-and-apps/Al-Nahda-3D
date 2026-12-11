@@ -37,18 +37,31 @@ import {
   downloadSingleAssetGlb,
 } from '../godot/glbExporter';
 import {
+  applyAlignedRoadHandleDrag,
   applyAssetTransformOverrides,
+  applyGridCorridorHandleDrag,
+  getAlignedRoadWorldPoint,
+  getGridCorridorWorldPoint,
   sampleEditableRoad,
+  type EditableAlignedRoadSpec,
   type EditableCurvedRoadId,
   type EditableCurvedRoadSpec,
+  type EditableGridCorridorSpec,
   type EditableObjectDescriptor,
+  type EditableOsmCurvedRoadSpec,
   type EditableSidewalkStripId,
   type EditorTab,
   type GizmoMode,
   type ObjectTransformOverride,
   type SceneEditorState,
   type SelectedRoadTarget,
+  type StraightCorridorHandle,
 } from '../scene/editor/editorTypes';
+import { geoToWorld, type GeoOrigin } from '../scene/editor/geoProjection';
+import {
+  OSM_AL_NAHDA_POLYLINES,
+  OSM_ROUNDABOUT_ANCHORS,
+} from '../scene/editor/osmRoadReference';
 import { pickRoadTargetAtPoint } from '../scene/editor/roadPicker';
 import {
   SURFACE_ELEVATION,
@@ -81,6 +94,7 @@ interface StreetViewportProps {
   selectedObjectId: string | null;
   selectedRoadTarget: SelectedRoadTarget;
   editorState: SceneEditorState;
+  showOsmOverlay: boolean;
   onSelectAsset: (assetId: string | null) => void;
   onSelectEditableObject: (editableId: string | null) => void;
   onSelectRoadTarget: (target: SelectedRoadTarget) => void;
@@ -92,11 +106,28 @@ interface StreetViewportProps {
     elevationY: number,
     commit: boolean,
   ) => void;
+  onGizmoOsmCurvedPointChange: (
+    id: string,
+    pointIndex: 0 | 1 | 2 | 3,
+    pt: { x: number; z: number },
+    elevationY: number,
+    commit: boolean,
+  ) => void;
   onGizmoStraightStripChange: (
     id: EditableSidewalkStripId,
     x: number,
     z: number,
     elevationY: number,
+    commit: boolean,
+  ) => void;
+  onGizmoGridCorridorChange: (
+    id: string,
+    next: EditableGridCorridorSpec,
+    commit: boolean,
+  ) => void;
+  onGizmoAlignedRoadChange: (
+    id: string,
+    next: EditableAlignedRoadSpec,
     commit: boolean,
   ) => void;
   onGizmoRoundaboutChange: (
@@ -228,12 +259,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       selectedObjectId,
       selectedRoadTarget,
       editorState,
+      showOsmOverlay,
       onSelectAsset,
       onSelectEditableObject,
       onSelectRoadTarget,
       onGizmoObjectChange,
       onGizmoCurvedPointChange,
+      onGizmoOsmCurvedPointChange,
       onGizmoStraightStripChange,
+      onGizmoGridCorridorChange,
+      onGizmoAlignedRoadChange,
       onGizmoRoundaboutChange,
       onSceneReady,
     },
@@ -253,8 +288,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     onGizmoObjectChangeRef.current = onGizmoObjectChange;
     const onGizmoCurvedPointChangeRef = useRef(onGizmoCurvedPointChange);
     onGizmoCurvedPointChangeRef.current = onGizmoCurvedPointChange;
+    const onGizmoOsmCurvedPointChangeRef = useRef(onGizmoOsmCurvedPointChange);
+    onGizmoOsmCurvedPointChangeRef.current = onGizmoOsmCurvedPointChange;
     const onGizmoStraightStripChangeRef = useRef(onGizmoStraightStripChange);
     onGizmoStraightStripChangeRef.current = onGizmoStraightStripChange;
+    const onGizmoGridCorridorChangeRef = useRef(onGizmoGridCorridorChange);
+    onGizmoGridCorridorChangeRef.current = onGizmoGridCorridorChange;
+    const onGizmoAlignedRoadChangeRef = useRef(onGizmoAlignedRoadChange);
+    onGizmoAlignedRoadChangeRef.current = onGizmoAlignedRoadChange;
     const onGizmoRoundaboutChangeRef = useRef(onGizmoRoundaboutChange);
     onGizmoRoundaboutChangeRef.current = onGizmoRoundaboutChange;
     const onSceneReadyRef = useRef(onSceneReady);
@@ -274,6 +315,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     selectedRoadTargetRef.current = selectedRoadTarget;
     const editorStateRef = useRef(editorState);
     editorStateRef.current = editorState;
+    const showOsmOverlayRef = useRef(showOsmOverlay);
+    showOsmOverlayRef.current = showOsmOverlay;
 
     const sceneApiRef = useRef<{
       built: BuiltStreetScene;
@@ -286,6 +329,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         gMode: GizmoMode,
         selObjId: string | null,
         selRoad: SelectedRoadTarget,
+        osmVisible: boolean,
       ) => void;
       flyTo: (pos: Vec3, target: Vec3) => void;
       focusEditableObject: (editableId: string) => void;
@@ -369,7 +413,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       }
     }, [selectedAssetId, editMode]);
 
-    // Sync Scene Editor transforms, road geometry, and 3D gizmos
+    // Sync Scene Editor transforms, road geometry, 3D gizmos, and OSM reference overlay
     useEffect(() => {
       sceneApiRef.current?.syncEditorScene(
         editorState,
@@ -378,8 +422,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         gizmoMode,
         selectedObjectId,
         selectedRoadTarget,
+        showOsmOverlay,
       );
-    }, [editorState, editMode, editorTab, gizmoMode, selectedObjectId, selectedRoadTarget]);
+    }, [editorState, editMode, editorTab, gizmoMode, selectedObjectId, selectedRoadTarget, showOsmOverlay]);
 
     // Mount WebGLRenderer & Three.js scene exactly once
     useEffect(() => {
@@ -617,11 +662,152 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       curveHighlightLine.visible = false;
       roadHandlesGroup.add(curveHighlightLine);
 
+      // Straight Corridor / Aligned Road 3-point handles (Start, Center, End) + footprint outline
+      const CORRIDOR_HANDLES: readonly StraightCorridorHandle[] = ['start', 'center', 'end'];
+      const corridorHandleMeshes: THREE.Mesh[] = CORRIDOR_HANDLES.map((h) => {
+        const mesh = new THREE.Mesh(
+          handleSphereGeo,
+          h === 'center' ? handleControlMat : handleEndpointMat,
+        );
+        mesh.userData.roadHandleKind = 'corridor';
+        mesh.userData.corridorHandle = h;
+        mesh.renderOrder = 10;
+        mesh.visible = false;
+        roadHandlesGroup.add(mesh);
+        return mesh;
+      });
+      const corridorCenterPositions = new Float32Array(2 * 3);
+      const corridorCenterGeo = new THREE.BufferGeometry();
+      corridorCenterGeo.setAttribute('position', new THREE.BufferAttribute(corridorCenterPositions, 3));
+      const corridorCenterMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+      const corridorCenterLine = new THREE.Line(corridorCenterGeo, corridorCenterMat);
+      corridorCenterLine.frustumCulled = false;
+      corridorCenterLine.renderOrder = 9;
+      corridorCenterLine.visible = false;
+      roadHandlesGroup.add(corridorCenterLine);
+
+      const corridorPinPositions = new Float32Array(3 * 2 * 3);
+      const corridorPinGeo = new THREE.BufferGeometry();
+      corridorPinGeo.setAttribute('position', new THREE.BufferAttribute(corridorPinPositions, 3));
+      const corridorPinLines = new THREE.LineSegments(corridorPinGeo, pinMat);
+      corridorPinLines.frustumCulled = false;
+      corridorPinLines.visible = false;
+      roadHandlesGroup.add(corridorPinLines);
+
+      // Live 3D OpenStreetMap Reference Road Overlay (toggled from Roads & Sidewalks tab)
+      const osmOverlayGroup = new THREE.Group();
+      osmOverlayGroup.name = 'OsmReferenceOverlay';
+      osmOverlayGroup.visible = false;
+      scene.add(osmOverlayGroup);
+
+      const osmArterialMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.98 });
+      const osmCollectorMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+      const osmLocalMat = new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.85 });
+      const osmRoundaboutMat = new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 1.0 });
+      let lastOsmOverlayOriginSig = '';
+
+      function disposeOsmOverlayChildren() {
+        while (osmOverlayGroup.children.length > 0) {
+          const child = osmOverlayGroup.children[0];
+          osmOverlayGroup.remove(child);
+          if (child instanceof THREE.Line || child instanceof THREE.LineSegments) {
+            child.geometry.dispose();
+          }
+        }
+      }
+
+      function syncOsmOverlay(visible: boolean, origin: GeoOrigin) {
+        osmOverlayGroup.visible = visible;
+        if (!visible) return;
+        const sig = `${origin.lat}|${origin.lng}|${origin.elevationMeters}|${origin.northYawRad}|${origin.metersPerUnit ?? 1}`;
+        if (sig === lastOsmOverlayOriginSig && osmOverlayGroup.children.length > 0) return;
+
+        disposeOsmOverlayChildren();
+        const buckets: Record<'a' | 'c' | 'l' | 'r', number[]> = { a: [], c: [], l: [], r: [] };
+        const tierY: Record<'a' | 'c' | 'l' | 'r', number> = { a: 1.35, c: 1.25, l: 1.15, r: 1.45 };
+
+        for (const poly of OSM_AL_NAHDA_POLYLINES) {
+          const arr = buckets[poly.t];
+          const py = tierY[poly.t];
+          let prev: { x: number; z: number } | null = null;
+          for (const [lat, lng] of poly.p) {
+            const w = geoToWorld({ lat, lng, elevation: origin.elevationMeters }, origin);
+            if (prev) {
+              arr.push(prev.x, py, prev.z, w.x, py, w.z);
+            }
+            prev = w;
+          }
+        }
+
+        // Also draw double target rings + beacons around all 7 OSM roundabout anchors for instant Map View alignment checks
+        const ringSegs = 32;
+        const outerRingR = 13.5;
+        const innerRingR = 7.2;
+        for (const anchor of OSM_ROUNDABOUT_ANCHORS) {
+          const w = geoToWorld(
+            { lat: anchor.lat, lng: anchor.lng, elevation: origin.elevationMeters },
+            origin,
+          );
+          for (let i = 0; i < ringSegs; i++) {
+            const a0 = (i / ringSegs) * Math.PI * 2;
+            const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+            buckets.r.push(
+              w.x + Math.cos(a0) * outerRingR,
+              1.75,
+              w.z + Math.sin(a0) * outerRingR,
+              w.x + Math.cos(a1) * outerRingR,
+              1.75,
+              w.z + Math.sin(a1) * outerRingR,
+            );
+            buckets.r.push(
+              w.x + Math.cos(a0) * innerRingR,
+              1.75,
+              w.z + Math.sin(a0) * innerRingR,
+              w.x + Math.cos(a1) * innerRingR,
+              1.75,
+              w.z + Math.sin(a1) * innerRingR,
+            );
+          }
+          // Crosshair + subtle vertical alignment beacon
+          buckets.r.push(w.x - 5.5, 1.75, w.z, w.x + 5.5, 1.75, w.z);
+          buckets.r.push(w.x, 1.75, w.z - 5.5, w.x, 1.75, w.z + 5.5);
+          buckets.r.push(w.x, 1.75, w.z, w.x, 14.0, w.z);
+        }
+
+        const matByTier: Record<'a' | 'c' | 'l' | 'r', THREE.LineBasicMaterial> = {
+          a: osmArterialMat,
+          c: osmCollectorMat,
+          l: osmLocalMat,
+          r: osmRoundaboutMat,
+        };
+        for (const tier of ['l', 'c', 'a', 'r'] as const) {
+          const coords = buckets[tier];
+          if (coords.length === 0) continue;
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+          const segs = new THREE.LineSegments(geo, matByTier[tier]);
+          segs.frustumCulled = false;
+          segs.renderOrder = 8;
+          osmOverlayGroup.add(segs);
+        }
+        lastOsmOverlayOriginSig = sig;
+      }
+
+      function hideCorridorVisuals() {
+        for (const m of corridorHandleMeshes) m.visible = false;
+        corridorCenterLine.visible = false;
+        corridorPinLines.visible = false;
+      }
+
       function updateCurvedVisuals(
-        spec: EditableCurvedRoadSpec,
+        spec: Pick<EditableCurvedRoadSpec, 'p0' | 'p1' | 'p2' | 'p3' | 'elevationY'> & {
+          id?: string;
+          customCurve?: boolean;
+        },
         activePointIndex: 0 | 1 | 2 | 3,
         skipIndex = -1,
       ) {
+        hideCorridorVisuals();
         const pts = [spec.p0, spec.p1, spec.p2, spec.p3];
         const elevationY = spec.elevationY;
         const y = elevationY + ROAD_HANDLE_Y_OFFSET;
@@ -673,6 +859,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         elevationY: number,
         skipHandlePos = false,
       ) {
+        hideCorridorVisuals();
         for (const m of curvedHandleMeshes) m.visible = false;
         hullLine.visible = false;
         pinLines.visible = false;
@@ -699,6 +886,69 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         stripOutlineLine.visible = true;
       }
 
+      function updateCorridorVisuals(
+        startPt: { x: number; z: number },
+        centerPt: { x: number; z: number },
+        endPt: { x: number; z: number },
+        width: number,
+        elevationY: number,
+        activeHandle: StraightCorridorHandle,
+        skipActivePos = false,
+      ) {
+        for (const m of curvedHandleMeshes) m.visible = false;
+        hullLine.visible = false;
+        pinLines.visible = false;
+        curveHighlightLine.visible = false;
+        straightHandleMesh.visible = false;
+        roundaboutHandleMesh.visible = false;
+        rbRingLine.visible = false;
+
+        const pts = [startPt, centerPt, endPt];
+        const y = elevationY + ROAD_HANDLE_Y_OFFSET;
+        const activeIdx = CORRIDOR_HANDLES.indexOf(activeHandle);
+        const pinAttr = corridorPinGeo.getAttribute('position') as THREE.BufferAttribute;
+
+        for (let i = 0; i < 3; i++) {
+          const m = corridorHandleMeshes[i];
+          m.visible = true;
+          if (!(skipActivePos && i === activeIdx)) {
+            m.position.set(pts[i].x, y, pts[i].z);
+          }
+          const isAct = i === activeIdx;
+          m.material = isAct
+            ? handleActiveMat
+            : i === 1
+              ? handleControlMat
+              : handleEndpointMat;
+          m.scale.setScalar(isAct ? 1.24 : 1.0);
+          pinAttr.setXYZ(i * 2, m.position.x, elevationY, m.position.z);
+          pinAttr.setXYZ(i * 2 + 1, m.position.x, m.position.y, m.position.z);
+        }
+        pinAttr.needsUpdate = true;
+        corridorPinLines.visible = true;
+
+        const oy = elevationY + 0.38;
+        const cAttr = corridorCenterGeo.getAttribute('position') as THREE.BufferAttribute;
+        cAttr.setXYZ(0, startPt.x, oy, startPt.z);
+        cAttr.setXYZ(1, endPt.x, oy, endPt.z);
+        cAttr.needsUpdate = true;
+        corridorCenterLine.visible = true;
+
+        const dx = endPt.x - startPt.x;
+        const dz = endPt.z - startPt.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const nx = (-dz / len) * (width * 0.5);
+        const nz = (dx / len) * (width * 0.5);
+        const attr = stripOutlineGeo.getAttribute('position') as THREE.BufferAttribute;
+        attr.setXYZ(0, startPt.x - nx, oy, startPt.z - nz);
+        attr.setXYZ(1, endPt.x - nx, oy, endPt.z - nz);
+        attr.setXYZ(2, endPt.x + nx, oy, endPt.z + nz);
+        attr.setXYZ(3, startPt.x + nx, oy, startPt.z + nz);
+        attr.setXYZ(4, startPt.x - nx, oy, startPt.z - nz);
+        attr.needsUpdate = true;
+        stripOutlineLine.visible = true;
+      }
+
       function updateRoundaboutVisuals(
         x: number,
         z: number,
@@ -706,6 +956,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         elevationY: number,
         skipHandlePos = false,
       ) {
+        hideCorridorVisuals();
         for (const m of curvedHandleMeshes) m.visible = false;
         hullLine.visible = false;
         pinLines.visible = false;
@@ -1003,6 +1254,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const done = () => {
             renderBusy = false;
             if (disposed) return;
+            const prevCount = Number(container?.getAttribute('data-render-count') ?? '0');
+            container?.setAttribute('data-render-count', String(prevCount + 1));
             if (renderDirty || needsMore || (!isSoftwareGl && dampingActive)) {
               requestRender();
             }
@@ -1052,6 +1305,49 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
       };
 
+      const buildRoadOverridesPayload = (
+        state: Pick<
+          SceneEditorState,
+          | 'curvedRoads'
+          | 'straightStrips'
+          | 'roundabouts'
+          | 'gridCorridors'
+          | 'osmCurvedRoads'
+          | 'alignedRoads'
+          | 'divider19aStyle'
+        >,
+      ) => ({
+        curvedRoads: state.curvedRoads,
+        straightStrips: state.straightStrips,
+        roundabouts: state.roundabouts,
+        gridCorridors: state.gridCorridors,
+        osmCurvedRoads: state.osmCurvedRoads,
+        alignedRoads: state.alignedRoads,
+        divider19aStyle: state.divider19aStyle,
+      });
+
+      const computeRoadSignature = (
+        state: Pick<
+          SceneEditorState,
+          | 'curvedRoads'
+          | 'straightStrips'
+          | 'roundabouts'
+          | 'gridCorridors'
+          | 'osmCurvedRoads'
+          | 'alignedRoads'
+          | 'divider19aStyle'
+        >,
+      ) =>
+        JSON.stringify({
+          c: state.curvedRoads,
+          s: state.straightStrips,
+          r: state.roundabouts,
+          g: state.gridCorridors,
+          o: state.osmCurvedRoads,
+          a: state.alignedRoads,
+          d: state.divider19aStyle,
+        });
+
       // Emit gizmo transform or road handle changes to React & live Three.js road builder
       function emitActiveGizmoState(commit: boolean) {
         if (!editModeRef.current) return;
@@ -1087,51 +1383,127 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             z: Number(attached.position.z.toFixed(2)),
           };
           const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
-          const key = (`p${ptIdx}` as 'p0' | 'p1' | 'p2' | 'p3');
+          const key = `p${ptIdx}` as 'p0' | 'p1' | 'p2' | 'p3';
           const nextSpec = {
             ...spec,
             customCurve: spec.id === 'street_33' ? true : spec.customCurve,
             elevationY: nextElev,
             [key]: nextPt,
           };
-          const nextCurved = { ...state.curvedRoads, [spec.id]: nextSpec };
-          const nextOverrides = {
-            curvedRoads: nextCurved,
-            straightStrips: state.straightStrips,
-            roundabouts: state.roundabouts,
-            divider19aStyle: state.divider19aStyle,
+          const nextState = {
+            ...state,
+            curvedRoads: { ...state.curvedRoads, [spec.id]: nextSpec },
           };
-          const nextSig = JSON.stringify({
-            c: nextCurved,
-            s: state.straightStrips,
-            r: state.roundabouts,
-            d: state.divider19aStyle,
-          });
-          scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
+          scheduleRoadDragRebuild(
+            buildRoadOverridesPayload(nextState),
+            computeRoadSignature(nextState),
+            commit,
+          );
           updateCurvedVisuals(nextSpec, ptIdx, ptIdx);
           onGizmoCurvedPointChangeRef.current(roadTarget.id, ptIdx, nextPt, nextElev, commit);
+        } else if (roadTarget.kind === 'osm_curved') {
+          const spec = state.osmCurvedRoads[roadTarget.id];
+          if (!spec) return;
+          const ptIdx = roadTarget.pointIndex;
+          const nextPt = {
+            x: Number(attached.position.x.toFixed(2)),
+            z: Number(attached.position.z.toFixed(2)),
+          };
+          const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
+          const key = `p${ptIdx}` as 'p0' | 'p1' | 'p2' | 'p3';
+          const nextSpec: EditableOsmCurvedRoadSpec = {
+            ...spec,
+            elevationY: nextElev,
+            [key]: nextPt,
+          };
+          const nextState = {
+            ...state,
+            osmCurvedRoads: { ...state.osmCurvedRoads, [spec.id]: nextSpec },
+          };
+          scheduleRoadDragRebuild(
+            buildRoadOverridesPayload(nextState),
+            computeRoadSignature(nextState),
+            commit,
+          );
+          updateCurvedVisuals(nextSpec, ptIdx, ptIdx);
+          onGizmoOsmCurvedPointChangeRef.current(roadTarget.id, ptIdx, nextPt, nextElev, commit);
         } else if (roadTarget.kind === 'straight') {
           const strip = state.straightStrips[roadTarget.id];
           const nextX = Number(attached.position.x.toFixed(2));
           const nextZ = Number(attached.position.z.toFixed(2));
           const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
           const nextStrip = { ...strip, x: nextX, z: nextZ, elevationY: nextElev };
-          const nextStrips = { ...state.straightStrips, [strip.id]: nextStrip };
-          const nextOverrides = {
-            curvedRoads: state.curvedRoads,
-            straightStrips: nextStrips,
-            roundabouts: state.roundabouts,
-            divider19aStyle: state.divider19aStyle,
+          const nextState = {
+            ...state,
+            straightStrips: { ...state.straightStrips, [strip.id]: nextStrip },
           };
-          const nextSig = JSON.stringify({
-            c: state.curvedRoads,
-            s: nextStrips,
-            r: state.roundabouts,
-            d: state.divider19aStyle,
-          });
-          scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
+          scheduleRoadDragRebuild(
+            buildRoadOverridesPayload(nextState),
+            computeRoadSignature(nextState),
+            commit,
+          );
           updateStraightVisuals(nextX, nextZ, strip.length, strip.width, nextElev, true);
           onGizmoStraightStripChangeRef.current(roadTarget.id, nextX, nextZ, nextElev, commit);
+        } else if (roadTarget.kind === 'corridor') {
+          const spec = state.gridCorridors[roadTarget.id];
+          if (!spec) return;
+          const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
+          const nextSpec = applyGridCorridorHandleDrag(
+            spec,
+            roadTarget.handle,
+            attached.position.x,
+            attached.position.z,
+            nextElev,
+          );
+          const nextState = {
+            ...state,
+            gridCorridors: { ...state.gridCorridors, [spec.id]: nextSpec },
+          };
+          scheduleRoadDragRebuild(
+            buildRoadOverridesPayload(nextState),
+            computeRoadSignature(nextState),
+            commit,
+          );
+          updateCorridorVisuals(
+            getGridCorridorWorldPoint(nextSpec, 'start'),
+            getGridCorridorWorldPoint(nextSpec, 'center'),
+            getGridCorridorWorldPoint(nextSpec, 'end'),
+            nextSpec.width,
+            nextSpec.elevationY,
+            roadTarget.handle,
+            true,
+          );
+          onGizmoGridCorridorChangeRef.current(spec.id, nextSpec, commit);
+        } else if (roadTarget.kind === 'aligned') {
+          const spec = state.alignedRoads[roadTarget.id];
+          if (!spec) return;
+          const nextElev = Number((attached.position.y - ROAD_HANDLE_Y_OFFSET).toFixed(2));
+          const nextSpec = applyAlignedRoadHandleDrag(
+            spec,
+            roadTarget.handle,
+            attached.position.x,
+            attached.position.z,
+            nextElev,
+          );
+          const nextState = {
+            ...state,
+            alignedRoads: { ...state.alignedRoads, [spec.id]: nextSpec },
+          };
+          scheduleRoadDragRebuild(
+            buildRoadOverridesPayload(nextState),
+            computeRoadSignature(nextState),
+            commit,
+          );
+          updateCorridorVisuals(
+            getAlignedRoadWorldPoint(nextSpec, 'start'),
+            getAlignedRoadWorldPoint(nextSpec, 'center'),
+            getAlignedRoadWorldPoint(nextSpec, 'end'),
+            nextSpec.width,
+            nextSpec.elevationY,
+            roadTarget.handle,
+            true,
+          );
+          onGizmoAlignedRoadChangeRef.current(spec.id, nextSpec, commit);
         } else {
           const rb = state.roundabouts.find((item) => item.id === roadTarget.id);
           if (!rb) return;
@@ -1141,19 +1513,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const nextRoundabouts = state.roundabouts.map((item) =>
             item.id === rb.id ? { ...item, x: nextX, z: nextZ, elevationY: nextElev } : item,
           );
-          const nextOverrides = {
-            curvedRoads: state.curvedRoads,
-            straightStrips: state.straightStrips,
+          const nextState = {
+            ...state,
             roundabouts: nextRoundabouts,
-            divider19aStyle: state.divider19aStyle,
           };
-          const nextSig = JSON.stringify({
-            c: state.curvedRoads,
-            s: state.straightStrips,
-            r: nextRoundabouts,
-            d: state.divider19aStyle,
-          });
-          scheduleRoadDragRebuild(nextOverrides, nextSig, commit);
+          scheduleRoadDragRebuild(
+            buildRoadOverridesPayload(nextState),
+            computeRoadSignature(nextState),
+            commit,
+          );
           updateRoundaboutVisuals(nextX, nextZ, rb.outerRadius, nextElev, true);
           onGizmoRoundaboutChangeRef.current(rb.id, nextX, nextZ, nextElev, commit);
         }
@@ -1203,7 +1571,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         gMode: GizmoMode,
         selObjId: string | null,
         selRoad: SelectedRoadTarget,
+        osmVisible: boolean,
       ) {
+        // 0. Sync live 3D OpenStreetMap reference overlay (independent of Edit Mode so user can compare anytime)
+        syncOsmOverlay(osmVisible, state.geoOrigin);
+
         // 1. Apply object transform overrides to all editable objects (skip currently dragged object)
         let anyTransformChanged = false;
         const draggedObj = transformControls.dragging ? transformControls.object : null;
@@ -1227,19 +1599,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         streetColliders = buildStreetCollidersWithOverrides(state.objectTransforms);
 
         // 2. Rebuild road & sidewalk network only if road geometry, roundabouts, or divider overrides changed
-        const nextRoadSig = JSON.stringify({
-          c: state.curvedRoads,
-          s: state.straightStrips,
-          r: state.roundabouts,
-          d: state.divider19aStyle,
-        });
+        const nextRoadSig = computeRoadSignature(state);
         if (nextRoadSig !== lastRoadSignature && !transformControls.dragging) {
-          built.rebuildRoadNetwork({
-            curvedRoads: state.curvedRoads,
-            straightStrips: state.straightStrips,
-            roundabouts: state.roundabouts,
-            divider19aStyle: state.divider19aStyle,
-          });
+          built.rebuildRoadNetwork(buildRoadOverridesPayload(state));
           lastRoadSignature = nextRoadSig;
           charState = { ...charState, y: sampleWalkableGroundY(charState.x, charState.z) };
           syncCharacterTransform();
@@ -1295,6 +1657,21 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             if (transformControls.object !== activeHandle) {
               transformControls.attach(activeHandle);
             }
+          } else if (selRoad.kind === 'osm_curved') {
+            const spec = state.osmCurvedRoads[selRoad.id];
+            if (spec) {
+              const activeHandle = curvedHandleMeshes[selRoad.pointIndex];
+              const skipIdx =
+                transformControls.dragging && transformControls.object === activeHandle
+                  ? selRoad.pointIndex
+                  : -1;
+              updateCurvedVisuals(spec, selRoad.pointIndex, skipIdx);
+              if (transformControls.object !== activeHandle) {
+                transformControls.attach(activeHandle);
+              }
+            } else {
+              transformControls.detach();
+            }
           } else if (selRoad.kind === 'straight') {
             const strip = state.straightStrips[selRoad.id];
             const skipPos = transformControls.dragging && transformControls.object === straightHandleMesh;
@@ -1308,6 +1685,50 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             );
             if (transformControls.object !== straightHandleMesh) {
               transformControls.attach(straightHandleMesh);
+            }
+          } else if (selRoad.kind === 'corridor') {
+            const spec = state.gridCorridors[selRoad.id];
+            if (spec) {
+              const hIdx = CORRIDOR_HANDLES.indexOf(selRoad.handle);
+              const activeHandle = corridorHandleMeshes[hIdx];
+              const skipPos = transformControls.dragging && transformControls.object === activeHandle;
+              updateCorridorVisuals(
+                getGridCorridorWorldPoint(spec, 'start'),
+                getGridCorridorWorldPoint(spec, 'center'),
+                getGridCorridorWorldPoint(spec, 'end'),
+                spec.width,
+                spec.elevationY,
+                selRoad.handle,
+                skipPos,
+              );
+              if (transformControls.object !== activeHandle) {
+                transformControls.attach(activeHandle);
+              }
+            } else {
+              hideCorridorVisuals();
+              transformControls.detach();
+            }
+          } else if (selRoad.kind === 'aligned') {
+            const spec = state.alignedRoads[selRoad.id];
+            if (spec) {
+              const hIdx = CORRIDOR_HANDLES.indexOf(selRoad.handle);
+              const activeHandle = corridorHandleMeshes[hIdx];
+              const skipPos = transformControls.dragging && transformControls.object === activeHandle;
+              updateCorridorVisuals(
+                getAlignedRoadWorldPoint(spec, 'start'),
+                getAlignedRoadWorldPoint(spec, 'center'),
+                getAlignedRoadWorldPoint(spec, 'end'),
+                spec.width,
+                spec.elevationY,
+                selRoad.handle,
+                skipPos,
+              );
+              if (transformControls.object !== activeHandle) {
+                transformControls.attach(activeHandle);
+              }
+            } else {
+              hideCorridorVisuals();
+              transformControls.detach();
             }
           } else {
             const rb = state.roundabouts.find((item) => item.id === selRoad.id);
@@ -1412,11 +1833,36 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             const dist = Math.max(42, Math.min(98, span * 0.56));
             _camGoalTarget.set(midX, spec.elevationY + 1, midZ);
             _camGoalPos.set(midX - dist * 0.45, Math.max(38, dist * 0.68), midZ + dist * 0.72);
+          } else if (target.kind === 'osm_curved') {
+            const spec = state.osmCurvedRoads[target.id];
+            if (!spec) return;
+            const midX = (spec.p0.x + spec.p1.x + spec.p2.x + spec.p3.x) * 0.25;
+            const midZ = (spec.p0.z + spec.p1.z + spec.p2.z + spec.p3.z) * 0.25;
+            const span = Math.hypot(spec.p3.x - spec.p0.x, spec.p3.z - spec.p0.z);
+            const dist = Math.max(42, Math.min(130, span * 0.56));
+            _camGoalTarget.set(midX, spec.elevationY + 1, midZ);
+            _camGoalPos.set(midX - dist * 0.45, Math.max(38, dist * 0.72), midZ + dist * 0.72);
           } else if (target.kind === 'straight') {
             const strip = state.straightStrips[target.id];
             const dist = Math.max(36, Math.min(84, strip.length * 0.52));
             _camGoalTarget.set(strip.x, strip.elevationY + 0.5, strip.z);
             _camGoalPos.set(strip.x, Math.max(32, dist * 0.65), strip.z + dist * 0.75);
+          } else if (target.kind === 'corridor') {
+            const spec = state.gridCorridors[target.id];
+            if (!spec) return;
+            const pt = getGridCorridorWorldPoint(spec, target.handle);
+            const span = Math.abs(spec.end - spec.start);
+            const dist = Math.max(42, Math.min(135, span * 0.45));
+            _camGoalTarget.set(pt.x, spec.elevationY + 0.5, pt.z);
+            _camGoalPos.set(pt.x - dist * 0.35, Math.max(38, dist * 0.75), pt.z + dist * 0.65);
+          } else if (target.kind === 'aligned') {
+            const spec = state.alignedRoads[target.id];
+            if (!spec) return;
+            const pt = getAlignedRoadWorldPoint(spec, target.handle);
+            const span = Math.abs(spec.end - spec.start);
+            const dist = Math.max(44, Math.min(145, span * 0.42));
+            _camGoalTarget.set(pt.x, spec.elevationY + 0.5, pt.z);
+            _camGoalPos.set(pt.x - dist * 0.35, Math.max(40, dist * 0.75), pt.z + dist * 0.65);
           } else {
             const rb = state.roundabouts.find((item) => item.id === target.id);
             if (!rb) return;
@@ -1464,6 +1910,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         gizmoModeRef.current,
         selectedObjectIdRef.current,
         selectedRoadTargetRef.current,
+        showOsmOverlayRef.current,
       );
 
       // Pointer click-to-select buildings/props/road-handles (ignores orbit & gizmo drags)
@@ -1489,6 +1936,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           if (editorTabRef.current === 'roads') {
             const visibleHandles = [
               ...curvedHandleMeshes,
+              ...corridorHandleMeshes,
               straightHandleMesh,
               roundaboutHandleMesh,
             ].filter((m) => m.visible);
@@ -1503,6 +1951,20 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
                     id: cur.id,
                     pointIndex: hitMesh.userData.pointIndex as 0 | 1 | 2 | 3,
                   });
+                } else if (cur.kind === 'osm_curved') {
+                  onSelectRoadTargetRef.current({
+                    kind: 'osm_curved',
+                    id: cur.id,
+                    pointIndex: hitMesh.userData.pointIndex as 0 | 1 | 2 | 3,
+                  });
+                }
+              } else if (hitMesh.userData.roadHandleKind === 'corridor') {
+                const cur = selectedRoadTargetRef.current;
+                const handle = hitMesh.userData.corridorHandle as StraightCorridorHandle;
+                if (cur.kind === 'corridor') {
+                  onSelectRoadTargetRef.current({ kind: 'corridor', id: cur.id, handle });
+                } else if (cur.kind === 'aligned') {
+                  onSelectRoadTargetRef.current({ kind: 'aligned', id: cur.id, handle });
                 }
               }
               return;
@@ -1660,8 +2122,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         stripOutlineMat.dispose();
         curveHighlightGeo.dispose();
         curveHighlightMat.dispose();
+        corridorCenterGeo.dispose();
+        corridorCenterMat.dispose();
+        corridorPinGeo.dispose();
         rbRingGeo.dispose();
         rbRingMat.dispose();
+        disposeOsmOverlayChildren();
+        osmArterialMat.dispose();
+        osmCollectorMat.dispose();
+        osmLocalMat.dispose();
+        osmRoundaboutMat.dispose();
 
         skyGeo.dispose();
         skyMat.dispose();
@@ -1684,6 +2154,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         data-walk-mode={walkMode ? 'active' : 'orbit'}
         data-edit-mode={editMode ? editorTab : 'off'}
         data-selected-road={`${selectedRoadTarget.kind}:${selectedRoadTarget.id}`}
+        data-osm-overlay={showOsmOverlay ? 'on' : 'off'}
       >
         <div
           ref={mountRef}

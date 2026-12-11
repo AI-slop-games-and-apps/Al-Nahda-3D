@@ -191,17 +191,17 @@ test('computeRoundaboutCarving automatically carves asphalt, sidewalks, and medi
 
 test('roundabout duplicate, delete, and editor state serialization round-trip cleanly with legacy backwards compatibility', () => {
   const defaults = createDefaultRoundabouts();
-  assert.equal(defaults.length, 2);
+  assert.equal(defaults.length, 8);
 
   const dup = duplicateRoundaboutSpec(defaults, defaults[0].id);
-  assert.equal(dup.nextList.length, 3);
+  assert.equal(dup.nextList.length, 9);
   assert.ok(dup.created);
   assert.notEqual(dup.created.id, defaults[0].id);
   assert.ok(dup.created.label.includes('#2'));
   assert.ok(dup.created.id.includes('_copy_'));
 
   const afterDel = deleteRoundaboutSpec(dup.nextList, dup.created.id);
-  assert.equal(afterDel.length, 2);
+  assert.equal(afterDel.length, 8);
   assert.ok(!afterDel.some((r) => r.id === dup.created?.id));
 
   // Round-trip full state with custom divider19aStyle and duplicated roundabout
@@ -210,7 +210,7 @@ test('roundabout duplicate, delete, and editor state serialization round-trip cl
   state.divider19aStyle = 'sand_only';
   const restored = parseEditorState(JSON.stringify(state));
   assert.ok(restored);
-  assert.equal(restored.roundabouts.length, 3);
+  assert.equal(restored.roundabouts.length, 9);
   assert.equal(restored.divider19aStyle, 'sand_only');
 
   // Backwards compatibility: legacy saved JSON without roundabouts or divider19aStyle still loads defaults
@@ -223,7 +223,7 @@ test('roundabout duplicate, delete, and editor state serialization round-trip cl
   });
   const migrated = parseEditorState(legacyPayload);
   assert.ok(migrated);
-  assert.equal(migrated.roundabouts.length, 2);
+  assert.equal(migrated.roundabouts.length, 8);
   assert.equal(migrated.divider19aStyle, 'landscaped');
 });
 

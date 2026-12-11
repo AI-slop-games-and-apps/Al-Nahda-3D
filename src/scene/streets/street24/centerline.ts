@@ -10,3 +10,17 @@ export function street24LocalToWorld(u: number, v: number): { x: number; z: numb
     z: Number((-58.5 - u * sin + v * cos).toFixed(2)),
   };
 }
+
+/**
+ * Inverse of street24LocalToWorld: converts world XZ coordinates into local Street 24 (u, v).
+ */
+export function worldToStreet24Local(x: number, z: number): { u: number; v: number } {
+  const cos = Math.cos(-0.26);
+  const sin = Math.sin(-0.26);
+  const dx = x - 52;
+  const dz = z + 58.5;
+  return {
+    u: dx * cos - dz * sin,
+    v: dx * sin + dz * cos,
+  };
+}

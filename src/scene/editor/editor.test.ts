@@ -135,3 +135,75 @@ test('summarizeSceneEdits detects object, road, roundabout, divider, and geo edi
   assert.equal(summarizeSceneEdits(restored).totalCount, 0);
 });
 
+test('OpenStreetMap coordinate alignment, Procrustes calibration, and all-roads serialization work accurately', async () => {
+  const {
+    OSM_AL_NAHDA_POLYLINES,
+    OSM_ROUNDABOUT_ANCHORS,
+    computeOsmAlignmentMetrics,
+    findNearestOsmCorridorCoord,
+    getOsmProjectedRoundaboutTarget,
+    solveOsmGeoOriginAlignment,
+  } = await import('./osmRoadReference');
+
+  assert.ok(
+    DEFAULT_GEO_ORIGIN.metersPerUnit && DEFAULT_GEO_ORIGIN.metersPerUnit > 1.5 && DEFAULT_GEO_ORIGIN.metersPerUnit < 1.9,
+    `Expected OSM-calibrated metersPerUnit (~1.69), got ${DEFAULT_GEO_ORIGIN.metersPerUnit}`,
+  );
+  assert.ok(OSM_AL_NAHDA_POLYLINES.length >= 250, 'Expected embedded Al Nahda 2 OSM road polylines');
+  assert.equal(OSM_ROUNDABOUT_ANCHORS.length, 7);
+
+  const state = createDefaultEditorState();
+  assert.equal(state.roundabouts.length, 8, 'All 8 roundabouts must be editable by default');
+  assert.ok(Object.keys(state.gridCorridors).length >= 40, 'All neighborhood grid corridors must be editable');
+  assert.ok(Object.keys(state.osmCurvedRoads).length >= 20, 'All OSM & arterial curved roads must be editable');
+  assert.ok(Object.keys(state.alignedRoads).length >= 9, 'All Street 24 & Amman West roads must be editable');
+
+  const metrics = computeOsmAlignmentMetrics(state.roundabouts, state.geoOrigin);
+  assert.equal(metrics.matchedCount, 7);
+  assert.ok(
+    metrics.rmsWorldUnits < 32,
+    `Expected OSM calibrated RMS < 32 world units across 1.3km neighborhood, got ${metrics.rmsWorldUnits.toFixed(1)}`,
+  );
+
+  // Starting from a distorted origin (1.0 m/u, 0 yaw), Auto-Calibrate recovers optimal alignment
+  const distortedOrigin = {
+    lat: 25.29,
+    lng: 55.37,
+    elevationMeters: 6,
+    northYawRad: 0,
+    metersPerUnit: 1.0,
+  };
+  const beforeDistorted = computeOsmAlignmentMetrics(state.roundabouts, distortedOrigin);
+  const solved = solveOsmGeoOriginAlignment(state.roundabouts, distortedOrigin);
+  const afterSolved = computeOsmAlignmentMetrics(state.roundabouts, solved);
+  assert.ok(
+    afterSolved.rmsWorldUnits < beforeDistorted.rmsWorldUnits * 0.25,
+    `Expected auto-calibration to slash RMS (${beforeDistorted.rmsWorldUnits.toFixed(1)} -> ${afterSolved.rmsWorldUnits.toFixed(1)})`,
+  );
+
+  // Snap target for matched roundabout and corridor
+  const rbTarget = getOsmProjectedRoundaboutTarget('rb_19a_mid', state.geoOrigin);
+  assert.ok(rbTarget && Number.isFinite(rbTarget.x) && Number.isFinite(rbTarget.z));
+  const snapped204 = findNearestOsmCorridorCoord(state.gridCorridors.s204_rd, state.geoOrigin, 40);
+  assert.ok(snapped204 !== null && Number.isFinite(snapped204));
+
+  // Verify persistence & edit counting for gridCorridors, osmCurvedRoads, alignedRoads, and metersPerUnit
+  state.gridCorridors.s204_rd.width = 24.5;
+  state.osmCurvedRoads.wz_branch_road.p1 = { x: 221, z: -8 };
+  state.alignedRoads.s24_main.width = 15.0;
+  state.geoOrigin = { ...state.geoOrigin, metersPerUnit: 1.75 };
+
+  const summary = summarizeSceneEdits(state);
+  assert.equal(summary.roadCount, 3);
+  assert.equal(summary.geoOriginEdited, true);
+  assert.equal(summary.totalCount, 4);
+
+  const parsed = parseEditorState(JSON.stringify(state));
+  assert.ok(parsed);
+  assert.equal(parsed.gridCorridors.s204_rd.width, 24.5);
+  assert.deepEqual(parsed.osmCurvedRoads.wz_branch_road.p1, { x: 221, z: -8 });
+  assert.equal(parsed.alignedRoads.s24_main.width, 15.0);
+  assert.equal(parsed.geoOrigin.metersPerUnit, 1.75);
+});
+
+

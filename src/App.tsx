@@ -20,8 +20,11 @@ import {
   EDITOR_STORAGE_KEY,
   applyAssetTransformOverrides,
   cloneEditorState,
+  createDefaultAlignedRoads,
   createDefaultCurvedRoads,
   createDefaultEditorState,
+  createDefaultGridCorridors,
+  createDefaultOsmCurvedRoads,
   createDefaultRoundabouts,
   createDefaultStraightStrips,
   deleteRoundaboutSpec,
@@ -30,9 +33,12 @@ import {
   summarizeSceneEdits,
   type CoordDisplayMode,
   type DividerStyle,
+  type EditableAlignedRoadSpec,
   type EditableCurvedRoadId,
   type EditableCurvedRoadSpec,
+  type EditableGridCorridorSpec,
   type EditableObjectDescriptor,
+  type EditableOsmCurvedRoadSpec,
   type EditableRoundaboutSpec,
   type EditableSidewalkStripId,
   type EditableSidewalkStripSpec,
@@ -42,6 +48,11 @@ import {
   type SceneEditorState,
 } from './scene/editor/editorTypes';
 import { worldToGeo, type GeoOrigin } from './scene/editor/geoProjection';
+import {
+  findNearestOsmCorridorCoord,
+  getOsmProjectedRoundaboutTarget,
+  solveOsmGeoOriginAlignment,
+} from './scene/editor/osmRoadReference';
 
 type ActivePanel = 'none' | 'godot';
 
@@ -76,6 +87,7 @@ export default function App() {
   const [editorTab, setEditorTab] = useState<EditorTab>('objects');
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
   const [coordMode, setCoordMode] = useState<CoordDisplayMode>('meters');
+  const [showOsmOverlay, setShowOsmOverlay] = useState(false);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [selectedRoadTarget, setSelectedRoadTarget] = useState<SelectedRoadTarget>({
     kind: 'curved',
@@ -422,6 +434,94 @@ export default function App() {
     [],
   );
 
+  const handleGizmoOsmCurvedPointChange = useCallback(
+    (
+      id: string,
+      pointIndex: 0 | 1 | 2 | 3,
+      pt: { x: number; z: number },
+      elevationY: number,
+      commit: boolean,
+    ) => {
+      const ptKey = `p${pointIndex}` as 'p0' | 'p1' | 'p2' | 'p3';
+      setEditorState((prev) => {
+        const currRoad = prev.osmCurvedRoads[id];
+        if (!currRoad) return prev;
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const updated: SceneEditorState = {
+          ...prev,
+          osmCurvedRoads: {
+            ...prev.osmCurvedRoads,
+            [id]: {
+              ...currRoad,
+              elevationY,
+              [ptKey]: pt,
+            },
+          },
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleGizmoGridCorridorChange = useCallback(
+    (id: string, next: EditableGridCorridorSpec, commit: boolean) => {
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const updated: SceneEditorState = {
+          ...prev,
+          gridCorridors: {
+            ...prev.gridCorridors,
+            [id]: next,
+          },
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleGizmoAlignedRoadChange = useCallback(
+    (id: string, next: EditableAlignedRoadSpec, commit: boolean) => {
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const updated: SceneEditorState = {
+          ...prev,
+          alignedRoads: {
+            ...prev.alignedRoads,
+            [id]: next,
+          },
+        };
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
   const handleResetObject = useCallback(
     (id: string) => {
       applyEditorMutation((prev) => {
@@ -566,9 +666,156 @@ export default function App() {
     [applyEditorMutation],
   );
 
+  const handleUpdateGridCorridor = useCallback(
+    (id: string, next: EditableGridCorridorSpec, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          gridCorridors: {
+            ...prev.gridCorridors,
+            [id]: next,
+          },
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetGridCorridor = useCallback(
+    (id: string) => {
+      const defaults = createDefaultGridCorridors();
+      if (!defaults[id]) return;
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          gridCorridors: {
+            ...prev.gridCorridors,
+            [id]: defaults[id],
+          },
+        }),
+        true,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleUpdateOsmCurvedRoad = useCallback(
+    (id: string, next: EditableOsmCurvedRoadSpec, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          osmCurvedRoads: {
+            ...prev.osmCurvedRoads,
+            [id]: next,
+          },
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetOsmCurvedRoad = useCallback(
+    (id: string) => {
+      const defaults = createDefaultOsmCurvedRoads();
+      if (!defaults[id]) return;
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          osmCurvedRoads: {
+            ...prev.osmCurvedRoads,
+            [id]: defaults[id],
+          },
+        }),
+        true,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleUpdateAlignedRoad = useCallback(
+    (id: string, next: EditableAlignedRoadSpec, commitHistory = false) => {
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          alignedRoads: {
+            ...prev.alignedRoads,
+            [id]: next,
+          },
+        }),
+        commitHistory,
+      );
+    },
+    [applyEditorMutation],
+  );
+
+  const handleResetAlignedRoad = useCallback(
+    (id: string) => {
+      const defaults = createDefaultAlignedRoads();
+      if (!defaults[id]) return;
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          alignedRoads: {
+            ...prev.alignedRoads,
+            [id]: defaults[id],
+          },
+        }),
+        true,
+      );
+    },
+    [applyEditorMutation],
+  );
+
   const handleUpdateGeoOrigin = useCallback(
     (next: GeoOrigin) => {
       applyEditorMutation((prev) => ({ ...prev, geoOrigin: next }), false);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleAutoCalibrateGeoToOsm = useCallback(() => {
+    applyEditorMutation(
+      (prev) => ({
+        ...prev,
+        geoOrigin: solveOsmGeoOriginAlignment(prev.roundabouts, prev.geoOrigin),
+      }),
+      true,
+    );
+  }, [applyEditorMutation]);
+
+  const handleSnapRoundaboutToOsm = useCallback(
+    (roundaboutId: string) => {
+      applyEditorMutation((prev) => {
+        const target = getOsmProjectedRoundaboutTarget(roundaboutId, prev.geoOrigin);
+        if (!target) return prev;
+        return {
+          ...prev,
+          roundabouts: prev.roundabouts.map((rb) =>
+            rb.id === roundaboutId ? { ...rb, x: target.x, z: target.z } : rb,
+          ),
+        };
+      }, true);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleSnapGridCorridorToOsm = useCallback(
+    (corridorId: string) => {
+      applyEditorMutation((prev) => {
+        const spec = prev.gridCorridors[corridorId];
+        if (!spec) return prev;
+        const snappedCoord = findNearestOsmCorridorCoord(spec, prev.geoOrigin);
+        if (snappedCoord === null) return prev;
+        return {
+          ...prev,
+          gridCorridors: {
+            ...prev.gridCorridors,
+            [corridorId]: { ...spec, fixedCoord: snappedCoord },
+          },
+        };
+      }, true);
     },
     [applyEditorMutation],
   );
@@ -734,12 +981,16 @@ export default function App() {
           selectedObjectId={selectedObjectId}
           selectedRoadTarget={selectedRoadTarget}
           editorState={editorState}
+          showOsmOverlay={showOsmOverlay}
           onSelectAsset={setSelectedAssetId}
           onSelectEditableObject={handleSelectEditableObject}
           onSelectRoadTarget={handleSelectRoadTarget}
           onGizmoObjectChange={handleGizmoObjectChange}
           onGizmoCurvedPointChange={handleGizmoCurvedPointChange}
+          onGizmoOsmCurvedPointChange={handleGizmoOsmCurvedPointChange}
           onGizmoStraightStripChange={handleGizmoStraightStripChange}
+          onGizmoGridCorridorChange={handleGizmoGridCorridorChange}
+          onGizmoAlignedRoadChange={handleGizmoAlignedRoadChange}
           onGizmoRoundaboutChange={handleGizmoRoundaboutChange}
           onSceneReady={handleSceneReady}
         />
@@ -811,25 +1062,36 @@ export default function App() {
         editableDescriptors={editableDescriptors}
         selectedObjectId={selectedObjectId}
         selectedRoadTarget={selectedRoadTarget}
+        showOsmOverlay={showOsmOverlay}
         canUndo={pastStates.length > 0}
         canRedo={futureStates.length > 0}
         onClose={() => setEditMode(false)}
         onChangeTab={setEditorTab}
         onChangeGizmoMode={setGizmoMode}
         onChangeCoordMode={setCoordMode}
+        onToggleOsmOverlay={() => setShowOsmOverlay((v) => !v)}
+        onAutoCalibrateGeoToOsm={handleAutoCalibrateGeoToOsm}
+        onSnapRoundaboutToOsm={handleSnapRoundaboutToOsm}
+        onSnapGridCorridorToOsm={handleSnapGridCorridorToOsm}
         onSelectObject={handleSelectEditableObject}
         onUpdateObjectTransform={handleUpdateObjectTransform}
         onResetObject={handleResetObject}
         onSelectRoadTarget={handleSelectRoadTarget}
         onUpdateCurvedRoad={handleUpdateCurvedRoad}
+        onUpdateOsmCurvedRoad={handleUpdateOsmCurvedRoad}
         onUpdateStraightStrip={handleUpdateStraightStrip}
+        onUpdateGridCorridor={handleUpdateGridCorridor}
+        onUpdateAlignedRoad={handleUpdateAlignedRoad}
         onUpdateRoundabout={handleUpdateRoundabout}
         onDuplicateRoundabout={handleDuplicateRoundabout}
         onDeleteRoundabout={handleDeleteRoundabout}
         onResetRoundabouts={handleResetRoundabouts}
         onChangeDivider19aStyle={handleChangeDivider19aStyle}
         onResetCurvedRoad={handleResetCurvedRoad}
+        onResetOsmCurvedRoad={handleResetOsmCurvedRoad}
         onResetStraightStrip={handleResetStraightStrip}
+        onResetGridCorridor={handleResetGridCorridor}
+        onResetAlignedRoad={handleResetAlignedRoad}
         onUpdateGeoOrigin={handleUpdateGeoOrigin}
         onUndo={handleUndo}
         onRedo={handleRedo}

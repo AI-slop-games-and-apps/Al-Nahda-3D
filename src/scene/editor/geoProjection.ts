@@ -8,14 +8,19 @@ import type { Vec3 } from '../core/types';
  *   +Y = Elevation above local ground datum (meters)
  */
 export interface GeoOrigin {
-  /** Origin latitude in decimal degrees North (default: Al Nahda 2, Dubai ~25.2902°N) */
+  /** Origin latitude in decimal degrees North (calibrated to Al Nahda 2, Dubai OpenStreetMap) */
   lat: number;
-  /** Origin longitude in decimal degrees East (default: Al Nahda 2, Dubai ~55.3775°E) */
+  /** Origin longitude in decimal degrees East (calibrated to Al Nahda 2, Dubai OpenStreetMap) */
   lng: number;
   /** Ground datum elevation in meters above mean sea level (Dubai Al Nahda 2 ~6.0m ASL) */
   elevationMeters: number;
-  /** Optional clockwise yaw offset in radians from world -Z to true North */
+  /** Clockwise yaw offset in radians from world -Z to true North */
   northYawRad: number;
+  /**
+   * Real-world meters per 3D scene unit (defaults to 1.0 if omitted).
+   * Calibrated via Procrustes least-squares fit against live OpenStreetMap Al Nahda 2 roundabouts & landmarks.
+   */
+  metersPerUnit?: number;
 }
 
 export interface GeoPoint {
@@ -26,10 +31,11 @@ export interface GeoPoint {
 }
 
 export const DEFAULT_GEO_ORIGIN: GeoOrigin = {
-  lat: 25.295711,
-  lng: 55.378183,
+  lat: 25.295876,
+  lng: 55.378247,
   elevationMeters: 6.0,
-  northYawRad: 0.999,
+  northYawRad: 0.9596,
+  metersPerUnit: 1.7212,
 };
 
 /**
@@ -59,15 +65,16 @@ export function metersPerDegreeLng(latDeg: number): number {
 }
 
 /**
- * Converts local 3D world coordinates (meters, +X East, -Z North, +Y Up)
+ * Converts local 3D world coordinates (+X East, -Z North, +Y Up)
  * to WGS84 latitude, longitude, and elevation above sea level.
  */
 export function worldToGeo(pos: Vec3, origin: GeoOrigin = DEFAULT_GEO_ORIGIN): GeoPoint {
   const cosY = Math.cos(origin.northYawRad);
   const sinY = Math.sin(origin.northYawRad);
+  const scale = origin.metersPerUnit && origin.metersPerUnit > 0 ? origin.metersPerUnit : 1.0;
 
-  const eastMeters = pos.x * cosY + pos.z * sinY;
-  const northMeters = pos.x * sinY - pos.z * cosY;
+  const eastMeters = (pos.x * cosY + pos.z * sinY) * scale;
+  const northMeters = (pos.x * sinY - pos.z * cosY) * scale;
 
   const lat = origin.lat + northMeters / metersPerDegreeLat(origin.lat);
   const lng = origin.lng + eastMeters / metersPerDegreeLng(origin.lat);
@@ -78,7 +85,7 @@ export function worldToGeo(pos: Vec3, origin: GeoOrigin = DEFAULT_GEO_ORIGIN): G
 
 /**
  * Converts WGS84 latitude, longitude, and elevation (meters ASL)
- * back to local 3D scene coordinates (meters).
+ * back to local 3D scene coordinates.
  */
 export function geoToWorld(geo: GeoPoint, origin: GeoOrigin = DEFAULT_GEO_ORIGIN): Vec3 {
   const eastMeters = (geo.lng - origin.lng) * metersPerDegreeLng(origin.lat);
@@ -86,9 +93,10 @@ export function geoToWorld(geo: GeoPoint, origin: GeoOrigin = DEFAULT_GEO_ORIGIN
 
   const cosY = Math.cos(origin.northYawRad);
   const sinY = Math.sin(origin.northYawRad);
+  const invScale = 1 / (origin.metersPerUnit && origin.metersPerUnit > 0 ? origin.metersPerUnit : 1.0);
 
-  const x = eastMeters * cosY + northMeters * sinY;
-  const z = eastMeters * sinY - northMeters * cosY;
+  const x = (eastMeters * cosY + northMeters * sinY) * invScale;
+  const z = (eastMeters * sinY - northMeters * cosY) * invScale;
   const y = geo.elevation - origin.elevationMeters;
 
   return { x, y, z };
