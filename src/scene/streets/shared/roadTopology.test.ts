@@ -397,8 +397,8 @@ test('extended OpenStreetMap road grid (straight + curved) has zero building-foo
     assert.ok(migratedState);
     const migratedMid = migratedState.roundabouts.find((r) => r.id === 'rb_19a_mid');
     assert.ok(migratedMid);
-    assert.equal(migratedMid.x, -112.1);
-    assert.equal(migratedMid.z, 21.0);
+    assert.equal(migratedMid.x, -122.7);
+    assert.equal(migratedMid.z, 20.0);
   }
 
   // 2. Sharjah S 115 green roundabout stays cleanly separated across the border buffer from Amman St (zero overlap / ramps)
@@ -415,17 +415,26 @@ test('extended OpenStreetMap road grid (straight + curved) has zero building-foo
   assert.ok(STREET24_ASPHALT_SPAN.uMax <= 64.0 && STREET24_ASPHALT_SPAN.uMax >= 62.0);
   assert.ok(STREET24_ASPHALT_SPAN.uMin <= -511.0);
 
-  // 4. Street 26 terminates cleanly at 19A St East curb on the west (~-108, zero fake west extension)
-  //    and at Amman St Service Road T-junction on the east (~291.9), with zero fake south-of-26-St cross-cuts
+  // 4. Street 26 terminates cleanly at 19A St East curb on the west (~-118, zero fake west extension)
+  //    and at Amman St Service Road T-junction on the east (~286.3), with zero fake south-of-26-St cross-cuts
   const s26 = state.straightStrips.s26_road_main;
   const s26MinX = s26.x - s26.length * 0.5;
   const s26MaxX = s26.x + s26.length * 0.5;
-  assert.ok(s26MinX >= -112.0 && s26MinX <= -104.5, `Expected s26_road_main minX at 19A St East curb (~-108), got ${s26MinX}`);
-  assert.ok(s26MaxX <= 294.0 && s26MaxX >= 289.0, `Expected s26_road_main maxX at Amman Service Rd (~291.9), got ${s26MaxX}`);
+  assert.ok(s26MinX >= -122.0 && s26MinX <= -112.0, `Expected s26_road_main minX at angled 19A St (~-118), got ${s26MinX}`);
+  assert.ok(s26MaxX <= 290.0 && s26MaxX >= 283.0, `Expected s26_road_main maxX at tighter Amman Service Rd (~286.3), got ${s26MaxX}`);
   assert.equal(STREET26_SOUTH_JUNCTIONS.length, 0, 'No fake cross-streets may cut south out of Street 26 on OpenStreetMap');
 
+  // 4a. 19A St forms an authentic ~20–28 degree dogleg bend right at rb_19a_mid matching Google Maps & OpenStreetMap
+  const s19aNorth = sampleEditableRoad(state.curvedRoads.street_19a, 0.12);
+  const s19aSouth = sampleEditableRoad(state.curvedRoads.street_19a, 0.85);
+  const s19aBendDeg = ((s19aSouth.angleY - s19aNorth.angleY) * 180) / Math.PI;
+  assert.ok(
+    s19aBendDeg >= 20.0 && s19aBendDeg <= 30.0,
+    `Expected 19A St dogleg bend at rb_19a_mid to be 20..30 deg, got ${s19aBendDeg.toFixed(1)} deg`,
+  );
+
   // 4b. Amman St Service Road stays parallel (26.5..31.5m) inside Main Amman St (D97), continues seamlessly to 32 St,
-  //     and the West Zone curved branch road connects cleanly from Service Rd to Street 26 at x=224
+  //     and the compact West Zone curved branch road connects cleanly from Service Rd to Street 26 at x=238
   const {
     sampleAmmanEastCurve,
     sampleAmmanServiceSouthCurve,
@@ -454,9 +463,9 @@ test('extended OpenStreetMap road grid (straight + curved) has zero building-foo
 
   const branchStart = sampleWestZoneBranchCurve(0.0);
   const branchEnd = sampleWestZoneBranchCurve(1.0);
-  const svcAtBranch = sampleWestZoneServiceCurve(0.42);
+  const svcAtBranch = sampleWestZoneServiceCurve(0.60);
   assert.ok(Math.hypot(branchStart.x - svcAtBranch.x, branchStart.z - svcAtBranch.z) < 1.0);
-  assert.ok(Math.abs(branchEnd.x - 224.0) < 0.2 && Math.abs(branchEnd.z - 68.0) < 0.2);
+  assert.ok(Math.abs(branchEnd.x - 238.0) < 0.2 && Math.abs(branchEnd.z - 68.0) < 0.2);
 
   // 5. Every straight corridor AND curved OSM connector has ZERO asphalt overlap with any solid landmark or filler building
   const solidBuildings = STREET_ASSETS.filter(

@@ -5,7 +5,7 @@ import type { StreetAssetMeta } from '../../../core/types';
 
 import { street24LocalToWorld } from '../centerline';
 
-const C_CORNER_POS = street24LocalToWorld(-124.0, 23.6);
+const C_CORNER_POS = street24LocalToWorld(-122.0, 22.8);
 
 /**
  * Street 24 5-Story C-Shaped Corner Commercial Building.
@@ -24,7 +24,7 @@ export class Street24CCornerBuilding extends BaseBuilding {
       '5-story C-shaped sand-beige commercial-residential block between 31 St and 19A St with twin rounded blue-glass corner drums, central arched lobby, Gents Salon, Mobile & Computers, Grocery, Aigen Travels, and Smart Cut.',
     position: { x: C_CORNER_POS.x, y: 0, z: C_CORNER_POS.z },
     rotationY: -0.26,
-    bounds: { x: 32, y: 20.5, z: 22 },
+    bounds: { x: 27, y: 20.5, z: 22 },
     focusCamera: { x: -45.5, y: 3.8, z: -88.6 },
     focusTarget: { x: C_CORNER_POS.x, y: 7.4, z: C_CORNER_POS.z - 4.0 },
   };
@@ -46,7 +46,10 @@ export class Street24CCornerBuilding extends BaseBuilding {
     parent.add(g);
   }
 
-  protected build(group: THREE.Group, ctx: SceneBuildContext): void {
+  protected build(root: THREE.Group, ctx: SceneBuildContext): void {
+    const group = new THREE.Group();
+    group.scale.set(0.84, 1, 1);
+    root.add(group);
     const mats = ctx.materials;
 
     // Building-owned retail storefront signage

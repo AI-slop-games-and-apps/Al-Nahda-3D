@@ -176,7 +176,7 @@ test('pickRoadTargetAtPoint picks every newly editable district corridor, Street
   assert.ok(hitS24 && hitS24.kind === 'aligned' && hitS24.id === 's24_main', `Expected s24_main, got ${JSON.stringify(hitS24)}`);
 
   // OSM & Arterial curved roads: West Zone Branch, Amman D97 South, Sharjah Al Nahda
-  const hitWzBranch = pickRoadTargetAtPoint(219, 10, state);
+  const hitWzBranch = pickRoadTargetAtPoint(237, 34, state);
   assert.ok(hitWzBranch && hitWzBranch.kind === 'osm_curved' && hitWzBranch.id === 'wz_branch_road', `Expected wz_branch_road, got ${JSON.stringify(hitWzBranch)}`);
 
   const hitAmmanSouth = pickRoadTargetAtPoint(339, 320, state);

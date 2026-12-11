@@ -4,7 +4,7 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const TWIN_WORLD_POS = street24LocalToWorld(-123, -22);
+const TWIN_WORLD_POS = street24LocalToWorld(-104, -22);
 
 /**
  * Street 24 / Amman St Twin 12-Story Cream Curved-Crown Podium Towers + Open Sandy Parking Lot.

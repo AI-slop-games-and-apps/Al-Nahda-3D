@@ -68,13 +68,13 @@ test('east street centerline curves from NE bend south to South Avenue with unit
 test('Amman St East curve joins straight Main Amman St at u=90, v=-76 and curves smoothly south to meet straight Street 26', () => {
   const start = sampleAmmanEastCurve(0);
   const mid = sampleAmmanEastCurve(0.5);
-  const junction = sampleAmmanEastCurve(0.916);
+  const junction = sampleAmmanEastCurve(0.908);
   const end = sampleAmmanEastCurve(1);
 
   assert.equal(start.x, 158.5);
   assert.equal(start.z, -108.8);
   assert.ok(mid.x > start.x && mid.z > start.z);
-  assert.ok(Math.abs(junction.x - 320.2) < 1.5, `Expected Amman curve near x=320.2 at Street 26, got ${junction.x}`);
+  assert.ok(Math.abs(junction.x - 315.5) < 1.5, `Expected Amman curve near x=315.5 at Street 26, got ${junction.x}`);
   assert.ok(Math.abs(junction.z - 68) < 2.0, `Expected Amman curve near z=68 at Street 26, got ${junction.z}`);
   assert.ok(end.z > 90);
 
@@ -143,8 +143,8 @@ test('19A St divided boulevard centerline runs south from Street 24 past Street 
   const mid = sampleStreet19ACenterline(0.5);
   const end = sampleStreet19ACenterline(1);
 
-  assert.equal(start.x, -102.6);
-  assert.equal(start.z, -99.6);
+  assert.equal(start.x, -87.2);
+  assert.equal(start.z, -95.5);
   assert.equal(end.x, -114.5);
   assert.equal(end.z, 152.0);
   assert.ok(start.z < mid.z && mid.z < end.z);
@@ -412,8 +412,10 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   // Direct collision into Al Noor Building 2, Dar Al Sahil, Street 24 Twin Podium Towers, Tiger Tower, Nesto, Street 31 & 19A St buildings must be blocked
   assert.equal(isPositionBlocked(76.6, -76.8, colliders), true);
   assert.equal(isPositionBlocked(132.1, -63.6, colliders), true);
-  assert.equal(isPositionBlocked(-61.2, -111.4, colliders), true);
-  assert.equal(isPositionBlocked(-122.1, -127.6, colliders), true);
+  const twinPodiumPos = street24LocalToWorld(-104, -22);
+  const tigerPos = street24LocalToWorld(-170, -22);
+  assert.equal(isPositionBlocked(twinPodiumPos.x, twinPodiumPos.z, colliders), true);
+  assert.equal(isPositionBlocked(tigerPos.x, tigerPos.z, colliders), true);
   assert.equal(isPositionBlocked(-164.9, -137.9, colliders), true);
   assert.equal(isPositionBlocked(-44.2, -21.5, colliders), true);
   assert.equal(isPositionBlocked(-48.5, 2.0, colliders), true);

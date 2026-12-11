@@ -20,11 +20,11 @@ export class WestBoulevardBlocksBuilding extends BaseBuilding {
     category: 'building',
     summary:
       'West side of 19A St divided boulevard featuring the open sandy gravel corner lot, 5-story wide cream horizontal-window residential block, 11-story sand-taupe gridded tower behind it, and 12-story peach-cream corner tower.',
-    position: { x: -150.0, y: 0, z: 102.0 },
+    position: { x: -157.0, y: 0, z: 102.0 },
     rotationY: 0,
     bounds: { x: 34.0, y: 36.0, z: 62.0 },
-    focusCamera: { x: -108.0, y: 6.5, z: 48.0 },
-    focusTarget: { x: -146.0, y: 12.0, z: 102.0 },
+    focusCamera: { x: -115.0, y: 6.5, z: 48.0 },
+    focusTarget: { x: -153.0, y: 12.0, z: 102.0 },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {

@@ -93,8 +93,8 @@ export interface RoundaboutPlacementSpec {
 export const ROUNDABOUT_19A_25ST: RoundaboutPlacementSpec = {
   id: 'rb_19a_mid',
   label: '19A St × 12 St (6A St) Roundabout',
-  x: -112.1,
-  z: 21.0,
+  x: -122.7,
+  z: 20.0,
   outerRadius: 12.4,
   islandRadius: 6.2,
   approachFlareRadius: 3.2,
@@ -899,9 +899,9 @@ export const OSM_CURVED_CONNECTORS: readonly OsmCurvedRoadSpec[] = [
   {
     id: 's12_east_divided',
     label: '12 St / 6A St Divided Arterial (East Span)',
-    p0: { x: -112.1, z: 21.0 },
-    p1: { x: -168.0, z: 10.0 },
-    p2: { x: -226.0, z: -6.0 },
+    p0: { x: -122.7, z: 20.0 },
+    p1: { x: -176.0, z: 8.5 },
+    p2: { x: -230.0, z: -6.5 },
     p3: { x: -282.0, z: -18.0 },
     width: 14.8,
     sidewalkLeft: 3.8,

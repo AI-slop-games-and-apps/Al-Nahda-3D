@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-186, -22);
-const FOCUS_CAM = street24LocalToWorld(-156, -10);
-const FOCUS_TGT = street24LocalToWorld(-186, -22);
+const WORLD_POS = street24LocalToWorld(-170, -22);
+const FOCUS_CAM = street24LocalToWorld(-140, -10);
+const FOCUS_TGT = street24LocalToWorld(-170, -22);
 
 /**
  * Tiger Tower (Kerala Castle Restaurant / Jupiter Al Nahda Polyclinic / Al Manahool Pharmacy).

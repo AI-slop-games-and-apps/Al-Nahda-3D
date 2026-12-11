@@ -92,8 +92,8 @@ export function sampleInnerStreetCenterline(t: number): RoadSample {
 export function sampleWestZoneServiceCurve(t: number): RoadSample {
   const u = Math.max(0, Math.min(1, t));
   const p0 = { x: 150.8, z: -79.82 };
-  const p1 = { x: 230.0, z: -58.7 };
-  const p2 = { x: 287.0, z: -6.0 };
+  const p1 = { x: 201.5, z: -66.3 };
+  const p2 = { x: 271.0, z: 4.0 };
   const p3 = { x: 296.0, z: 98.0 };
 
   const evalPt = (s: number) => {
@@ -175,10 +175,10 @@ export function sampleAmmanServiceSouthCurve(t: number): RoadSample {
  */
 export function sampleWestZoneBranchCurve(t: number): RoadSample {
   const u = Math.max(0, Math.min(1, t));
-  const p0 = { x: 237.0, z: -35.0 };
-  const p1 = { x: 218.0, z: -10.0 };
-  const p2 = { x: 217.0, z: 28.0 };
-  const p3 = { x: 224.0, z: 68.0 };
+  const p0 = { x: 248.7, z: -1.3 };
+  const p1 = { x: 236.0, z: 20.0 };
+  const p2 = { x: 234.5, z: 44.0 };
+  const p3 = { x: 238.0, z: 68.0 };
 
   const evalPt = (s: number) => {
     const inv = 1 - s;
@@ -218,8 +218,8 @@ export function sampleWestZoneBranchCurve(t: number): RoadSample {
 export function sampleAmmanEastCurve(t: number): RoadSample {
   const u = Math.max(0, Math.min(1, t));
   const p0 = { x: 158.5, z: -108.8 };
-  const p1 = { x: 248.0, z: -85.0 };
-  const p2 = { x: 314.0, z: -24.0 };
+  const p1 = { x: 218.0, z: -93.0 };
+  const p2 = { x: 298.0, z: -14.0 };
   const p3 = { x: 324.0, z: 98.0 };
 
   const evalPt = (s: number) => {

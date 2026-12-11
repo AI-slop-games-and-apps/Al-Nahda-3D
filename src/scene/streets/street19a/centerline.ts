@@ -8,9 +8,9 @@ import type { RoadSample } from '../../core/types';
  */
 export function sampleStreet19ACenterline(t: number): RoadSample {
   const u = Math.max(0, Math.min(1, t));
-  const p0 = { x: -102.6, z: -99.6 };
-  const p1 = { x: -108.5, z: -32.0 };
-  const p2 = { x: -115.5, z: 45.0 };
+  const p0 = { x: -87.2, z: -95.5 };
+  const p1 = { x: -135.5, z: 18.0 };
+  const p2 = { x: -125.0, z: 24.0 };
   const p3 = { x: -114.5, z: 152.0 };
 
   const evalPt = (s: number) => {

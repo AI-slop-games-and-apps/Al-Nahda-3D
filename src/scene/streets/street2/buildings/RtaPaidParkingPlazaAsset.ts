@@ -23,6 +23,9 @@ export const DEWA_AL_REEM_WORLD = {
   z: 88.0,
 } as const;
 
+const OVAL_ORIGIN_X = 255.0;
+const OVAL_ORIGIN_Z = 41.0;
+
 export class RtaPaidParkingPlazaAsset extends BaseBuilding {
   readonly layer: SceneLayerName = 'infrastructure';
   readonly autoCollider = false;
@@ -34,10 +37,10 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     street: 'street2',
     category: 'infrastructure',
     summary:
-      'Oval Dubai RTA Paid Parking loop inside the Amman St Service Road / West Zone pocket, plus the paved Al Reem Building front parking forecourt, stepped two-block DEWA electrical substation, shade trees, and curbed delivery-bike bay outside Lucky SPA, Oxygen Fitness, and Ustad Hotel.',
-    position: { x: 254.0, y: 0, z: 26.0 },
+      'Compact oval Dubai RTA Paid Parking loop inside the Amman St Service Road / West Zone pocket, plus the paved Al Reem Building front parking forecourt, stepped two-block DEWA electrical substation, shade trees, and curbed delivery-bike bay outside Lucky SPA, Oxygen Fitness, and Ustad Hotel.',
+    position: { x: OVAL_ORIGIN_X, y: 0, z: OVAL_ORIGIN_Z },
     rotationY: 0,
-    bounds: { x: 34, y: 4.5, z: 42 },
+    bounds: { x: 20, y: 4.5, z: 24 },
     focusCamera: { x: 292.5, y: 3.4, z: 42.0 },
     focusTarget: { x: 263.5, y: 2.2, z: 88.0 },
   };
@@ -246,16 +249,16 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
       },
     });
 
-    // ==================== PART A: RTA PAID PARKING OVAL (TRIANGULAR POCKET NORTH OF STREET 26) ====================
-    // Centered at local (0, 0, 0) -> world (254.0, 0, 26.0), fitting cleanly between West Zone Branch Rd & Amman Service Rd.
-    group.add(this.makeStadiumSlab(ctx, 11.4, 5.2, 0.04, 0.0, mats.asphalt, true));
+    // ==================== PART A: COMPACT RTA PAID PARKING OVAL (NE POCKET NORTH OF STREET 26) ====================
+    // Centered at local (0, 0, 0) -> world (255.0, 0, 41.0), fitting cleanly inside the smaller NE pocket.
+    group.add(this.makeStadiumSlab(ctx, 5.4, 1.8, 0.04, 0.0, mats.asphalt, true));
     const northOpenAngle = Math.PI * 0.78;
     const southOpenAngle = -Math.PI * 0.78;
     group.add(
-      this.makeOpenOvalPerimeterBand(ctx, 11.35, 11.68, 5.2, 0.16, 0.0, mats.curbstone, northOpenAngle, southOpenAngle, true),
+      this.makeOpenOvalPerimeterBand(ctx, 5.35, 5.65, 1.8, 0.16, 0.0, mats.curbstone, northOpenAngle, southOpenAngle, true),
     );
     group.add(
-      this.makeOpenOvalPerimeterBand(ctx, 11.68, 13.4, 5.2, 0.15, 0.0, mats.brickSidewalk, northOpenAngle, southOpenAngle, true),
+      this.makeOpenOvalPerimeterBand(ctx, 5.65, 6.7, 1.8, 0.15, 0.0, mats.brickSidewalk, northOpenAngle, southOpenAngle, true),
     );
 
     const ownedGeos: THREE.BufferGeometry[] = [];
@@ -263,59 +266,48 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
       for (const g of ownedGeos) ctx.geometries.trackUnique(g);
     };
 
-    // Paved West (-X) driveway linking the RTA Paid Parking Oval seamlessly into the West Zone curved branch road (world x ≈ 221)
-    this.addBox(ctx, group, 22.0, 0.04, 11.4, mats.asphalt, -19.5, 0.022, 0.0, false);
-    for (let zi = -2; zi <= 2; zi++) {
-      this.addBox(ctx, group, 2.2, 0.016, 0.5, mats.roadMarkingWhite, -21.5, 0.048, zi * 1.6, false);
+    // Paved West (-X) driveway linking the compact RTA Paid Parking Oval seamlessly into the West Zone curved branch road (world x ≈ 236.5)
+    this.addBox(ctx, group, 15.0, 0.04, 6.4, mats.asphalt, -11.5, 0.022, 0.0, false);
+    for (let zi = -1; zi <= 1; zi++) {
+      this.addBox(ctx, group, 1.8, 0.016, 0.45, mats.roadMarkingWhite, -13.0, 0.048, zi * 1.4, false);
     }
 
-    // Central Oval Parking Bay Island (raised brick end noses + concrete curb + paved dark asphalt parking stalls)
-    group.add(this.makeStadiumSlab(ctx, 5.0, 4.8, 0.16, 0.01, mats.curbstone, true));
-    group.add(this.makeStadiumSlab(ctx, 4.75, 4.8, 0.17, 0.01, mats.brickSidewalk, true));
-    this.addBox(ctx, group, 9.0, 0.05, 11.2, mats.asphalt, 0, 0.165, 0, false);
-    this.addBox(ctx, group, 0.5, 0.16, 10.6, mats.curbstone, 0, 0.225, 0, false);
+    // Compact Central Oval Parking Bay Island (raised brick end noses + concrete curb + paved dark asphalt parking stalls)
+    group.add(this.makeStadiumSlab(ctx, 2.5, 1.6, 0.16, 0.01, mats.curbstone, true));
+    group.add(this.makeStadiumSlab(ctx, 2.3, 1.6, 0.17, 0.01, mats.brickSidewalk, true));
+    this.addBox(ctx, group, 4.1, 0.05, 4.2, mats.asphalt, 0, 0.165, 0, false);
+    this.addBox(ctx, group, 0.35, 0.14, 3.8, mats.curbstone, 0, 0.215, 0, false);
 
-    // Crisp white painted parking stall lines on the central island
-    for (let i = -2; i <= 2; i++) {
-      const sz = i * 2.5;
-      this.addBox(ctx, group, 4.0, 0.016, 0.14, mats.roadMarkingWhite, -2.35, 0.198, sz, false);
-      this.addBox(ctx, group, 4.0, 0.016, 0.14, mats.roadMarkingWhite, 2.35, 0.198, sz, false);
+    // Crisp white painted parking stall lines on the compact central island
+    for (const sz of [-1.4, 1.4]) {
+      this.addBox(ctx, group, 3.6, 0.016, 0.12, mats.roadMarkingWhite, 0, 0.198, sz, false);
     }
 
-    // Dubai RTA Zone 241C Paid Parking Signposts, Solar Meter & Streetlamps inside the oval
+    // Dubai RTA Zone 241C Paid Parking Signpost, Solar Meter & Streetlamp inside the compact oval
     const rtaPost = ctx.furniture.createRtaParkingPost();
-    rtaPost.position.set(0, 0.18, 7.6);
+    rtaPost.position.set(0, 0.18, 2.9);
     rtaPost.rotation.y = -Math.PI / 2;
     group.add(rtaPost);
 
     const rtaMeter = ctx.furniture.createRtaSolarMeter();
-    rtaMeter.position.set(-0.2, 0.18, 6.0);
+    rtaMeter.position.set(-0.2, 0.18, 2.0);
     rtaMeter.rotation.y = -Math.PI / 2;
     group.add(rtaMeter);
 
-    for (const [lx, lz, lrot] of [
-      [0, 8.6, 0],
-      [0, -8.6, Math.PI],
-    ]) {
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.position.set(lx, 0.18, lz);
-      lamp.rotation.y = lrot;
-      group.add(lamp);
-    }
+    const lamp = ctx.furniture.createDubaiStreetlamp();
+    lamp.position.set(0, 0.18, -3.1);
+    lamp.rotation.y = Math.PI;
+    group.add(lamp);
 
-    // Parked cars inside the RTA Paid Parking Oval
+    // Parked cars inside the compact RTA Paid Parking Oval
     const ovalCars: [
       number,
       number,
       number,
-      'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'sedan_beige' | 'suv_white' | 'suv_maroon',
+      'sedan_white' | 'sedan_silver',
     ][] = [
-      [-2.4, 3.7, -Math.PI / 2, 'sedan_white'],
-      [-2.4, 1.2, -Math.PI / 2, 'sedan_silver'],
-      [-2.4, -3.7, -Math.PI / 2, 'sedan_charcoal'],
-      [2.4, 3.7, Math.PI / 2, 'suv_white'],
-      [2.4, -1.2, Math.PI / 2, 'sedan_beige'],
-      [2.4, -3.7, Math.PI / 2, 'suv_maroon'],
+      [-1.05, 0.0, 0, 'sedan_white'],
+      [1.05, 0.0, Math.PI, 'sedan_silver'],
     ];
     ovalCars.forEach(([vx, vz, vrot, variant], idx) => {
       const car = ctx.vehicles.createVehicle(variant);
@@ -327,30 +319,31 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
 
     // ==================== PART B: AL REEM BUILDING FRONT PARKING FORECOURT & DEWA SUBSTATION ====================
     // Directly north of Al Reem Building's Lucky SPA / Oxygen Fitness / Ustad facade (world x = 239..286, z = 74.3..95.0),
-    // matching Google Street View (`image_71fc22b7.png`)!
-    // Local offsets relative to asset origin (254.0, 0, 26.0):
-    const forecourtCenterX = 262.5 - 254.0; // +8.5
-    const forecourtCenterZ = 84.8 - 26.0; // +58.8
+    // preserved at exact world coordinates relative to OVAL_ORIGIN_X/Z.
+    const ox = OVAL_ORIGIN_X;
+    const oz = OVAL_ORIGIN_Z;
+    const forecourtCenterX = 262.5 - ox;
+    const forecourtCenterZ = 84.8 - oz;
     this.addBox(ctx, group, 47.0, 0.036, 20.6, mats.asphalt, forecourtCenterX, 0.014, forecourtCenterZ, false);
 
     // Interlocking brick pedestrian promenade directly along Al Reem's Lucky SPA / Oxygen Fitness / Ustad storefronts (world z = 92.2..95.0)
-    this.addBox(ctx, group, 38.0, 0.16, 2.8, mats.brickSidewalk, 259.0 - 254.0, 0.08, 93.6 - 26.0, false);
-    this.addBox(ctx, group, 38.0, 0.18, 0.24, mats.curbstone, 259.0 - 254.0, 0.09, 92.2 - 26.0, false);
+    this.addBox(ctx, group, 38.0, 0.16, 2.8, mats.brickSidewalk, 259.0 - ox, 0.08, 93.6 - oz, false);
+    this.addBox(ctx, group, 38.0, 0.18, 0.24, mats.curbstone, 259.0 - ox, 0.09, 92.2 - oz, false);
 
     // White parking stall lines along the Al Reem front parking forecourt
     for (let wx = 244.0; wx <= 278.0; wx += 3.1) {
       if (wx >= 258.5 && wx <= 268.5) continue; // Keep DEWA substation island clear
-      this.addBox(ctx, group, 0.15, 0.015, 4.4, mats.roadMarkingWhite, wx - 254.0, 0.036, 89.2 - 26.0, false);
+      this.addBox(ctx, group, 0.15, 0.015, 4.4, mats.roadMarkingWhite, wx - ox, 0.036, 89.2 - oz, false);
     }
     // Foreground angled white stalls along the right-hand curb approaching Al Reem from the Service Road
     for (let wz = 50.0; wz <= 60.0; wz += 2.8) {
-      this.addBox(ctx, group, 3.8, 0.015, 0.15, mats.roadMarkingWhite, 282.5 - 254.0, 0.038, wz - 26.0, false, -0.32);
+      this.addBox(ctx, group, 3.8, 0.015, 0.15, mats.roadMarkingWhite, 280.0 - ox, 0.038, wz - oz, false, -0.32);
     }
 
-    // Curbed Interlocking-Brick Angled Forecourt Nose on the foreground right edge of the Service Road (matching image_71fc22b7.png!)
+    // Curbed Interlocking-Brick Angled Forecourt Nose on the foreground right edge of the Service Road
     addRoundedRectIsland(group, ownedGeos, {
-      cx: 280.2 - 254.0,
-      cz: 58.6 - 26.0,
+      cx: 277.8 - ox,
+      cz: 58.6 - oz,
       width: 4.8,
       depth: 10.2,
       cornerRadius: 1.4,
@@ -363,12 +356,12 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     trackOwned();
 
     // 3 Parked Delivery Motorcycles with signature yellow Noon delivery boxes + RTA sign right beside the brick nose!
-    this.addDeliveryBike(ctx, group, 282.4 - 254.0, 55.2 - 26.0, -1.15);
-    this.addDeliveryBike(ctx, group, 282.8 - 254.0, 56.9 - 26.0, -1.05);
-    this.addDeliveryBike(ctx, group, 283.1 - 254.0, 58.6 - 26.0, -0.95);
+    this.addDeliveryBike(ctx, group, 279.8 - ox, 55.2 - oz, -1.15);
+    this.addDeliveryBike(ctx, group, 280.2 - ox, 56.9 - oz, -1.05);
+    this.addDeliveryBike(ctx, group, 280.5 - ox, 58.6 - oz, -0.95);
 
     const noseRta = ctx.furniture.createRtaParkingPost();
-    noseRta.position.set(281.2 - 254.0, 0.16, 61.5 - 26.0);
+    noseRta.position.set(278.6 - ox, 0.16, 61.5 - oz);
     noseRta.rotation.y = Math.PI;
     group.add(noseRta);
 
@@ -388,14 +381,14 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     forecourtCars.forEach(([wx, wz, rotY, variant], idx) => {
       const car = ctx.vehicles.createVehicle(variant);
       car.name = `al_reem_forecourt_car_${idx + 1}`;
-      car.position.set(wx - 254.0, 0.036, wz - 26.0);
+      car.position.set(wx - ox, 0.036, wz - oz);
       car.rotation.y = rotY;
       group.add(car);
     });
 
     // Stepped Two-Block Cream/Beige Concrete DEWA Electrical Substation directly outside Lucky SPA (world 263.5, 88.0)
     const subGroup = new THREE.Group();
-    subGroup.position.set(DEWA_AL_REEM_WORLD.x - 254.0, 0, DEWA_AL_REEM_WORLD.z - 26.0);
+    subGroup.position.set(DEWA_AL_REEM_WORLD.x - ox, 0, DEWA_AL_REEM_WORLD.z - oz);
     subGroup.rotation.y = 0;
 
     this.addBox(ctx, subGroup, 9.4, 0.2, 5.2, mats.curbstone, 0, 0.1, 0, false);
@@ -421,13 +414,13 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
 
     group.add(subGroup);
 
-    // Mature Green Shade Trees framing the Pak Darbar / Lucky SPA corner right beside DEWA (matching image_71fc22b7.png!)
+    // Mature Green Shade Trees framing the Pak Darbar / Lucky SPA corner right beside DEWA
     const tree1 = ctx.furniture.createParkTree(1.65);
-    tree1.position.set(275.5 - 254.0, 0.08, 91.5 - 26.0);
+    tree1.position.set(275.5 - ox, 0.08, 91.5 - oz);
     group.add(tree1);
 
     const tree2 = ctx.furniture.createParkTree(1.45);
-    tree2.position.set(279.8 - 254.0, 0.08, 94.0 - 26.0);
+    tree2.position.set(279.8 - ox, 0.08, 94.0 - oz);
     group.add(tree2);
   }
 }

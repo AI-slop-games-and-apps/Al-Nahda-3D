@@ -38,8 +38,8 @@ const AMMAN_EAST_CAM = street24LocalToWorld(18, -96);
 const AMMAN_EAST_TGT = street24LocalToWorld(10, -24);
 const AMMAN_SERVICE_CAM = street24LocalToWorld(96, -48);
 const AMMAN_SERVICE_TGT = street24LocalToWorld(-40, -42);
-const AMMAN_RB_CAM = street24LocalToWorld(-120, -78);
-const AMMAN_RB_TGT = street24LocalToWorld(-160, -40);
+const AMMAN_RB_CAM = street24LocalToWorld(-104, -78);
+const AMMAN_RB_TGT = street24LocalToWorld(-144, -40);
 const AMMAN_NESTO_CAM = street24LocalToWorld(-276, -64);
 const AMMAN_NESTO_TGT = street24LocalToWorld(-238, -22);
 const AMMAN_EMARAT_CAM = street24LocalToWorld(-350, -104);
@@ -232,7 +232,7 @@ export class Street24Module extends BaseStreetModule {
 
   buildContextualDecor(ctx: SceneBuildContext, layers: SceneLayerGroups): void {
     // Street 24 West streetlamps along the South curb
-    [-64, -90, -118, -142].forEach((u, idx) => {
+    [-64, -90, -118].forEach((u, idx) => {
       const pt = street24LocalToWorld(u, 7.6);
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_s24w_${idx + 1}`;
@@ -242,7 +242,7 @@ export class Street24Module extends BaseStreetModule {
     });
 
     // Service Road streetlamps along the south brick promenade behind Dar Al Sahil, Al Noor, Madina, Tiger, Nesto, Emarat, Union Coop, NMC Hospital & Emirates Stars
-    [70, 26, -18, -72, -124, -196, -242, -280, -328, -396, -444, -492, -545, -600, -650, -708, -762, -816].forEach((u, idx) => {
+    [70, 26, -18, -72, -114, -184, -242, -280, -328, -396, -444, -492, -545, -600, -650, -708, -762, -816].forEach((u, idx) => {
       const pt = street24LocalToWorld(u, -37.5);
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_service_rd_${idx + 1}`;
@@ -252,7 +252,7 @@ export class Street24Module extends BaseStreetModule {
     });
 
     // Main Amman St (D97) streetlamps along the south promenade sidewalk (v = -64.2)
-    [60, 10, -40, -95, -135, -205, -265, -330, -395, -460, -540, -610, -680, -750, -818].forEach((u, idx) => {
+    [60, 10, -40, -95, -185, -265, -330, -395, -460, -540, -610, -680, -750, -818].forEach((u, idx) => {
       const pt = street24LocalToWorld(u, -64.2);
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_amman_${idx + 1}`;

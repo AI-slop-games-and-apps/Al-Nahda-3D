@@ -188,7 +188,7 @@ export type SelectedRoadTarget =
   | { kind: 'aligned'; id: string; handle: StraightCorridorHandle }
   | { kind: 'roundabout'; id: string };
 
-export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v6';
+export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v7';
 
 export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [
   'amman_east',
@@ -214,8 +214,8 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
       id: 'amman_east',
       label: 'Amman St (D97) East Curve',
       p0: { x: 158.5, z: -108.8 },
-      p1: { x: 248.0, z: -85.0 },
-      p2: { x: 314.0, z: -24.0 },
+      p1: { x: 218.0, z: -93.0 },
+      p2: { x: 298.0, z: -14.0 },
       p3: { x: 324.0, z: 98.0 },
       elevationY: 0,
       roadHalfWidth: 10.0,
@@ -226,8 +226,8 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
       id: 'westzone_service',
       label: 'Amman St Service Road (Curve)',
       p0: { x: 150.8, z: -79.82 },
-      p1: { x: 230.0, z: -58.7 },
-      p2: { x: 287.0, z: -6.0 },
+      p1: { x: 201.5, z: -66.3 },
+      p2: { x: 271.0, z: 4.0 },
       p3: { x: 296.0, z: 98.0 },
       elevationY: 0,
       roadHalfWidth: 5.2,
@@ -273,9 +273,9 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     street_19a: {
       id: 'street_19a',
       label: '19A St Divided Boulevard',
-      p0: { x: -102.6, z: -99.6 },
-      p1: { x: -108.5, z: -32.0 },
-      p2: { x: -115.5, z: 45.0 },
+      p0: { x: -87.2, z: -95.5 },
+      p1: { x: -135.5, z: 18.0 },
+      p2: { x: -125.0, z: 24.0 },
       p3: { x: -114.5, z: 152.0 },
       elevationY: 0,
       roadHalfWidth: 10.0,
@@ -307,10 +307,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_road_main',
       label: 'Street 26 Asphalt (Straight)',
       kind: 'road',
-      x: 91.95,
+      x: 84.15,
       z: 68.0,
       elevationY: 0,
-      length: 399.9,
+      length: 404.3,
       width: 12.6,
       rotationY: 0,
     },
@@ -362,7 +362,7 @@ export function createDefaultStraightStrips(): Record<
 }
 
 export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
-  const serviceRbWorld = street24LocalToWorld(-160, -46.0);
+  const serviceRbWorld = street24LocalToWorld(-144.0, -46.0);
   return [
     {
       id: 'rb_service_19a',
@@ -378,8 +378,8 @@ export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
     {
       id: 'rb_19a_mid',
       label: '19A St × 12 St (6A St) Roundabout',
-      x: -112.1,
-      z: 21.0,
+      x: -122.7,
+      z: 20.0,
       elevationY: 0,
       outerRadius: 12.4,
       islandRadius: 6.2,
@@ -461,10 +461,10 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'wz_branch_road',
       label: 'West Zone Branch Road (Al Hawai → 26 St)',
       group: 'arterial_continuation',
-      p0: { x: 237.0, z: -35.0 },
-      p1: { x: 218.0, z: -10.0 },
-      p2: { x: 217.0, z: 28.0 },
-      p3: { x: 224.0, z: 68.0 },
+      p0: { x: 248.7, z: -1.3 },
+      p1: { x: 236.0, z: 20.0 },
+      p2: { x: 234.5, z: 44.0 },
+      p3: { x: 238.0, z: 68.0 },
       width: 9.2,
       leftSidewalkWidth: 3.2,
       rightSidewalkWidth: 3.4,
@@ -620,7 +620,7 @@ export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadS
       label: '19A St North Crossing (Amman D97 → St 24)',
       frame: 'street24',
       axis: 'v',
-      fixedCoord: -160.0,
+      fixedCoord: -144.0,
       start: -82.0,
       end: 0.0,
       width: 22.0,
@@ -1152,8 +1152,8 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
             : typeof item.label === 'string' && item.label.trim()
               ? item.label
               : item.id,
-          x: isLegacyMisplacedMidRb ? -112.1 : item.x,
-          z: isLegacyMisplacedMidRb ? 21.0 : item.z,
+          x: isLegacyMisplacedMidRb ? -122.7 : item.x,
+          z: isLegacyMisplacedMidRb ? 20.0 : item.z,
           elevationY: isFiniteNum(item.elevationY) ? item.elevationY : 0,
           outerRadius: isLegacyMisplacedMidRb ? 12.4 : outerRadius,
           islandRadius: isLegacyMisplacedMidRb ? 6.2 : islandRadius,

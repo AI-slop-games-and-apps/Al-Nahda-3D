@@ -1774,9 +1774,9 @@ export function buildWestZoneBranchRoad(
   };
 
   addWalkSpan(0.08, nwTrimT, true, rightWalkW);
-  // East (-offset, RTA Paid Parking Oval side) split cleanly for the oval driveway apron (`t = 0.48..0.72`)
-  addWalkSpan(0.09, 0.48, false, leftWalkW);
-  addWalkSpan(0.72, neTrimT, false, leftWalkW);
+  // East (-offset, RTA Paid Parking Oval side) split cleanly for the compact oval driveway apron (`t = 0.50..0.74`)
+  addWalkSpan(0.09, 0.50, false, leftWalkW);
+  addWalkSpan(0.74, neTrimT, false, leftWalkW);
 
   // White dashed center divider & zebra crossing approaching Street 26
   for (let i = 2; i <= 12; i++) {

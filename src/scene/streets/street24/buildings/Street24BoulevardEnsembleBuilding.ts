@@ -4,6 +4,8 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
+const ENSEMBLE_POS = street24LocalToWorld(-136, 0);
+
 /**
  * Street 24 / 19A St Boulevard Ensemble, Al Madina NW Perforated Block, Opposite Cream-Terracotta
  * Building, Dual-Arm Boulevard Lamps, Street 24 Signpost, Delivery Bikes & Curb Vehicles.
@@ -20,16 +22,16 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
     category: 'building',
     summary:
       'Street 24 / 19A St junction ensemble including the 6-story Al Madina perforated cream commercial block, opposite 3-story cream-terracotta building, sandy barrier strip, dual-arm boulevard lamps, Street 24 signpost, delivery bikes, and parked cars.',
-    position: { x: -94.9, y: 0, z: -97.6 },
+    position: { x: Number(ENSEMBLE_POS.x.toFixed(1)), y: 0, z: Number(ENSEMBLE_POS.z.toFixed(1)) },
     rotationY: -0.26,
     bounds: { x: 110, y: 34, z: 80 },
-    focusCamera: { x: -76.1, y: 3.6, z: -90.5 },
-    focusTarget: { x: -126.5, y: 6.5, z: -95.6 },
+    focusCamera: { x: -62.0, y: 3.6, z: -86.5 },
+    focusTarget: { x: -110.5, y: 6.5, z: -91.6 },
   };
 
   override getColliders(): BuildingCollider[] {
     const blocks: { id: string; u: number; v: number; w: number; d: number }[] = [
-      { id: 'street24_19a_west_block', u: -188, v: 22, w: 26, d: 18 },
+      { id: 'street24_19a_west_block', u: -177, v: 22, w: 26, d: 18 },
     ];
     return blocks.map((blk) => {
       const pt = street24LocalToWorld(blk.u, blk.v);
@@ -81,9 +83,9 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.materials;
 
-    // A. Across 19A St (West side, local x = -36): 3-story cream-terracotta building
+    // A. Across 19A St (West side, local x = -41): 3-story cream-terracotta building
     const oppBlock = new THREE.Group();
-    oppBlock.position.set(-36, 0, 22);
+    oppBlock.position.set(-41, 0, 22);
     this.addBox(ctx, oppBlock, 26, 12.6, 18, mats.fillerSandstone, 0, 6.3, 0);
     this.addBox(ctx, oppBlock, 26.8, 0.9, 18.8, mats.alGurgRoseTerracotta, 0, 12.95, 0);
     this.addBox(ctx, oppBlock, 27.2, 2.0, 19.2, mats.compoundWallConcrete, 0, 1.0, 0);
@@ -98,10 +100,10 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
     }
     group.add(oppBlock);
 
-    // Twin distant light-beige residential towers behind opposite 3-story building
+    // Twin distant light-beige residential towers behind opposite 3-story building (clear of Street 24)
     for (const [tx, tz, th] of [
-      [-58, 22, 34],
-      [-62, 1, 30],
+      [-64, 22, 34],
+      [-64, 42, 30],
     ] as const) {
       const bgTower = new THREE.Group();
       bgTower.position.set(tx, 0, tz);
@@ -140,8 +142,8 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
     sandyLot.add(lotCar);
     group.add(sandyLot);
 
-    // D. 19A St dual-arm boulevard lamps along median
-    for (const lz of [-28, -6, 18, 42]) {
+    // D. 19A St dual-arm boulevard lamps along the straight North stub median (angled South leg uses LandscapedMedianDivider lamps)
+    for (const lz of [-28, -10]) {
       const lamp = this.buildDualArmBoulevardLamp(ctx);
       lamp.position.set(-8, 0.16, lz);
       group.add(lamp);
@@ -149,7 +151,7 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
 
     // E. Street 24 Props, Trees, Bicycles, Signs & Parked Cars
     const st24Post = new THREE.Group();
-    st24Post.position.set(45.5, 0.16, 9.2);
+    st24Post.position.set(29.5, 0.16, 9.2);
     this.addBox(ctx, st24Post, 0.11, 3.0, 0.11, mats.chromeTrim, 0, 1.5, 0);
     this.addBox(ctx, st24Post, 1.97, 0.84, 0.18, mats.street24Sign, 0, 2.75, 0.02, false);
     this.addPlane(ctx, st24Post, 1.85, 0.72, mats.street24Sign, 0, 2.75, -0.08, Math.PI);
@@ -171,15 +173,15 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
 
     for (const [cx, cz] of [
       [7.2, 9.6],
-      [44.2, 9.8],
-      [46.8, 11.5],
+      [28.2, 9.8],
+      [30.8, 11.5],
     ]) {
       this.addCone(ctx, group, 0.22, 0.65, mats.coneOrange, cx, 0.48, cz, 10, false);
     }
 
     for (const [bx, bz, rot] of [
-      [30.8, 10.4, 0.18],
-      [32.2, 10.7, -0.25],
+      [17.8, 10.4, 0.18],
+      [19.2, 10.7, -0.25],
     ]) {
       const gBike = this.buildDeliveryBicycle(ctx, wheelGeo, true);
       gBike.position.set(bx, 0.16, bz);
@@ -188,17 +190,17 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
     }
 
     const mashRta = ctx.furniture.createRtaParkingPost();
-    mashRta.position.set(69.5, 0.16, 9.4);
+    mashRta.position.set(53.5, 0.16, 9.4);
     mashRta.rotation.y = Math.PI;
     group.add(mashRta);
 
     const maroonCharger = ctx.vehicles.createVehicle('suv_maroon');
-    maroonCharger.position.set(70.5, 0.02, 6.2);
+    maroonCharger.position.set(54.5, 0.02, 6.2);
     maroonCharger.rotation.y = Math.PI / 2;
     group.add(maroonCharger);
 
     const silverSuv = ctx.vehicles.createVehicle('sedan_silver');
-    silverSuv.position.set(77.5, 0.02, 6.2);
+    silverSuv.position.set(61.5, 0.02, 6.2);
     silverSuv.rotation.y = Math.PI / 2;
     group.add(silverSuv);
   }

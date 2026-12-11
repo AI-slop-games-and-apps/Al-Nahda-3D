@@ -31,11 +31,11 @@ export interface GeoPoint {
 }
 
 export const DEFAULT_GEO_ORIGIN: GeoOrigin = {
-  lat: 25.295876,
-  lng: 55.378247,
+  lat: 25.295874,
+  lng: 55.378218,
   elevationMeters: 6.0,
-  northYawRad: 0.9596,
-  metersPerUnit: 1.7212,
+  northYawRad: 0.9644,
+  metersPerUnit: 1.7227,
 };
 
 /**
