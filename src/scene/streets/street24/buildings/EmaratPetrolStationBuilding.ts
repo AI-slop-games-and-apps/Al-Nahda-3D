@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-319, -23);
-const FOCUS_CAM = street24LocalToWorld(-316, -64);
-const FOCUS_TGT = street24LocalToWorld(-319, -22);
+const WORLD_POS = street24LocalToWorld(-301.4, -21.8);
+const FOCUS_CAM = street24LocalToWorld(-298.4, -64);
+const FOCUS_TGT = street24LocalToWorld(-301.4, -22);
 
 /**
  * Emarat Petrol Station & Fasttrack Emarat Auto Service Center on Amman St (D97) west of Haji Ali Building:

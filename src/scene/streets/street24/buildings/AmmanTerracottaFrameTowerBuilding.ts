@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-405.0, 22.3);
-const FOCUS_CAM = street24LocalToWorld(-405.0, -28.0);
-const FOCUS_TGT = street24LocalToWorld(-405.0, 22.3);
+const WORLD_POS = street24LocalToWorld(-379.9, 23.0);
+const FOCUS_CAM = street24LocalToWorld(-379.9, -28.0);
+const FOCUS_TGT = street24LocalToWorld(-379.9, 23.0);
 
 /**
  * 12-story Terracotta-Frame Residential Tower on the South side of Street 24 between the Silver-Blue Glass Tower

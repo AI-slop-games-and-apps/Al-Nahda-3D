@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-446.0, -23.0);
-const FOCUS_CAM = street24LocalToWorld(-446.0, -66.0);
-const FOCUS_TGT = street24LocalToWorld(-446.0, -23.0);
+const WORLD_POS = street24LocalToWorld(-447.2, -22.7);
+const FOCUS_CAM = street24LocalToWorld(-447.2, -66.0);
+const FOCUS_TGT = street24LocalToWorld(-447.2, -22.7);
 
 /**
  * Union Coop Hypermarket (Al Nahda 2) + Al Baik + Face Off Fitness + Starbucks Annex

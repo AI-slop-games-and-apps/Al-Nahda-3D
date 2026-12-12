@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-291, -23);
-const FOCUS_CAM = street24LocalToWorld(-288, -62);
-const FOCUS_TGT = street24LocalToWorld(-291, -22);
+const WORLD_POS = street24LocalToWorld(-274.2, -22.7);
+const FOCUS_CAM = street24LocalToWorld(-271.2, -62);
+const FOCUS_TGT = street24LocalToWorld(-274.2, -22);
 
 /**
  * Haji Ali / Al Ahli Driving Center Building along Amman St (D97) immediately west of Nesto Hypermarket across 21 St:

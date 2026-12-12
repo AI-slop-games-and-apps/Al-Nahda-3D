@@ -8,7 +8,9 @@ import {
   worldToGeo,
 } from './geoProjection';
 import {
+  EDITOR_STORAGE_KEY,
   applyAssetTransformOverrides,
+  clearSavedBrowserEditorData,
   createDefaultEditorState,
   parseEditorState,
   sampleEditableRoad,
@@ -133,6 +135,31 @@ test('summarizeSceneEdits detects object, road, roundabout, divider, and geo edi
 
   const restored = createDefaultEditorState();
   assert.equal(summarizeSceneEdits(restored).totalCount, 0);
+
+  // Verify clearSavedBrowserEditorData wipes current & legacy editor keys while preserving unrelated keys
+  const map = new Map<string, string>([
+    [EDITOR_STORAGE_KEY, '{"version":1}'],
+    ['al_nahda_3d_editor_state_v6', '{"version":1}'],
+    ['al_nahda_3d_editor_state_v7', '{"version":1}'],
+    ['unrelated_user_pref', 'keep_me'],
+  ]);
+  const fakeStorage = {
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(k: string) {
+      map.delete(k);
+    },
+  };
+  const removed = clearSavedBrowserEditorData(fakeStorage);
+  assert.equal(removed, 3);
+  assert.equal(map.has(EDITOR_STORAGE_KEY), false);
+  assert.equal(map.has('al_nahda_3d_editor_state_v6'), false);
+  assert.equal(map.has('al_nahda_3d_editor_state_v7'), false);
+  assert.equal(map.get('unrelated_user_pref'), 'keep_me');
 });
 
 test('OpenStreetMap coordinate alignment, Procrustes calibration, and all-roads serialization work accurately', async () => {

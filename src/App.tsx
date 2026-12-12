@@ -19,6 +19,7 @@ import { downloadSingleAssetTscn } from './godot/glbExporter';
 import {
   EDITOR_STORAGE_KEY,
   applyAssetTransformOverrides,
+  clearSavedBrowserEditorData,
   cloneEditorState,
   createDefaultAlignedRoads,
   createDefaultCurvedRoads,
@@ -821,8 +822,16 @@ export default function App() {
   );
 
   const handleResetAll = useCallback(() => {
+    try {
+      clearSavedBrowserEditorData(window.localStorage);
+    } catch {
+      // Ignore restricted storage environments
+    }
     const defaults = createDefaultEditorState();
-    applyEditorMutation(() => defaults, true);
+    setEditorState(defaults);
+    setPastStates([]);
+    setFutureStates([]);
+    setSelectedObjectId(null);
     setSelectedRoadTarget((curr) => {
       if (
         curr.kind === 'roundabout' &&
@@ -832,7 +841,7 @@ export default function App() {
       }
       return curr;
     });
-  }, [applyEditorMutation]);
+  }, []);
 
   const handleExportJson = useCallback(() => {
     const editedObjectsGeo: Record<string, { lat: number; lng: number; elevation: number }> = {};

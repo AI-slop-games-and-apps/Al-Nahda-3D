@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-362.5, 21.8);
-const FOCUS_CAM = street24LocalToWorld(-362.5, -18.0);
-const FOCUS_TGT = street24LocalToWorld(-362.5, 21.8);
+const WORLD_POS = street24LocalToWorld(-338.4, 23.15);
+const FOCUS_CAM = street24LocalToWorld(-338.4, -18.0);
+const FOCUS_TGT = street24LocalToWorld(-338.4, 23.15);
 
 /**
  * 4-story cream-white low-rise residential building on the South side of Street 24 at the 15 St corner

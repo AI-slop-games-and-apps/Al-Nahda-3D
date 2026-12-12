@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-230, -21);
-const FOCUS_CAM = street24LocalToWorld(-252, -74);
-const FOCUS_TGT = street24LocalToWorld(-234, -22);
+const WORLD_POS = street24LocalToWorld(-215.3, -21.3);
+const FOCUS_CAM = street24LocalToWorld(-237.3, -74);
+const FOCUS_TGT = street24LocalToWorld(-219.3, -22);
 
 export interface NestoPerimeterSample {
   x: number;

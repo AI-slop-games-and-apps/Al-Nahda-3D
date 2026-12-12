@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-446.0, 22.3);
-const FOCUS_CAM = street24LocalToWorld(-446.0, -28.0);
-const FOCUS_TGT = street24LocalToWorld(-446.0, 22.3);
+const WORLD_POS = street24LocalToWorld(-422.0, 24.6);
+const FOCUS_CAM = street24LocalToWorld(-422.0, -28.0);
+const FOCUS_TGT = street24LocalToWorld(-422.0, 24.6);
 
 /**
  * 12-story Grand Ivory Double-Bay Tower (Sunrise Building) on the South side of Street 24 directly behind

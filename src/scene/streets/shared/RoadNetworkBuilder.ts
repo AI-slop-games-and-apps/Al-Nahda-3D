@@ -1372,18 +1372,21 @@ export function buildRoadNetwork(
     ySidewalk: SURFACE_ELEVATION.SIDEWALK_Y,
   });
 
-  // Street 24 North curb interlocking brick sidewalks (trimmed cleanly at 9 St / 7A St u=-511.2, Union Coop West u=-471.5, 15 St North u=-345.5, 21 St u=-270, 19A St & East St!)
+  const s15EmaratU = alignedRoads.s15_emarat_west?.fixedCoord ?? -324.56;
+  const s21NestoU = alignedRoads.s21_nesto_west?.fixedCoord ?? -252.67;
+
+  // Street 24 North curb interlocking brick sidewalks (trimmed cleanly at 9 St / 7A St u=-511.2, Union Coop West u=-471.5, 15 St North, 21 St, 19A St & East St!)
   addS24SidewalkSegment(-496.0, -479.1, -6.5, 4.2, true);
-  addS24SidewalkSegment(-463.9, -354.0, -6.5, 4.2, true);
-  addS24SidewalkSegment(-337.0, -278.5, -6.5, 4.2, true);
-  addS24SidewalkSegment(-261.5, s19aWestEdge - r19aS24, -6.5, 4.2, true);
+  addS24SidewalkSegment(-463.9, s15EmaratU - 8.5, -6.5, 4.2, true);
+  addS24SidewalkSegment(s15EmaratU + 8.5, s21NestoU - 8.5, -6.5, 4.2, true);
+  addS24SidewalkSegment(s21NestoU + 8.5, s19aWestEdge - r19aS24, -6.5, 4.2, true);
   addS24SidewalkSegment(s19aEastEdge + r19aS24, 62.5, -6.5, 4.2, true);
 
-  // Street 24 South curb interlocking brick sidewalks (split & trimmed cleanly at 9 St / 7A St u=-511.2, Union Coop West u=-471.5, 15 St North u=-345.5, 21 St u=-270, 19A St, St 31, St 33, St 35 & East St!)
+  // Street 24 South curb interlocking brick sidewalks (split & trimmed cleanly at 9 St / 7A St u=-511.2, Union Coop West u=-471.5, 15 St North, 21 St, 19A St, St 31, St 33, St 35 & East St!)
   addS24SidewalkSegment(-496.0, -479.1, 6.5, 4.4, false);
-  addS24SidewalkSegment(-463.9, -354.5, 6.5, 4.4, false);
-  addS24SidewalkSegment(-336.5, -278.5, 6.5, 4.4, false);
-  addS24SidewalkSegment(-261.5, s19aS24SW.linePos, 6.5, 4.4, false);
+  addS24SidewalkSegment(-463.9, s15EmaratU - 9.0, 6.5, 4.4, false);
+  addS24SidewalkSegment(s15EmaratU + 9.0, s21NestoU - 8.5, 6.5, 4.4, false);
+  addS24SidewalkSegment(s21NestoU + 8.5, s19aS24SW.linePos, 6.5, 4.4, false);
   addS24SidewalkSegment(s19aS24SE.linePos, s31S24SW.linePos, 6.5, 4.4, false);
   addS24SidewalkSegment(s31S24SE.linePos, s33S24SW.linePos, 6.5, 4.2, false);
   addS24SidewalkSegment(s33S24SE.linePos, s35S24SW.linePos, 6.5, 4.2, false);
@@ -1545,13 +1548,13 @@ export function buildRoadNetwork(
 
   const srWestStart = -840.0;
   const srWestEnd = s19aWestEdge - rRbApproach;
-  // Split Service Road south sidewalk cleanly around 9 St / 7A St (u=-511.2), Union Coop West St (u=-471.5), 15 St North (u=-345.5), and 21 St (u=-270)
+  // Split Service Road south sidewalk cleanly around 9 St / 7A St (u=-511.2), Union Coop West St (u=-471.5), 15 St North, and 21 St
   addS24CarvedSidewalkSpan(srWestStart, -667.5, -39.5, 4.0, false);
   addS24CarvedSidewalkSpan(-659.0, -524.0, -39.5, 4.0, false);
   addS24CarvedSidewalkSpan(-498.0, -479.1, -39.5, 4.0, false);
-  addS24CarvedSidewalkSpan(-463.9, -354.0, -39.5, 4.0, false);
-  addS24CarvedSidewalkSpan(-337.0, -278.5, -39.5, 4.0, false);
-  addS24CarvedSidewalkSpan(-261.5, srWestEnd, -39.5, 4.0, false);
+  addS24CarvedSidewalkSpan(-463.9, s15EmaratU - 8.5, -39.5, 4.0, false);
+  addS24CarvedSidewalkSpan(s15EmaratU + 8.5, s21NestoU - 8.5, -39.5, 4.0, false);
+  addS24CarvedSidewalkSpan(s21NestoU + 8.5, srWestEnd, -39.5, 4.0, false);
 
   // Service Road white dashed center divider & yellow curb lines (automatically cleared around any roundabout & 9 St / 7A St!)
   for (let u = -832; u <= 84; u += 8.5) {
@@ -1567,9 +1570,9 @@ export function buildRoadNetwork(
       [-840, -667.5],
       [-659.0, -524],
       [-498, -479.1],
-      [-463.9, -354.0],
-      [-337.0, -278.5],
-      [-261.5, srWestEnd],
+      [-463.9, s15EmaratU - 8.5],
+      [s15EmaratU + 8.5, s21NestoU - 8.5],
+      [s21NestoU + 8.5, srWestEnd],
       [srEastStart, srEastEnd],
     ],
     srYellowCutouts,

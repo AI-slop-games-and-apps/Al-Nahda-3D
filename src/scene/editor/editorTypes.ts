@@ -188,7 +188,29 @@ export type SelectedRoadTarget =
   | { kind: 'aligned'; id: string; handle: StraightCorridorHandle }
   | { kind: 'roundabout'; id: string };
 
-export const EDITOR_STORAGE_KEY = 'al_nahda_3d_editor_state_v7';
+export const EDITOR_STORAGE_KEY_PREFIX = 'al_nahda_3d_editor_state';
+export const EDITOR_STORAGE_KEY = `${EDITOR_STORAGE_KEY_PREFIX}_v8`;
+
+/**
+ * Deletes every Al Nahda 3D editor state key saved in browser storage (current & legacy versions)
+ * and returns the number of removed entries.
+ */
+export function clearSavedBrowserEditorData(
+  storage: Pick<Storage, 'length' | 'key' | 'removeItem'> | null | undefined,
+): number {
+  if (!storage) return 0;
+  const keysToDelete: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key && key.startsWith(EDITOR_STORAGE_KEY_PREFIX)) {
+      keysToDelete.push(key);
+    }
+  }
+  for (const key of keysToDelete) {
+    storage.removeItem(key);
+  }
+  return keysToDelete.length;
+}
 
 export const CURVED_ROAD_IDS: readonly EditableCurvedRoadId[] = [
   'amman_east',

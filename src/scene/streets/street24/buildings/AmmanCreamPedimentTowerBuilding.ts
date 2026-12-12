@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-424.5, 21.8);
-const FOCUS_CAM = street24LocalToWorld(-424.5, -28.0);
-const FOCUS_TGT = street24LocalToWorld(-424.5, 21.8);
+const WORLD_POS = street24LocalToWorld(-399.3, 21.8);
+const FOCUS_CAM = street24LocalToWorld(-399.3, -28.0);
+const FOCUS_TGT = street24LocalToWorld(-399.3, 21.8);
 
 /**
  * 12-story Classic Cream Pediment Tower (Hamdan Al Sayyah Tower 1) on the South side of Street 24 between the

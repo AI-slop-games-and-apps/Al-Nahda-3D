@@ -4,9 +4,9 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 import { street24LocalToWorld } from '../centerline';
 
-const WORLD_POS = street24LocalToWorld(-383.0, 22.3);
-const FOCUS_CAM = street24LocalToWorld(-383.0, -28.0);
-const FOCUS_TGT = street24LocalToWorld(-383.0, 22.3);
+const WORLD_POS = street24LocalToWorld(-358.3, 22.8);
+const FOCUS_CAM = street24LocalToWorld(-358.3, -28.0);
+const FOCUS_TGT = street24LocalToWorld(-358.3, 22.8);
 
 /**
  * 12-story Silver-Blue Curtain Glass Tower (AB Plaza 4) on the South side of Street 24 west of Pink-Arch Residence,

@@ -297,10 +297,10 @@ export function SceneEditorPanel({
   const totalEditCount = editSummary.totalCount;
 
   useEffect(() => {
-    if (totalEditCount === 0) {
+    if (!open) {
       setConfirmingResetAll(false);
     }
-  }, [totalEditCount]);
+  }, [open]);
 
   useEffect(() => {
     if (!justRestored) return;
@@ -2930,9 +2930,9 @@ export function SceneEditorPanel({
         {confirmingResetAll ? (
           <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 p-2.5 space-y-2">
             <p className="text-[11px] text-rose-100 leading-snug">
-              {totalEditCount === 1
-                ? 'Remove 1 edit (objects, roads & settings) and restore defaults?'
-                : `Remove all ${totalEditCount} edits (objects, roads & settings) and restore defaults?`}
+              {totalEditCount > 0
+                ? `Delete all ${totalEditCount} browser-saved ${totalEditCount === 1 ? 'edit' : 'edits'} and restore the default layout?`
+                : 'Delete all saved edit information from your browser and restore the default layout?'}
             </p>
             <div className="flex items-center gap-1.5">
               <button
@@ -2945,7 +2945,7 @@ export function SceneEditorPanel({
                 className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-md cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Confirm Restore Defaults</span>
+                <span>Confirm Restore Default</span>
               </button>
               <button
                 type="button"
@@ -2959,25 +2959,20 @@ export function SceneEditorPanel({
         ) : justRestored && totalEditCount === 0 ? (
           <div className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-200 bg-emerald-950/50 border border-emerald-500/35 rounded-lg">
             <Check className="w-3.5 h-3.5" />
-            <span>All edits removed — restored to default</span>
+            <span>Browser edits deleted — restored to default</span>
           </div>
         ) : (
           <button
             type="button"
-            disabled={totalEditCount === 0}
             onClick={() => setConfirmingResetAll(true)}
-            title={
-              totalEditCount === 0
-                ? 'Scene is already at default settings'
-                : 'Remove all object, road, roundabout, and origin edits and restore defaults'
-            }
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer disabled:cursor-not-allowed text-rose-200 bg-rose-950/45 border-rose-500/35 hover:bg-rose-900/60 hover:text-white disabled:text-slate-500 disabled:bg-slate-900/70 disabled:border-white/10"
+            title="Delete all edit information saved in your browser and restore the default layout"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer text-rose-200 bg-rose-950/45 border-rose-500/35 hover:bg-rose-900/60 hover:text-white"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>
               {totalEditCount > 0
-                ? `Reset All Edits & Restore Defaults (${totalEditCount})`
-                : 'Reset All Edits & Restore Defaults'}
+                ? `Restore Default · Clear Browser Edits (${totalEditCount})`
+                : 'Restore Default · Clear Browser Edits'}
             </span>
           </button>
         )}

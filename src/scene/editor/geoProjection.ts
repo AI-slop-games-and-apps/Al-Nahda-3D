@@ -34,8 +34,8 @@ export const DEFAULT_GEO_ORIGIN: GeoOrigin = {
   lat: 25.295874,
   lng: 55.378218,
   elevationMeters: 6.0,
-  northYawRad: 0.9644,
-  metersPerUnit: 1.7227,
+  northYawRad: 0.9643,
+  metersPerUnit: 1.7228,
 };
 
 /**
