@@ -15,6 +15,7 @@ import { StreetViewport, type StreetViewportHandle } from './components/StreetVi
 import { ControlDock } from './components/ControlDock';
 import { GodotAssetsDrawer } from './components/GodotAssetsDrawer';
 import { SceneEditorPanel, type SelectedRoadTarget } from './components/SceneEditorPanel';
+import { EditorViewportToolbar } from './components/EditorViewportToolbar';
 import { downloadSingleAssetTscn } from './godot/glbExporter';
 import {
   EDITOR_STORAGE_KEY,
@@ -30,6 +31,7 @@ import {
   createDefaultStraightStrips,
   deleteRoundaboutSpec,
   duplicateRoundaboutSpec,
+  getOrCreateRoadControlPath,
   parseEditorState,
   summarizeSceneEdits,
   type CoordDisplayMode,
@@ -46,8 +48,20 @@ import {
   type EditorTab,
   type GizmoMode,
   type ObjectTransformOverride,
+  type RoadNodeMode,
   type SceneEditorState,
 } from './scene/editor/editorTypes';
+import {
+  addRoadMidpoint,
+  addRoadPointAtWorld,
+  clearRoadCustomPath,
+  deleteRoadControlNode,
+  getRoadSpecCustomPath,
+  moveRoadControlNode,
+  setRoadControlNodeMode,
+  setRoadSpecCustomPath,
+  withRoadTargetNodeIndex,
+} from './scene/editor/roadCustomPathOps';
 import { worldToGeo, type GeoOrigin } from './scene/editor/geoProjection';
 import {
   findNearestOsmCorridorCoord,
@@ -80,6 +94,7 @@ export default function App() {
   const [activePreset, setActivePreset] = useState<CameraPresetId>(DEFAULT_LANDING_PRESET_ID);
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('noon');
   const [walkMode, setWalkMode] = useState(false);
+  const [trafficEnabled, setTrafficEnabled] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
 
@@ -89,6 +104,7 @@ export default function App() {
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
   const [coordMode, setCoordMode] = useState<CoordDisplayMode>('meters');
   const [showOsmOverlay, setShowOsmOverlay] = useState(false);
+  const [addRoadPointMode, setAddRoadPointMode] = useState(true);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [selectedRoadTarget, setSelectedRoadTarget] = useState<SelectedRoadTarget>({
     kind: 'curved',
@@ -105,6 +121,8 @@ export default function App() {
   const lastContinuousCommitRef = useRef<number>(0);
   const editorStateRef = useRef<SceneEditorState>(editorState);
   editorStateRef.current = editorState;
+  const selectedRoadTargetRef = useRef<SelectedRoadTarget>(selectedRoadTarget);
+  selectedRoadTargetRef.current = selectedRoadTarget;
 
   const [sceneStats, setSceneStats] = useState<{
     statsById: Record<string, AssetStats>;
@@ -125,6 +143,19 @@ export default function App() {
     if (!base) return null;
     return applyAssetTransformOverrides([base], editorState.objectTransforms)[0];
   }, [selectedAssetId, editorState.objectTransforms]);
+
+  const selectedObjectDescriptor = useMemo(
+    () => editableDescriptors.find((d) => d.id === selectedObjectId) ?? null,
+    [editableDescriptors, selectedObjectId],
+  );
+
+  const currentSelectedObjectTransform = useMemo(() => {
+    if (!selectedObjectDescriptor) return null;
+    return (
+      editorState.objectTransforms[selectedObjectDescriptor.id] ??
+      selectedObjectDescriptor.defaultTransform
+    );
+  }, [editorState.objectTransforms, selectedObjectDescriptor]);
 
   // Persist editor layout edits to localStorage (and clear storage cleanly when restored to default)
   useEffect(() => {
@@ -522,6 +553,149 @@ export default function App() {
     },
     [],
   );
+
+  const handleQuickRotateObject = useCallback(
+    (deltaDeg: number | 'reset') => {
+      if (!selectedObjectDescriptor) return;
+      const baseTransform =
+        editorStateRef.current.objectTransforms[selectedObjectDescriptor.id] ??
+        selectedObjectDescriptor.defaultTransform;
+      const nextRot =
+        deltaDeg === 'reset'
+          ? selectedObjectDescriptor.defaultTransform.rotationY
+          : Number((baseTransform.rotationY + (deltaDeg * Math.PI) / 180).toFixed(4));
+      applyEditorMutation(
+        (prev) => ({
+          ...prev,
+          objectTransforms: {
+            ...prev.objectTransforms,
+            [selectedObjectDescriptor.id]: {
+              ...baseTransform,
+              rotationY: nextRot,
+            },
+          },
+        }),
+        true,
+      );
+    },
+    [applyEditorMutation, selectedObjectDescriptor],
+  );
+
+  const handleAddRoadPointAt = useCallback(
+    (target: SelectedRoadTarget, worldX: number, worldZ: number) => {
+      const preview = addRoadPointAtWorld(editorStateRef.current, target, worldX, worldZ, 'linear');
+      applyEditorMutation(
+        (prev) => addRoadPointAtWorld(prev, target, worldX, worldZ, 'linear').nextState,
+        preview.inserted,
+      );
+      setSelectedRoadTarget(preview.nextTarget);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleGizmoRoadNodeChange = useCallback(
+    (
+      target: SelectedRoadTarget,
+      nodeIndex: number,
+      pt: { x: number; z: number },
+      elevationY: number,
+      commit: boolean,
+    ) => {
+      setEditorState((prev) => {
+        if (!dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = cloneEditorState(prev);
+        }
+        const updated = moveRoadControlNode(prev, target, nodeIndex, pt, elevationY);
+        if (commit && dragStartSnapshotRef.current) {
+          const snap = dragStartSnapshotRef.current;
+          dragStartSnapshotRef.current = null;
+          setPastStates((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+          setFutureStates([]);
+        }
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleSelectRoadNode = useCallback(
+    (nodeIndex: number) => {
+      const target = selectedRoadTargetRef.current;
+      if (target.kind === 'roundabout') return;
+      const info = getRoadSpecCustomPath(editorStateRef.current, target);
+      if (!info?.customPath) {
+        const initNodes = getOrCreateRoadControlPath(editorStateRef.current, target);
+        if (initNodes && initNodes.length >= 2) {
+          applyEditorMutation(
+            (prev) => setRoadSpecCustomPath(prev, target, initNodes),
+            true,
+          );
+        }
+      }
+      setSelectedRoadTarget(withRoadTargetNodeIndex(target, nodeIndex));
+    },
+    [applyEditorMutation],
+  );
+
+  const handleMoveRoadNode = useCallback(
+    (nodeIndex: number, pt: { x: number; z: number }, commitHistory = false) => {
+      const target = selectedRoadTargetRef.current;
+      if (target.kind === 'roundabout') return;
+      applyEditorMutation(
+        (prev) => moveRoadControlNode(prev, target, nodeIndex, pt),
+        commitHistory,
+      );
+      setSelectedRoadTarget(withRoadTargetNodeIndex(target, nodeIndex));
+    },
+    [applyEditorMutation],
+  );
+
+  const handleSetRoadNodeMode = useCallback(
+    (nodeIndex: number, mode: RoadNodeMode) => {
+      const target = selectedRoadTargetRef.current;
+      if (target.kind === 'roundabout') return;
+      const preview = setRoadControlNodeMode(editorStateRef.current, target, nodeIndex, mode);
+      applyEditorMutation(
+        (prev) => setRoadControlNodeMode(prev, target, nodeIndex, mode).nextState,
+        true,
+      );
+      setSelectedRoadTarget(preview.nextTarget);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleAddRoadMidpoint = useCallback(() => {
+    const target = selectedRoadTargetRef.current;
+    if (target.kind === 'roundabout') return;
+    const preview = addRoadMidpoint(editorStateRef.current, target, 'linear');
+    applyEditorMutation(
+      (prev) => addRoadMidpoint(prev, target, 'linear').nextState,
+      true,
+    );
+    setSelectedRoadTarget(preview.nextTarget);
+  }, [applyEditorMutation]);
+
+  const handleDeleteRoadNode = useCallback(
+    (nodeIndex: number) => {
+      const target = selectedRoadTargetRef.current;
+      if (target.kind === 'roundabout') return;
+      const preview = deleteRoadControlNode(editorStateRef.current, target, nodeIndex);
+      applyEditorMutation(
+        (prev) => deleteRoadControlNode(prev, target, nodeIndex).nextState,
+        true,
+      );
+      setSelectedRoadTarget(preview.nextTarget);
+    },
+    [applyEditorMutation],
+  );
+
+  const handleClearRoadCustomPath = useCallback(() => {
+    const target = selectedRoadTargetRef.current;
+    if (target.kind === 'roundabout') return;
+    const preview = clearRoadCustomPath(editorStateRef.current, target);
+    applyEditorMutation((prev) => clearRoadCustomPath(prev, target).nextState, true);
+    setSelectedRoadTarget(preview.nextTarget);
+  }, [applyEditorMutation]);
 
   const handleResetObject = useCallback(
     (id: string) => {
@@ -984,6 +1158,7 @@ export default function App() {
           lightingPreset={lightingPreset}
           selectedAssetId={selectedAssetId}
           walkMode={walkMode}
+          trafficEnabled={trafficEnabled}
           editMode={editMode}
           editorTab={editorTab}
           gizmoMode={gizmoMode}
@@ -991,9 +1166,12 @@ export default function App() {
           selectedRoadTarget={selectedRoadTarget}
           editorState={editorState}
           showOsmOverlay={showOsmOverlay}
+          addRoadPointMode={addRoadPointMode}
           onSelectAsset={setSelectedAssetId}
           onSelectEditableObject={handleSelectEditableObject}
           onSelectRoadTarget={handleSelectRoadTarget}
+          onAddRoadPointAt={handleAddRoadPointAt}
+          onGizmoRoadNodeChange={handleGizmoRoadNodeChange}
           onGizmoObjectChange={handleGizmoObjectChange}
           onGizmoCurvedPointChange={handleGizmoCurvedPointChange}
           onGizmoOsmCurvedPointChange={handleGizmoOsmCurvedPointChange}
@@ -1004,6 +1182,26 @@ export default function App() {
           onSceneReady={handleSceneReady}
         />
       </main>
+
+      {/* Floating Viewport Move / Rotate & Road Point Mode Toolbar (Edit Mode) */}
+      <EditorViewportToolbar
+        visible={editMode}
+        editorTab={editorTab}
+        gizmoMode={gizmoMode}
+        selectedDescriptor={selectedObjectDescriptor}
+        currentObjectTransform={currentSelectedObjectTransform}
+        selectedRoadTarget={selectedRoadTarget}
+        editorState={editorState}
+        addRoadPointMode={addRoadPointMode}
+        onChangeGizmoMode={setGizmoMode}
+        onQuickRotateObject={handleQuickRotateObject}
+        onToggleAddRoadPointMode={() => setAddRoadPointMode((v) => !v)}
+        onSelectRoadNode={handleSelectRoadNode}
+        onSetRoadNodeMode={handleSetRoadNodeMode}
+        onAddRoadMidpoint={handleAddRoadMidpoint}
+        onDeleteRoadNode={handleDeleteRoadNode}
+        onClearRoadCustomPath={handleClearRoadCustomPath}
+      />
 
       {/* Selected Building / Prop Quick Export Chip (only shown in View Mode) */}
       {selectedAsset && activePanel === 'none' && !editMode && (
@@ -1052,12 +1250,14 @@ export default function App() {
         activePreset={activePreset}
         lightingPreset={lightingPreset}
         walkMode={walkMode}
+        trafficEnabled={trafficEnabled}
         collapsed={dockCollapsed}
         drawerOpen={activePanel !== 'none' || editMode}
         onSelectStreet={handleSelectStreet}
         onSelectPreset={handleSelectPreset}
         onSelectLighting={setLightingPreset}
         onToggleWalkMode={handleToggleWalkMode}
+        onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
         onToggleCollapsed={() => setDockCollapsed((c) => !c)}
       />
 
@@ -1101,6 +1301,13 @@ export default function App() {
         onResetStraightStrip={handleResetStraightStrip}
         onResetGridCorridor={handleResetGridCorridor}
         onResetAlignedRoad={handleResetAlignedRoad}
+        onQuickRotateObject={handleQuickRotateObject}
+        onSelectRoadNode={handleSelectRoadNode}
+        onMoveRoadNode={handleMoveRoadNode}
+        onSetRoadNodeMode={handleSetRoadNodeMode}
+        onAddRoadMidpoint={handleAddRoadMidpoint}
+        onDeleteRoadNode={handleDeleteRoadNode}
+        onClearRoadCustomPath={handleClearRoadCustomPath}
         onUpdateGeoOrigin={handleUpdateGeoOrigin}
         onUndo={handleUndo}
         onRedo={handleRedo}

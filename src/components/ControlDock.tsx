@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Footprints, Orbit, Sun, Sunset, Moon } from 'lucide-react';
+import { Car, ChevronDown, ChevronUp, Footprints, Orbit, Sun, Sunset, Moon } from 'lucide-react';
 import { StreetRegistry } from '../scene/core/StreetRegistry';
 import type {
   CameraPresetId,
@@ -11,12 +11,14 @@ interface ControlDockProps {
   activePreset: CameraPresetId;
   lightingPreset: LightingPreset;
   walkMode: boolean;
+  trafficEnabled: boolean;
   collapsed: boolean;
   drawerOpen: boolean;
   onSelectStreet: (street: StreetGroupId) => void;
   onSelectPreset: (presetId: CameraPresetId) => void;
   onSelectLighting: (preset: LightingPreset) => void;
   onToggleWalkMode: () => void;
+  onToggleTraffic: () => void;
   onToggleCollapsed: () => void;
 }
 
@@ -25,12 +27,14 @@ export function ControlDock({
   activePreset,
   lightingPreset,
   walkMode,
+  trafficEnabled,
   collapsed,
   drawerOpen,
   onSelectStreet,
   onSelectPreset,
   onSelectLighting,
   onToggleWalkMode,
+  onToggleTraffic,
   onToggleCollapsed,
 }: ControlDockProps) {
   const streets = StreetRegistry.getStreets();
@@ -167,6 +171,26 @@ export function ControlDock({
           >
             {walkMode ? <Footprints className="w-3.5 h-3.5" /> : <Orbit className="w-3.5 h-3.5" />}
             <span>{walkMode ? 'Walking (WASD)' : 'Walk Street'}</span>
+          </button>
+
+          {/* Autonomous Neighborhood Traffic Toggle (OFF by default) */}
+          <button
+            type="button"
+            onClick={onToggleTraffic}
+            aria-pressed={trafficEnabled}
+            aria-label={
+              trafficEnabled
+                ? 'Turn off autonomous cars and RTA buses'
+                : 'Turn on autonomous cars and RTA buses'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              trafficEnabled
+                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Car className="w-3.5 h-3.5" />
+            <span>{trafficEnabled ? 'Traffic On' : 'Traffic'}</span>
           </button>
         </div>
       )}

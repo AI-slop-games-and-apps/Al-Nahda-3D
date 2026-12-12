@@ -12,12 +12,15 @@ import {
   Copy,
   Crosshair,
   Download,
+  GitCommitHorizontal,
   Map as MapIcon,
   Move,
+  Plus,
   Redo2,
   RotateCcw,
   RotateCw,
   Route,
+  Spline,
   Trash2,
   Undo2,
   Upload,
@@ -31,6 +34,7 @@ import {
   applyGridCorridorHandleDrag,
   getAlignedRoadWorldPoint,
   getGridCorridorWorldPoint,
+  getOrCreateRoadControlPath,
   summarizeSceneEdits,
   type CoordDisplayMode,
   type DividerStyle,
@@ -46,10 +50,13 @@ import {
   type EditorTab,
   type GizmoMode,
   type ObjectTransformOverride,
+  type RoadControlNode,
+  type RoadNodeMode,
   type SceneEditorState,
   type SelectedRoadTarget,
   type StraightCorridorHandle,
 } from '../scene/editor/editorTypes';
+import { getRoadSpecCustomPath } from '../scene/editor/roadCustomPathOps';
 import {
   DEFAULT_GEO_ORIGIN,
   formatGeoCompact,
@@ -113,6 +120,13 @@ interface SceneEditorPanelProps {
   onResetStraightStrip: (id: EditableSidewalkStripId) => void;
   onResetGridCorridor: (id: string) => void;
   onResetAlignedRoad: (id: string) => void;
+  onQuickRotateObject: (deltaDeg: number | 'reset') => void;
+  onSelectRoadNode: (nodeIndex: number) => void;
+  onMoveRoadNode: (nodeIndex: number, pt: { x: number; z: number }, commitHistory?: boolean) => void;
+  onSetRoadNodeMode: (nodeIndex: number, mode: RoadNodeMode) => void;
+  onAddRoadMidpoint: () => void;
+  onDeleteRoadNode: (nodeIndex: number) => void;
+  onClearRoadCustomPath: () => void;
   onUpdateGeoOrigin: (next: GeoOrigin) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -170,6 +184,13 @@ export function SceneEditorPanel({
   onResetStraightStrip,
   onResetGridCorridor,
   onResetAlignedRoad,
+  onQuickRotateObject,
+  onSelectRoadNode,
+  onMoveRoadNode,
+  onSetRoadNodeMode,
+  onAddRoadMidpoint,
+  onDeleteRoadNode,
+  onClearRoadCustomPath,
   onUpdateGeoOrigin,
   onUndo,
   onRedo,
@@ -771,6 +792,32 @@ export function SceneEditorPanel({
                   >
                     +5°
                   </button>
+                </div>
+
+                {/* Quick Rotate Angles Strip */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-slate-400">Quick Rotate</span>
+                    <button
+                      type="button"
+                      onClick={() => onQuickRotateObject('reset')}
+                      className="text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer"
+                    >
+                      Reset angle
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1">
+                    {([-90, -45, -15, 15, 45, 90] as const).map((deg) => (
+                      <button
+                        key={deg}
+                        type="button"
+                        onClick={() => onQuickRotateObject(deg)}
+                        className="py-1 text-[10px] font-mono font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded border border-white/10 cursor-pointer"
+                      >
+                        {deg > 0 ? `+${deg}°` : `${deg}°`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Numeric Coordinate Inputs: Meters OR Lat/Lng/Elevation */}
@@ -1430,6 +1477,226 @@ export function SceneEditorPanel({
                 </button>
               </div>
             </div>
+
+            {/* Unified Multi-Point Linear / Curved Road Shape Editor (ALL non-roundabout roads) */}
+            {selectedRoadTarget.kind !== 'roundabout' && (() => {
+              const info = getRoadSpecCustomPath(editorState, selectedRoadTarget);
+              if (!info) return null;
+              const hasCustomPath = Boolean(info.customPath && info.customPath.length >= 2);
+              const nodes: RoadControlNode[] =
+                info.customPath && info.customPath.length >= 2
+                  ? info.customPath
+                  : (getOrCreateRoadControlPath(editorState, selectedRoadTarget) ?? []);
+              const activeNodeIdx =
+                hasCustomPath && selectedRoadTarget.nodeIndex !== undefined
+                  ? Math.max(0, Math.min(nodes.length - 1, selectedRoadTarget.nodeIndex))
+                  : nodes.length > 2
+                    ? 1
+                    : 0;
+              const activeNode = nodes[activeNodeIdx];
+              const activeMode: RoadNodeMode = activeNode?.mode ?? 'linear';
+
+              return (
+                <div
+                  data-testid="road-points-editor-card"
+                  className="rounded-lg bg-slate-900/95 border border-violet-400/30 p-3 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Road Points · {info.label}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Click anywhere on this road in 3D to drop movable points, then choose Linear or Curved.
+                      </p>
+                    </div>
+                    {hasCustomPath && (
+                      <button
+                        type="button"
+                        onClick={onClearRoadCustomPath}
+                        className="px-2 py-1 text-[10px] font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer shrink-0"
+                      >
+                        Reset Shape
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Node chips */}
+                  <div className="flex flex-wrap gap-1">
+                    {nodes.map((node, idx) => {
+                      const isAct = hasCustomPath && idx === activeNodeIdx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => onSelectRoadNode(idx)}
+                          className={`px-2 py-1 text-[11px] font-mono rounded border cursor-pointer transition-colors ${
+                            isAct
+                              ? 'bg-sky-500 text-slate-950 border-sky-300 font-bold'
+                              : node.mode === 'curved'
+                                ? 'bg-violet-950/75 text-violet-200 border-violet-500/40 hover:bg-violet-900'
+                                : 'bg-slate-800 text-slate-300 border-white/10 hover:bg-slate-700'
+                          }`}
+                        >
+                          Pt {idx + 1} · {node.mode === 'curved' ? 'Curved' : 'Linear'}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Linear vs Curved adjustment toggle for selected point */}
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-slate-400">
+                      Point {activeNodeIdx + 1} Adjustment
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-slate-950 border border-white/10">
+                      <button
+                        type="button"
+                        aria-pressed={activeMode === 'linear'}
+                        onClick={() => onSetRoadNodeMode(activeNodeIdx, 'linear')}
+                        className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded cursor-pointer ${
+                          activeMode === 'linear'
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <GitCommitHorizontal className="w-3.5 h-3.5" />
+                        <span>Linear</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={activeMode === 'curved'}
+                        onClick={() => onSetRoadNodeMode(activeNodeIdx, 'curved')}
+                        className={`inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded cursor-pointer ${
+                          activeMode === 'curved'
+                            ? 'bg-violet-500 text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Spline className="w-3.5 h-3.5" />
+                        <span>Curved</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Active point quick nudge & X/Z inputs */}
+                  {activeNode && (
+                    <>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onMoveRoadNode(
+                              activeNodeIdx,
+                              { x: activeNode.x - 2, z: activeNode.z },
+                              true,
+                            )
+                          }
+                          className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                        >
+                          ← 2m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onMoveRoadNode(
+                              activeNodeIdx,
+                              { x: activeNode.x + 2, z: activeNode.z },
+                              true,
+                            )
+                          }
+                          className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                        >
+                          2m →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onMoveRoadNode(
+                              activeNodeIdx,
+                              { x: activeNode.x, z: activeNode.z - 2 },
+                              true,
+                            )
+                          }
+                          className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                        >
+                          ↑ 2m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onMoveRoadNode(
+                              activeNodeIdx,
+                              { x: activeNode.x, z: activeNode.z + 2 },
+                              true,
+                            )
+                          }
+                          className="py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                        >
+                          ↓ 2m
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="space-y-1">
+                          <span className="text-[11px] text-slate-400">
+                            Pt {activeNodeIdx + 1} X (m)
+                          </span>
+                          <input
+                            type="number"
+                            step={0.5}
+                            value={Number(activeNode.x.toFixed(2))}
+                            onChange={(e) => {
+                              const x = parseFloat(e.target.value);
+                              if (!Number.isFinite(x)) return;
+                              onMoveRoadNode(activeNodeIdx, { x, z: activeNode.z }, false);
+                            }}
+                            className="w-full px-2 py-1 text-xs font-mono bg-slate-950 border border-white/15 rounded text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] text-slate-400">
+                            Pt {activeNodeIdx + 1} Z (m)
+                          </span>
+                          <input
+                            type="number"
+                            step={0.5}
+                            value={Number(activeNode.z.toFixed(2))}
+                            onChange={(e) => {
+                              const z = parseFloat(e.target.value);
+                              if (!Number.isFinite(z)) return;
+                              onMoveRoadNode(activeNodeIdx, { x: activeNode.x, z }, false);
+                            }}
+                            className="w-full px-2 py-1 text-xs font-mono bg-slate-950 border border-white/15 rounded text-white"
+                          />
+                        </label>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Add / Delete Point actions */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onAddRoadMidpoint}
+                      className="inline-flex items-center justify-center gap-1 py-1.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-md cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Point</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!hasCustomPath || nodes.length <= 2}
+                      onClick={() => onDeleteRoadNode(activeNodeIdx)}
+                      className="inline-flex items-center justify-center gap-1 py-1.5 text-xs font-semibold text-rose-100 bg-rose-800/80 hover:bg-rose-700 disabled:opacity-35 rounded-md cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Point</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Active Curved Road Controls */}
             {activeCurvedRoad && activePointKey && activeCurvedPoint && activeCurvedPointGeo && (

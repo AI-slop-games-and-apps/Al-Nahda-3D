@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-538.5, -22.5);
-const FOCUS_CAM = street24LocalToWorld(-538.5, -66.0);
-const FOCUS_TGT = street24LocalToWorld(-538.5, -22.5);
+const WORLD_POS = { x: -462.62, z: -204.096 };
+const FOCUS_CAM = { x: WORLD_POS.x + 11.2, z: WORLD_POS.z - 42.0 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * 3-story Karachi Darbar Corner Building immediately west of 7A St along Amman St (D97)

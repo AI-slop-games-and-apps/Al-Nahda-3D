@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-759.0, -22.0);
-const FOCUS_CAM = street24LocalToWorld(-759.0, -80.0);
-const FOCUS_TGT = street24LocalToWorld(-759.0, -22.0);
+const WORLD_POS = { x: -675.83, z: -210.027 };
+const FOCUS_CAM = { x: WORLD_POS.x + 14.9, z: WORLD_POS.z - 56.0 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * 12-story Aster / Cakes & Bakes Bronze-Glass Tower along Amman St (D97) between West Zone Tower

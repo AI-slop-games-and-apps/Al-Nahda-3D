@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-641.5, -22.0);
-const FOCUS_CAM = street24LocalToWorld(-641.5, -68.0);
-const FOCUS_TGT = street24LocalToWorld(-641.5, -22.0);
+const WORLD_POS = { x: -562.28, z: -215.865 };
+const FOCUS_CAM = { x: WORLD_POS.x + 11.8, z: WORLD_POS.z - 44.5 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * Beit Al Khair Society & VIVA Supermarket Building along Amman St (D97) immediately east of NMC Specialty Hospital

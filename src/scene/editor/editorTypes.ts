@@ -13,6 +13,25 @@ import {
   type StraightGridCorridorSpec,
 } from '../streets/shared/NeighborhoodRoadGridSpec';
 
+import {
+  createCurvedNodesFromSampler,
+  sampleRoadControlPath,
+  sanitizeRoadControlPath,
+  type RoadControlNode,
+  type RoadNodeMode,
+} from './roadPathMath';
+
+export type { RoadControlNode, RoadNodeMode } from './roadPathMath';
+export {
+  createCurvedNodesFromSampler,
+  estimateRoadControlPathLength,
+  findClosestPointOnRoadPath,
+  insertRoadControlNode,
+  removeRoadControlNode,
+  sampleRoadControlPath,
+  sanitizeRoadControlPath,
+} from './roadPathMath';
+
 export type RoundaboutStyle = 'service' | 'landscaped';
 export type DividerStyle = 'landscaped' | 'sand_only';
 export type StraightCorridorHandle = 'center' | 'start' | 'end';
@@ -51,6 +70,8 @@ export interface EditableCurvedRoadSpec {
   rightSidewalkWidth: number;
   /** True once user edits a Street 33 Bezier point so untouched Street 33 keeps its exact analytic S-curve */
   customCurve?: boolean;
+  /** Optional multi-point path with per-node linear/curved interpolation. */
+  customPath?: RoadControlNode[];
 }
 
 export type EditableSidewalkStripId =
@@ -70,6 +91,8 @@ export interface EditableSidewalkStripSpec {
   length: number;
   width: number;
   rotationY: number;
+  /** Optional multi-point path with per-node linear/curved interpolation. */
+  customPath?: RoadControlNode[];
 }
 
 export interface EditableRoundaboutSpec {
@@ -101,6 +124,8 @@ export interface EditableGridCorridorSpec {
   sidewalkPos: number;
   elevationY: number;
   divided?: boolean;
+  /** Optional multi-point path with per-node linear/curved interpolation. */
+  customPath?: RoadControlNode[];
 }
 
 /**
@@ -123,6 +148,8 @@ export interface EditableOsmCurvedRoadSpec {
   segments?: number;
   leftWalkCuts?: Array<[number, number]>;
   rightWalkCuts?: Array<[number, number]>;
+  /** Optional multi-point path with per-node linear/curved interpolation. */
+  customPath?: RoadControlNode[];
 }
 
 /**
@@ -143,6 +170,8 @@ export interface EditableAlignedRoadSpec {
   sidewalkPos: number;
   elevationY: number;
   divided?: boolean;
+  /** Optional multi-point path with per-node linear/curved interpolation. */
+  customPath?: RoadControlNode[];
 }
 
 export interface RoadNetworkOverrides {
@@ -181,15 +210,15 @@ export type GizmoMode = 'translate' | 'rotate';
 export type CoordDisplayMode = 'meters' | 'gps';
 
 export type SelectedRoadTarget =
-  | { kind: 'curved'; id: EditableCurvedRoadId; pointIndex: 0 | 1 | 2 | 3 }
-  | { kind: 'osm_curved'; id: string; pointIndex: 0 | 1 | 2 | 3 }
-  | { kind: 'straight'; id: EditableSidewalkStripId }
-  | { kind: 'corridor'; id: string; handle: StraightCorridorHandle }
-  | { kind: 'aligned'; id: string; handle: StraightCorridorHandle }
+  | { kind: 'curved'; id: EditableCurvedRoadId; pointIndex: 0 | 1 | 2 | 3; nodeIndex?: number }
+  | { kind: 'osm_curved'; id: string; pointIndex: 0 | 1 | 2 | 3; nodeIndex?: number }
+  | { kind: 'straight'; id: EditableSidewalkStripId; nodeIndex?: number }
+  | { kind: 'corridor'; id: string; handle: StraightCorridorHandle; nodeIndex?: number }
+  | { kind: 'aligned'; id: string; handle: StraightCorridorHandle; nodeIndex?: number }
   | { kind: 'roundabout'; id: string };
 
 export const EDITOR_STORAGE_KEY_PREFIX = 'al_nahda_3d_editor_state';
-export const EDITOR_STORAGE_KEY = `${EDITOR_STORAGE_KEY_PREFIX}_v8`;
+export const EDITOR_STORAGE_KEY = `${EDITOR_STORAGE_KEY_PREFIX}_v9`;
 
 /**
  * Deletes every Al Nahda 3D editor state key saved in browser storage (current & legacy versions)
@@ -887,16 +916,20 @@ export function cloneEditorState(state: SceneEditorState): SceneEditorState {
 }
 
 /**
- * Pure cubic Bezier road centerline sampler matching all street centerline conventions.
- * For untouched Street 33 (`customCurve === false`), delegates to the exact analytic S-curve.
+ * Pure cubic Bezier (or multi-point `customPath`) road centerline sampler matching all street centerline conventions.
+ * For untouched Street 33 (`customCurve === false` and no `customPath`), delegates to the exact analytic S-curve.
  */
 export function sampleEditableRoad(
   spec: Pick<EditableCurvedRoadSpec, 'p0' | 'p1' | 'p2' | 'p3'> & {
     id?: string;
     customCurve?: boolean;
+    customPath?: RoadControlNode[];
   },
   t: number,
 ): RoadSample {
+  if (spec.customPath && spec.customPath.length >= 2) {
+    return sampleRoadControlPath(spec.customPath, t);
+  }
   if (spec.id === 'street_33' && !spec.customCurve) {
     return sampleStreetCenterline(t);
   }
@@ -933,13 +966,86 @@ export function sampleEditableRoad(
   };
 }
 
+/** Returns endpoints `[start, end]` in world coordinates for a straight Street 26 strip. */
+export function getStraightStripEndpoints(
+  strip: EditableSidewalkStripSpec,
+): [Point2D, Point2D] {
+  const halfL = strip.length * 0.5;
+  const c = Math.cos(strip.rotationY);
+  const s = Math.sin(strip.rotationY);
+  return [
+    { x: Number((strip.x - halfL * c).toFixed(2)), z: Number((strip.z + halfL * s).toFixed(2)) },
+    { x: Number((strip.x + halfL * c).toFixed(2)), z: Number((strip.z - halfL * s).toFixed(2)) },
+  ];
+}
+
+/**
+ * Returns the active multi-point `RoadControlNode[]` for ANY editable road target,
+ * creating an exact geometry-preserving initial path when the road has not been point-edited yet.
+ */
+export function getOrCreateRoadControlPath(
+  state: SceneEditorState,
+  target: Exclude<SelectedRoadTarget, { kind: 'roundabout' }>,
+): RoadControlNode[] {
+  if (target.kind === 'curved') {
+    const spec = state.curvedRoads[target.id];
+    if (spec.customPath && spec.customPath.length >= 2) {
+      return spec.customPath.map((n) => ({ ...n }));
+    }
+    return createCurvedNodesFromSampler((t) => sampleEditableRoad(spec, t), 5);
+  }
+  if (target.kind === 'osm_curved') {
+    const spec = state.osmCurvedRoads[target.id];
+    if (!spec) return [];
+    if (spec.customPath && spec.customPath.length >= 2) {
+      return spec.customPath.map((n) => ({ ...n }));
+    }
+    return createCurvedNodesFromSampler((t) => sampleEditableRoad(spec, t), 5);
+  }
+  if (target.kind === 'corridor') {
+    const spec = state.gridCorridors[target.id];
+    if (!spec) return [];
+    if (spec.customPath && spec.customPath.length >= 2) {
+      return spec.customPath.map((n) => ({ ...n }));
+    }
+    const p0 = getGridCorridorWorldPoint(spec, 'start');
+    const p1 = getGridCorridorWorldPoint(spec, 'end');
+    return [
+      { x: Number(p0.x.toFixed(2)), z: Number(p0.z.toFixed(2)), mode: 'linear' },
+      { x: Number(p1.x.toFixed(2)), z: Number(p1.z.toFixed(2)), mode: 'linear' },
+    ];
+  }
+  if (target.kind === 'aligned') {
+    const spec = state.alignedRoads[target.id];
+    if (!spec) return [];
+    if (spec.customPath && spec.customPath.length >= 2) {
+      return spec.customPath.map((n) => ({ ...n }));
+    }
+    const p0 = getAlignedRoadWorldPoint(spec, 'start');
+    const p1 = getAlignedRoadWorldPoint(spec, 'end');
+    return [
+      { x: Number(p0.x.toFixed(2)), z: Number(p0.z.toFixed(2)), mode: 'linear' },
+      { x: Number(p1.x.toFixed(2)), z: Number(p1.z.toFixed(2)), mode: 'linear' },
+    ];
+  }
+  const strip = state.straightStrips[target.id];
+  if (strip.customPath && strip.customPath.length >= 2) {
+    return strip.customPath.map((n) => ({ ...n }));
+  }
+  const [p0, p1] = getStraightStripEndpoints(strip);
+  return [
+    { x: p0.x, z: p0.z, mode: 'linear' },
+    { x: p1.x, z: p1.z, mode: 'linear' },
+  ];
+}
+
 /**
  * Converts `EditableGridCorridorSpec` record back into the `GridCorridorSpec[]` array
  * consumed by `buildNeighborhoodGrid`.
  */
 export function toGridCorridorList(
   corridors?: Record<string, EditableGridCorridorSpec>,
-): Array<StraightGridCorridorSpec & { elevationY?: number }> {
+): Array<StraightGridCorridorSpec & { elevationY?: number; customPath?: RoadControlNode[] }> {
   const source = corridors ?? createDefaultGridCorridors();
   return Object.values(source).map((c) => ({
     id: c.id,
@@ -953,6 +1059,7 @@ export function toGridCorridorList(
     sidewalkPos: c.sidewalkPos,
     divided: c.divided,
     elevationY: c.elevationY,
+    customPath: c.customPath,
   }));
 }
 
@@ -961,7 +1068,7 @@ export function toGridCorridorList(
  */
 export function toOsmConnectorList(
   curves?: Record<string, EditableOsmCurvedRoadSpec>,
-): Array<OsmCurvedRoadSpec & { elevationY?: number }> {
+): Array<OsmCurvedRoadSpec & { elevationY?: number; customPath?: RoadControlNode[] }> {
   const source = curves ?? createDefaultOsmCurvedRoads();
   return Object.values(source)
     .filter((c) => c.group === 'osm_connector')
@@ -980,6 +1087,7 @@ export function toOsmConnectorList(
       leftWalkCuts: c.leftWalkCuts,
       rightWalkCuts: c.rightWalkCuts,
       elevationY: c.elevationY,
+      customPath: c.customPath,
     }));
 }
 
@@ -1071,6 +1179,8 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         if (typeof incoming.customCurve === 'boolean') {
           target.customCurve = incoming.customCurve;
         }
+        const cp = sanitizeRoadControlPath(incoming.customPath);
+        if (cp) target.customPath = cp;
       }
     }
 
@@ -1085,6 +1195,8 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         if (isFiniteNum(incoming.length) && incoming.length > 2) target.length = incoming.length;
         if (isFiniteNum(incoming.width) && incoming.width > 0.5) target.width = incoming.width;
         if (isFiniteNum(incoming.rotationY)) target.rotationY = incoming.rotationY;
+        const cp = sanitizeRoadControlPath(incoming.customPath);
+        if (cp) target.customPath = cp;
       }
     }
 
@@ -1104,6 +1216,8 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         }
         if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
         if (typeof incoming.divided === 'boolean') target.divided = incoming.divided;
+        const cp = sanitizeRoadControlPath(incoming.customPath);
+        if (cp) target.customPath = cp;
       }
     }
 
@@ -1126,6 +1240,8 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         }
         if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
         if (typeof incoming.divided === 'boolean') target.divided = incoming.divided;
+        const cp = sanitizeRoadControlPath(incoming.customPath);
+        if (cp) target.customPath = cp;
       }
     }
 
@@ -1145,6 +1261,8 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         }
         if (isFiniteNum(incoming.elevationY)) target.elevationY = incoming.elevationY;
         if (typeof incoming.divided === 'boolean') target.divided = incoming.divided;
+        const cp = sanitizeRoadControlPath(incoming.customPath);
+        if (cp) target.customPath = cp;
       }
     }
 

@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-577.5, -21.5);
-const FOCUS_CAM = street24LocalToWorld(-577.5, -86.0);
-const FOCUS_TGT = street24LocalToWorld(-577.5, -21.5);
+const WORLD_POS = { x: -500.56, z: -210.863 };
+const FOCUS_CAM = { x: WORLD_POS.x + 16.6, z: WORLD_POS.z - 62.3 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * Steps Clinic Twin Towers & Commercial Podium along Amman St (D97) west of Karachi Darbar

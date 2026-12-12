@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-789.5, -21.5);
-const FOCUS_CAM = street24LocalToWorld(-789.5, -82.0);
-const FOCUS_TGT = street24LocalToWorld(-789.5, -21.5);
+const WORLD_POS = { x: -705.44, z: -198.275 };
+const FOCUS_CAM = { x: WORLD_POS.x + 15.5, z: WORLD_POS.z - 58.5 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * 11-story Emirates Stars Hotel Apartments — Al Nahda along Amman St (D97)

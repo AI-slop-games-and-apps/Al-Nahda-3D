@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-691.0, -20.5);
-const FOCUS_CAM = street24LocalToWorld(-691.0, -76.0);
-const FOCUS_TGT = street24LocalToWorld(-691.0, -20.5);
+const WORLD_POS = { x: -610.51, z: -215.046 };
+const FOCUS_CAM = { x: WORLD_POS.x + 14.3, z: WORLD_POS.z - 53.6 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * NMC Specialty Hospital — Al Nahda along Amman St (D97) between Beit Al Khair Society

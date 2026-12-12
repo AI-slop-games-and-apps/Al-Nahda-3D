@@ -2,6 +2,7 @@ import {
   CURVED_ROAD_IDS,
   STRAIGHT_STRIP_IDS,
   sampleEditableRoad,
+  sampleRoadControlPath,
   type EditableAlignedRoadSpec,
   type EditableCurvedRoadId,
   type EditableCurvedRoadSpec,
@@ -9,11 +10,97 @@ import {
   type EditableOsmCurvedRoadSpec,
   type EditableSidewalkStripSpec,
   type Point2D,
+  type RoadControlNode,
   type SceneEditorState,
   type SelectedRoadTarget,
   type StraightCorridorHandle,
 } from './editorTypes';
 import { street24LocalToWorld, worldToStreet24Local } from '../streets/street24/centerline';
+
+function closestCustomNodeIndex(
+  nodes: readonly RoadControlNode[],
+  worldX: number,
+  worldZ: number,
+): number {
+  let bestIdx = 0;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    const dx = nodes[i].x - worldX;
+    const dz = nodes[i].z - worldZ;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function evaluateCustomPathHit(
+  nodes: readonly RoadControlNode[],
+  worldX: number,
+  worldZ: number,
+  halfWidth: number,
+  leftWalk: number,
+  rightWalk: number,
+  padding = 0.8,
+): { insideCore: boolean; dist: number; nodeIndex: number } | null {
+  const samples = Math.max(32, (nodes.length - 1) * 16);
+  const leftTotal = halfWidth + leftWalk + padding;
+  const rightTotal = halfWidth + rightWalk + padding;
+
+  let bestDist = Infinity;
+  let bestInsideCore = false;
+  let matched = false;
+
+  let prev = sampleRoadControlPath(nodes, 0);
+  for (let i = 1; i <= samples; i++) {
+    const cur = sampleRoadControlPath(nodes, i / samples);
+    const sx = cur.x - prev.x;
+    const sz = cur.z - prev.z;
+    const segLenSq = sx * sx + sz * sz;
+    if (segLenSq > 1e-6) {
+      const u = Math.max(
+        0,
+        Math.min(1, ((worldX - prev.x) * sx + (worldZ - prev.z) * sz) / segLenSq),
+      );
+      const px = prev.x + sx * u;
+      const pz = prev.z + sz * u;
+      const segLen = Math.sqrt(segLenSq);
+      const tanX = sx / segLen;
+      const tanZ = sz / segLen;
+      const rightX = -tanZ;
+      const rightZ = tanX;
+
+      const vx = worldX - px;
+      const vz = worldZ - pz;
+      const signedLat = vx * rightX + vz * rightZ;
+      const alongErr = Math.abs(vx * tanX + vz * tanZ);
+      const dist = Math.hypot(vx, vz);
+
+      if (alongErr <= 1.2 && signedLat >= -leftTotal && signedLat <= rightTotal) {
+        const insideCore = alongErr <= 0.35 && Math.abs(signedLat) <= halfWidth;
+        if (
+          !matched ||
+          (insideCore && !bestInsideCore) ||
+          (insideCore === bestInsideCore && dist < bestDist)
+        ) {
+          matched = true;
+          bestInsideCore = insideCore;
+          bestDist = dist;
+        }
+      }
+    }
+    prev = cur;
+  }
+
+  if (!matched) return null;
+  return {
+    insideCore: bestInsideCore,
+    dist: bestDist,
+    nodeIndex: closestCustomNodeIndex(nodes, worldX, worldZ),
+  };
+}
 
 /** Roads that terminate flush at Street 26's north curb and should never steal clicks on Street 26 asphalt. */
 const CLIPPED_AT_S26_NORTH: ReadonlySet<EditableCurvedRoadId> = new Set([
@@ -90,7 +177,10 @@ function evaluateStraightStripHit(
   worldX: number,
   worldZ: number,
   padding = 0.75,
-): { insideCore: boolean; dist: number } | null {
+): { insideCore: boolean; dist: number; nodeIndex?: number } | null {
+  if (strip.customPath && strip.customPath.length >= 2) {
+    return evaluateCustomPathHit(strip.customPath, worldX, worldZ, strip.width * 0.5, 0, 0, padding);
+  }
   const dx = worldX - strip.x;
   const dz = worldZ - strip.z;
   const c = Math.cos(strip.rotationY);
@@ -119,7 +209,7 @@ function evaluateCurvedRoadHit(
   worldZ: number,
   s26NorthCurbZ: number,
   samples = 56,
-): { insideCore: boolean; dist: number; pointIndex: 0 | 1 | 2 | 3 } | null {
+): { insideCore: boolean; dist: number; pointIndex: 0 | 1 | 2 | 3; nodeIndex?: number } | null {
   if (isClippedForRoad(spec.id, worldX, worldZ, s26NorthCurbZ)) {
     return null;
   }
@@ -182,6 +272,10 @@ function evaluateCurvedRoadHit(
     insideCore: bestInsideCore,
     dist: bestScoreDist,
     pointIndex: closestControlPointIndex(spec, worldX, worldZ),
+    nodeIndex:
+      spec.customPath && spec.customPath.length >= 2
+        ? closestCustomNodeIndex(spec.customPath, worldX, worldZ)
+        : undefined,
   };
 }
 
@@ -190,7 +284,7 @@ function evaluateOsmCurvedRoadHit(
   worldX: number,
   worldZ: number,
   samples = 36,
-): { insideCore: boolean; dist: number; pointIndex: 0 | 1 | 2 | 3 } | null {
+): { insideCore: boolean; dist: number; pointIndex: 0 | 1 | 2 | 3; nodeIndex?: number } | null {
   const halfW = spec.width * 0.5;
   const leftTotal = halfW + spec.leftSidewalkWidth + 0.8;
   const rightTotal = halfW + spec.rightSidewalkWidth + 0.8;
@@ -245,6 +339,10 @@ function evaluateOsmCurvedRoadHit(
     insideCore: bestInsideCore,
     dist: bestScoreDist,
     pointIndex: closestControlPointIndex(spec, worldX, worldZ),
+    nodeIndex:
+      spec.customPath && spec.customPath.length >= 2
+        ? closestCustomNodeIndex(spec.customPath, worldX, worldZ)
+        : undefined,
   };
 }
 
@@ -253,7 +351,22 @@ function evaluateGridCorridorHit(
   worldX: number,
   worldZ: number,
   padding = 0.8,
-): { insideCore: boolean; dist: number; handle: StraightCorridorHandle } | null {
+): { insideCore: boolean; dist: number; handle: StraightCorridorHandle; nodeIndex?: number } | null {
+  if (corridor.customPath && corridor.customPath.length >= 2) {
+    const leftWalk = corridor.axis === 'x' ? corridor.sidewalkNeg : corridor.sidewalkPos;
+    const rightWalk = corridor.axis === 'x' ? corridor.sidewalkPos : corridor.sidewalkNeg;
+    const hit = evaluateCustomPathHit(
+      corridor.customPath,
+      worldX,
+      worldZ,
+      corridor.width * 0.5,
+      leftWalk,
+      rightWalk,
+      padding,
+    );
+    if (!hit) return null;
+    return { ...hit, handle: 'center' };
+  }
   const lo = Math.min(corridor.start, corridor.end);
   const hi = Math.max(corridor.start, corridor.end);
   const along = corridor.axis === 'x' ? worldX : worldZ;
@@ -279,7 +392,22 @@ function evaluateAlignedRoadHit(
   worldX: number,
   worldZ: number,
   padding = 0.8,
-): { insideCore: boolean; dist: number; handle: StraightCorridorHandle } | null {
+): { insideCore: boolean; dist: number; handle: StraightCorridorHandle; nodeIndex?: number } | null {
+  if (spec.customPath && spec.customPath.length >= 2) {
+    const leftWalk = spec.axis === 'x' || spec.axis === 'u' ? spec.sidewalkNeg : spec.sidewalkPos;
+    const rightWalk = spec.axis === 'x' || spec.axis === 'u' ? spec.sidewalkPos : spec.sidewalkNeg;
+    const hit = evaluateCustomPathHit(
+      spec.customPath,
+      worldX,
+      worldZ,
+      spec.width * 0.5,
+      leftWalk,
+      rightWalk,
+      padding,
+    );
+    if (!hit) return null;
+    return { ...hit, handle: 'center' };
+  }
   let along: number;
   let cross: number;
   if (spec.frame === 'world') {
@@ -357,7 +485,7 @@ export function pickRoadTargetAtPoint(
     const hit = evaluateStraightStripHit(strip, worldX, worldZ);
     if (!hit) continue;
     candidates.push({
-      target: { kind: 'straight', id: stripId },
+      target: { kind: 'straight', id: stripId, ...(hit.nodeIndex !== undefined ? { nodeIndex: hit.nodeIndex } : {}) },
       tier: hit.insideCore ? 0 : 1,
       dist: hit.dist,
     });
@@ -369,7 +497,12 @@ export function pickRoadTargetAtPoint(
     const hit = evaluateCurvedRoadHit(spec, worldX, worldZ, s26NorthCurbZ);
     if (!hit) continue;
     candidates.push({
-      target: { kind: 'curved', id: roadId, pointIndex: hit.pointIndex },
+      target: {
+        kind: 'curved',
+        id: roadId,
+        pointIndex: hit.pointIndex,
+        ...(hit.nodeIndex !== undefined ? { nodeIndex: hit.nodeIndex } : {}),
+      },
       tier: hit.insideCore ? 0 : 1,
       dist: hit.dist,
     });
@@ -380,7 +513,12 @@ export function pickRoadTargetAtPoint(
     const hit = evaluateAlignedRoadHit(spec, worldX, worldZ);
     if (!hit) continue;
     candidates.push({
-      target: { kind: 'aligned', id: spec.id, handle: hit.handle },
+      target: {
+        kind: 'aligned',
+        id: spec.id,
+        handle: hit.handle,
+        ...(hit.nodeIndex !== undefined ? { nodeIndex: hit.nodeIndex } : {}),
+      },
       tier: hit.insideCore ? 0 : 1,
       dist: hit.dist,
     });
@@ -391,7 +529,12 @@ export function pickRoadTargetAtPoint(
     const hit = evaluateOsmCurvedRoadHit(spec, worldX, worldZ);
     if (!hit) continue;
     candidates.push({
-      target: { kind: 'osm_curved', id: spec.id, pointIndex: hit.pointIndex },
+      target: {
+        kind: 'osm_curved',
+        id: spec.id,
+        pointIndex: hit.pointIndex,
+        ...(hit.nodeIndex !== undefined ? { nodeIndex: hit.nodeIndex } : {}),
+      },
       tier: hit.insideCore ? 0 : 1,
       dist: hit.dist,
     });
@@ -402,7 +545,12 @@ export function pickRoadTargetAtPoint(
     const hit = evaluateGridCorridorHit(corridor, worldX, worldZ);
     if (!hit) continue;
     candidates.push({
-      target: { kind: 'corridor', id: corridor.id, handle: hit.handle },
+      target: {
+        kind: 'corridor',
+        id: corridor.id,
+        handle: hit.handle,
+        ...(hit.nodeIndex !== undefined ? { nodeIndex: hit.nodeIndex } : {}),
+      },
       tier: hit.insideCore ? 0 : 1,
       dist: hit.dist,
     });

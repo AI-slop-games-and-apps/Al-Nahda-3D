@@ -102,6 +102,7 @@ export class VehicleFactory {
    */
   private createAlloyWheel(radius: number, width: number, isRightSide: boolean): THREE.Group {
     const wheel = new THREE.Group();
+    wheel.userData.isTrafficWheel = true;
     const outSign = isRightSide ? 1 : -1;
 
     // 1. Rounded low-profile rubber tire carcass (tread + twin plump sidewall tori)
@@ -961,6 +962,150 @@ export class VehicleFactory {
       [wheelTrackX, 1.55, true],
       [-wheelTrackX, -1.35, false],
       [wheelTrackX, -1.35, true],
+    ] as [number, number, boolean][]) {
+      const wheel = this.createAlloyWheel(wheelR, wheelW, isRight);
+      wheel.position.set(wx, wheelR, wz);
+      group.add(wheel);
+    }
+
+    return group;
+  }
+
+  /**
+   * Builds an iconic Dubai RTA Taxi (sand-cream sculpted sedan with crimson red roof cap
+   * and glowing golden-amber TAXI roof beacon). Grounded at y = 0, facing +Z.
+   */
+  createDubaiTaxi(): THREE.Group {
+    const group = this.createSportSedan(this.mats.carBeige, false);
+    group.name = 'DubaiRtaTaxi';
+
+    // Iconic Dubai Taxi Corporation crimson red roof cap
+    group.add(this.box(1.36, 0.065, 1.56, this.mats.barrierRed, 0, 1.435, -0.16, true, true));
+    // Subtle crimson lower body trim accent on left & right doors
+    for (const sx of [-1, 1]) {
+      group.add(this.box(0.03, 0.08, 2.35, this.mats.barrierRed, sx * 0.945, 0.62, -0.05, false, false));
+    }
+    // Roof TAXI light base & glowing amber-yellow beacon housing
+    group.add(this.box(0.56, 0.045, 0.22, this.mats.carTrimBlack, 0, 1.48, 0.06, false, false));
+    group.add(this.box(0.5, 0.125, 0.18, this.mats.carAmberSignal, 0, 1.555, 0.06, false, false));
+
+    return group;
+  }
+
+  /**
+   * Builds an iconic Dubai RTA red-and-white low-floor city bus (~11.2m × 2.55m × 3.12m)
+   * with panoramic tinted windows, roof HVAC pod, amber LED front destination matrix,
+   * side mirrors, and spinning heavy-duty wheels. Grounded at y = 0, facing +Z.
+   */
+  createRtaBus(): THREE.Group {
+    const group = new THREE.Group();
+    group.name = 'DubaiRtaCityBus';
+
+    const w = 2.55;
+    const len = 11.2;
+    const frontAxleZ = 3.25;
+    const rearAxleZ = -2.85;
+    const wheelR = 0.5;
+    const wheelW = 0.34;
+    const archR = 0.59;
+
+    // Grounded contact shadow directly beneath bus chassis
+    const shadow = new THREE.Mesh(
+      this.geometries.plane(w + 0.9, len + 0.9),
+      this.mats.contactShadow,
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.025;
+    group.add(shadow);
+
+    // 1. Main white low-floor aerodynamic bus body with front & rear wheel arch cutouts
+    const busHullGeo = this.createSideProfileGeometry(
+      'dubai_rta_bus_hull_v1',
+      (s) => {
+        s.moveTo(-5.55, 0.34);
+        s.lineTo(-5.58, 2.86);
+        s.lineTo(-5.36, 3.04);
+        s.lineTo(5.12, 3.04);
+        s.lineTo(5.46, 2.74);
+        s.lineTo(5.58, 1.38);
+        s.lineTo(5.56, 0.38);
+        s.lineTo(5.32, 0.3);
+        s.lineTo(frontAxleZ + archR, 0.3);
+        s.absarc(frontAxleZ, wheelR, archR, -0.22, Math.PI + 0.22, false);
+        s.lineTo(rearAxleZ + archR, 0.3);
+        s.absarc(rearAxleZ, wheelR, archR, -0.22, Math.PI + 0.22, false);
+        s.lineTo(-5.55, 0.34);
+      },
+      w - 0.04,
+      0.06,
+      0.045,
+      2,
+    );
+    const hull = new THREE.Mesh(busHullGeo, this.mats.carWhite);
+    hull.castShadow = true;
+    hull.receiveShadow = true;
+    group.add(hull);
+
+    // 2. Dark recessed underbody chassis & wheel-well backing
+    group.add(this.box(w - 0.58, 0.62, len - 0.7, this.mats.carTrimBlack, 0, 0.62, 0, false, false));
+
+    // 3. Iconic Dubai RTA crimson livery: rear wrap, bold upper-rear diagonal accent, front bumper band & side stripe
+    group.add(this.box(w + 0.02, 2.48, 2.35, this.mats.barrierRed, 0, 1.62, -4.42, true, true));
+    group.add(this.box(w + 0.03, 0.44, 1.65, this.mats.barrierRed, 0, 2.74, -2.65, false, false));
+    group.add(this.box(w + 0.03, 0.38, 6.2, this.mats.barrierRed, 0, 0.74, 0.15, false, false));
+    group.add(this.box(w + 0.03, 0.32, 0.92, this.mats.barrierRed, 0, 0.62, 5.14, false, false));
+    // Crisp RTA roof-edge crimson accent band
+    group.add(this.box(w + 0.02, 0.16, len - 0.5, this.mats.barrierRed, 0, 2.93, -0.05, false, false));
+
+    // 4. Panoramic dark-tinted side window band & structural mullions
+    group.add(this.box(w + 0.025, 1.18, 7.65, this.mats.carGlass, 0, 1.98, 0.55, false, false));
+    for (const pz of [4.1, 2.6, 1.1, -0.4, -1.9, -3.2]) {
+      group.add(this.box(w + 0.045, 1.22, 0.1, this.mats.carTrimBlack, 0, 1.98, pz, false, false));
+    }
+
+    // Dual right-side passenger boarding doors (curbside +X in +Z facing coordinates)
+    for (const dz of [4.45, 0.35]) {
+      group.add(this.box(0.04, 2.02, 1.12, this.mats.carGlass, w * 0.5 + 0.015, 1.56, dz, false, false));
+      group.add(this.box(0.055, 2.04, 0.06, this.mats.carTrimBlack, w * 0.5 + 0.018, 1.56, dz, false, false));
+    }
+
+    // 5. Full-height panoramic front windshield + amber LED route header (`F21 AL NAHDA`)
+    const frontGlass = this.box(w - 0.24, 1.55, 0.08, this.mats.carGlass, 0, 1.98, 5.49, false, false);
+    frontGlass.rotation.x = -0.08;
+    group.add(frontGlass);
+    // Dark LED route matrix recess + glowing amber route bar
+    group.add(this.box(w - 0.42, 0.34, 0.08, this.mats.carTrimBlack, 0, 2.64, 5.44, false, false));
+    group.add(this.box(1.62, 0.17, 0.09, this.mats.carAmberSignal, 0, 2.64, 5.46, false, false));
+    // Side route LED indicator on curbside
+    group.add(this.box(0.05, 0.16, 0.68, this.mats.carAmberSignal, w * 0.5 + 0.02, 2.42, 3.65, false, false));
+
+    // 6. Roof-mounted streamlined A/C HVAC unit
+    group.add(this.box(1.88, 0.28, 4.9, this.mats.carWhite, 0, 3.16, -0.35, true, true));
+    group.add(this.box(1.92, 0.08, 4.75, this.mats.carTrimBlack, 0, 3.07, -0.35, false, false));
+    group.add(this.box(1.42, 0.05, 3.8, this.mats.carAlloyGunmetal, 0, 3.31, -0.35, false, false));
+
+    // 7. Front bumper, grille, headlights, tall vertical rear brake/taillight clusters & wing mirrors
+    group.add(this.box(w + 0.04, 0.34, 0.22, this.mats.carTrimBlack, 0, 0.48, 5.52, false, false));
+    group.add(this.box(1.42, 0.22, 0.08, this.mats.carTrimBlack, 0, 0.96, 5.56, false, false));
+    group.add(this.box(w - 0.48, 0.48, 0.08, this.mats.carTrimBlack, 0, 1.02, -5.58, false, false));
+    for (const sx of [-1, 1]) {
+      // Headlights & amber turn corners
+      group.add(this.box(0.38, 0.22, 0.1, this.mats.carHeadlightLens, sx * 0.92, 0.88, 5.55, false, false));
+      group.add(this.box(0.14, 0.2, 0.1, this.mats.carAmberSignal, sx * 1.18, 0.88, 5.53, false, false));
+      // Tall vertical rear taillights
+      group.add(this.box(0.24, 0.68, 0.09, this.mats.carTaillightRed, sx * 1.04, 1.24, -5.58, false, false));
+      // Forward-mounted bus wing mirrors on stalks
+      group.add(this.box(0.18, 0.05, 0.34, this.mats.carTrimBlack, sx * (w * 0.5 + 0.14), 2.34, 5.38, false, false));
+      group.add(this.box(0.14, 0.42, 0.12, this.mats.carTrimBlack, sx * (w * 0.5 + 0.22), 2.12, 5.52, false, false));
+    }
+
+    // 8. Heavy-duty front & rear bus wheels
+    const wheelTrackX = w / 2 - wheelW * 0.52;
+    for (const [wx, wz, isRight] of [
+      [-wheelTrackX, frontAxleZ, false],
+      [wheelTrackX, frontAxleZ, true],
+      [-wheelTrackX, rearAxleZ, false],
+      [wheelTrackX, rearAxleZ, true],
     ] as [number, number, boolean][]) {
       const wheel = this.createAlloyWheel(wheelR, wheelW, isRight);
       wheel.position.set(wx, wheelR, wz);

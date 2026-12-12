@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-613.5, -22.0);
-const FOCUS_CAM = street24LocalToWorld(-613.5, -76.0);
-const FOCUS_TGT = street24LocalToWorld(-613.5, -22.0);
+const WORLD_POS = { x: -535.22, z: -213.052 };
+const FOCUS_CAM = { x: WORLD_POS.x + 13.9, z: WORLD_POS.z - 52.2 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * 11-story Sleek Charcoal & White Slim Tower between Steps Clinic Twin Towers and Beit Al Khair Society

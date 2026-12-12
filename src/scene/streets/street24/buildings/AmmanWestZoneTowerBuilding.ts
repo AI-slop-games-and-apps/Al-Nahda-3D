@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
-
-const WORLD_POS = street24LocalToWorld(-730.5, -22.0);
-const FOCUS_CAM = street24LocalToWorld(-730.5, -78.0);
-const FOCUS_TGT = street24LocalToWorld(-730.5, -22.0);
+const WORLD_POS = { x: -648.29, z: -205.541 };
+const FOCUS_CAM = { x: WORLD_POS.x + 14.4, z: WORLD_POS.z - 54.1 };
+const FOCUS_TGT = { x: WORLD_POS.x, z: WORLD_POS.z };
 
 /**
  * 10-story West Zone Terracotta-Corner Tower along Amman St (D97) immediately west of NMC Specialty Hospital

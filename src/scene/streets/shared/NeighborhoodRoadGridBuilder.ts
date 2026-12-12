@@ -23,6 +23,7 @@ import {
   type RoundaboutCircle,
 } from './RoadTopologySolver';
 import { SURFACE_ELEVATION } from './SurfaceLayering';
+import { buildCustomPathRoadGeometry } from './CustomPathRoadBuilder';
 import {
   AL_NAHDA_POND_PARK_SPEC,
   NEIGHBORHOOD_GRID_CORRIDORS,
@@ -231,10 +232,10 @@ export function buildNeighborhoodGrid(
     return false;
   };
 
-  const activeCorridors = gridCorridorsOverride
+  const activeCorridors: ReturnType<typeof toGridCorridorList> = gridCorridorsOverride
     ? toGridCorridorList(gridCorridorsOverride)
     : NEIGHBORHOOD_GRID_CORRIDORS.map((c) => ({ ...c, elevationY: 0 }));
-  const activeOsmCurves = osmCurvedRoadsOverride
+  const activeOsmCurves: ReturnType<typeof toOsmConnectorList> = osmCurvedRoadsOverride
     ? toOsmConnectorList(osmCurvedRoadsOverride)
     : OSM_CURVED_CONNECTORS.map((c) => ({ ...c, elevationY: 0 }));
 
@@ -252,15 +253,17 @@ export function buildNeighborhoodGrid(
     walkPos: number;
   }[] = [
     { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: -108, end: 292, walkNeg: 4.4, walkPos: 4.4 },
-    ...ewCorridors.map((c) => ({
-      id: c.id,
-      z: c.fixedCoord,
-      halfW: c.width * 0.5,
-      start: c.start,
-      end: c.end,
-      walkNeg: c.sidewalkNeg,
-      walkPos: c.sidewalkPos,
-    })),
+    ...ewCorridors
+      .filter((c) => !(c.customPath && c.customPath.length >= 2))
+      .map((c) => ({
+        id: c.id,
+        z: c.fixedCoord,
+        halfW: c.width * 0.5,
+        start: c.start,
+        end: c.end,
+        walkNeg: c.sidewalkNeg,
+        walkPos: c.sidewalkPos,
+      })),
   ];
 
   const s19aSouthX = s19aSouthOverride?.fixedCoord ?? -114.5;
@@ -275,21 +278,35 @@ export function buildNeighborhoodGrid(
     walkPos: number;
   }[] = [
     { id: 's19a_south', x: s19aSouthX, halfW: s19aSouthHalfW, start: 68, end: s19aSouthOverride?.end ?? 540, walkNeg: 4.8, walkPos: 4.8 },
-    ...nsCorridors.map((c) => ({
-      id: c.id,
-      x: c.fixedCoord,
-      halfW: c.width * 0.5,
-      start: c.start,
-      end: c.end,
-      walkNeg: c.sidewalkNeg,
-      walkPos: c.sidewalkPos,
-    })),
+    ...nsCorridors
+      .filter((c) => !(c.customPath && c.customPath.length >= 2))
+      .map((c) => ({
+        id: c.id,
+        x: c.fixedCoord,
+        halfW: c.width * 0.5,
+        start: c.start,
+        end: c.end,
+        walkNeg: c.sidewalkNeg,
+        walkPos: c.sidewalkPos,
+      })),
   ];
 
   const cornerRadiusFor = (wA: number, wB: number) => Math.min(3.8, Math.max(2.6, Math.min(wA, wB) * 0.36));
 
   // 1. Build ALL East-West Grid Corridors (25 St West/East, 28 St, 32 St Inner)
   for (const ew of ewCorridors) {
+    if (ew.customPath && ew.customPath.length >= 2) {
+      buildCustomPathRoadGeometry(ctx, group, ownedGeometries, {
+        nodes: ew.customPath,
+        width: ew.width,
+        leftSidewalkWidth: ew.sidewalkNeg,
+        rightSidewalkWidth: ew.sidewalkPos,
+        elevationY: ew.elevationY ?? 0,
+        divided: ew.divided,
+        roundabouts,
+      });
+      continue;
+    }
     const hw = ew.width * 0.5;
     const zN = ew.fixedCoord - hw;
     const zS = ew.fixedCoord + hw;
@@ -541,6 +558,18 @@ export function buildNeighborhoodGrid(
 
   // 2. Build ALL North-South Grid Corridors (clipped cleanly between E-W roads -> ZERO asphalt z-fighting!)
   for (const ns of nsCorridors) {
+    if (ns.customPath && ns.customPath.length >= 2) {
+      buildCustomPathRoadGeometry(ctx, group, ownedGeometries, {
+        nodes: ns.customPath,
+        width: ns.width,
+        leftSidewalkWidth: ns.sidewalkPos,
+        rightSidewalkWidth: ns.sidewalkNeg,
+        elevationY: ns.elevationY ?? 0,
+        divided: ns.divided,
+        roundabouts,
+      });
+      continue;
+    }
     const hw = ns.width * 0.5;
     const xW = ns.fixedCoord - hw;
     const xE = ns.fixedCoord + hw;
@@ -686,6 +715,18 @@ export function buildNeighborhoodGrid(
   // 3. Build ALL Smooth OpenStreetMap Curved Connectors (12 St / 6A St divided arterial, 32 St East curve,
   //    15 St Pond Park bend, 27 St L-bend, 28 St J-hook loop, 30 St L-bend, 38/43/45 St bends, 9 St SW curve)
   for (const curve of activeOsmCurves) {
+    if (curve.customPath && curve.customPath.length >= 2) {
+      buildCustomPathRoadGeometry(ctx, group, ownedGeometries, {
+        nodes: curve.customPath,
+        width: curve.width,
+        leftSidewalkWidth: curve.sidewalkLeft,
+        rightSidewalkWidth: curve.sidewalkRight,
+        elevationY: curve.elevationY ?? 0,
+        divided: curve.divided,
+        roundabouts,
+      });
+      continue;
+    }
     const sampler = (t: number) => sampleOsmCurvedRoad(curve, t);
     const hw = curve.width * 0.5;
     const curveY = curve.elevationY ?? 0;
@@ -827,6 +868,7 @@ export function buildStreet24NWLoop(
   street24Group: THREE.Group,
   ownedGeometries: THREE.BufferGeometry[],
   alignedRoadsOverride?: Record<string, EditableAlignedRoadSpec>,
+  worldGroup?: THREE.Group,
 ): void {
   const mats = ctx.materials;
   const geo = ctx.geometries;
@@ -850,7 +892,7 @@ export function buildStreet24NWLoop(
 
   const loopCorridors = STREET24_NW_LOOP_CORRIDORS.map((defCorr) => {
     const ov = alignedRoadsOverride?.[defCorr.id];
-    if (!ov) return { ...defCorr, elevationY: 0 };
+    if (!ov) return { ...defCorr, elevationY: 0, customPath: undefined };
     return {
       ...defCorr,
       fixedCoord: ov.fixedCoord,
@@ -860,10 +902,21 @@ export function buildStreet24NWLoop(
       sidewalkNeg: ov.sidewalkNeg,
       sidewalkPos: ov.sidewalkPos,
       elevationY: ov.elevationY,
+      customPath: ov.customPath,
     };
   });
 
   for (const corr of loopCorridors) {
+    if (corr.customPath && corr.customPath.length >= 2 && worldGroup) {
+      buildCustomPathRoadGeometry(ctx, worldGroup, ownedGeometries, {
+        nodes: corr.customPath,
+        width: corr.width,
+        leftSidewalkWidth: corr.axis === 'u' ? corr.sidewalkNeg : corr.sidewalkPos,
+        rightSidewalkWidth: corr.axis === 'u' ? corr.sidewalkPos : corr.sidewalkNeg,
+        elevationY: corr.elevationY ?? 0,
+      });
+      continue;
+    }
     const hw = corr.width * 0.5;
     const corrY = corr.elevationY ?? 0;
     if (corr.axis === 'v') {
@@ -1124,6 +1177,19 @@ export function buildAmmanStSouthContinuation(
   const ammanY = southOverride?.elevationY ?? ammanSpec.elevationY;
   const hw = southOverride ? southOverride.width * 0.5 : ammanSpec.roadHalfWidth;
   const rightWalkW = southOverride ? southOverride.rightSidewalkWidth : ammanSpec.rightSidewalkWidth;
+
+  if (southOverride?.customPath && southOverride.customPath.length >= 2) {
+    buildCustomPathRoadGeometry(ctx, group, ownedGeometries, {
+      nodes: southOverride.customPath,
+      width: southOverride.width,
+      leftSidewalkWidth: southOverride.leftSidewalkWidth,
+      rightSidewalkWidth: southOverride.rightSidewalkWidth,
+      elevationY: ammanY,
+      divided: southOverride.divided ?? true,
+      asphaltY: SURFACE_ELEVATION.ROAD_THROUGH_Y,
+    });
+    return;
+  }
 
   const p0: Vec2 = southOverride ? southOverride.p0 : { x: endSample.x, z: endSample.z };
   const p1: Vec2 = southOverride
@@ -1723,6 +1789,18 @@ export function buildWestZoneBranchRoad(
   const rightWalkW = branchOverride ? branchOverride.rightSidewalkWidth : 3.4; // West (Al Hawai Twin Towers side)
   const leftWalkW = branchOverride ? branchOverride.leftSidewalkWidth : 3.2; // East (RTA Paid Parking Oval side)
   const branchY = branchOverride ? branchOverride.elevationY : s26Y;
+  if (branchOverride?.customPath && branchOverride.customPath.length >= 2) {
+    buildCustomPathRoadGeometry(ctx, group, ownedGeometries, {
+      nodes: branchOverride.customPath,
+      width: branchOverride.width,
+      leftSidewalkWidth: leftWalkW,
+      rightSidewalkWidth: rightWalkW,
+      elevationY: branchY,
+      divided: branchOverride.divided,
+    });
+    return;
+  }
+
   const sampleBranch = branchOverride
     ? (t: number) => sampleEditableRoad(branchOverride, t)
     : sampleWestZoneBranchCurve;
