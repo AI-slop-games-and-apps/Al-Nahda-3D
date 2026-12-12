@@ -285,5 +285,126 @@ export function findNearestOsmCorridorCoord(
   return Number(samples[Math.floor(samples.length / 2)].toFixed(2));
 }
 
+export interface Polyline2DPoint {
+  readonly x: number;
+  readonly z: number;
+}
+
+export interface RoadEdgeLines2D {
+  readonly left: readonly Polyline2DPoint[];
+  readonly right: readonly Polyline2DPoint[];
+}
+
+/**
+ * Real-world road half-widths (in meters from centerline to each road edge) by OSM tier.
+ * Tuned so single-way local streets show realistic ~9.6m curb-to-curb double lines while
+ * dual-carriageway arterials (Amman D97, 204th Rd) and collectors (19A St, 12 St) retain
+ * a clear central median gap between opposing carriageways.
+ */
+export const OSM_ROAD_HALF_WIDTH_METERS: Readonly<Record<'a' | 'c' | 'l' | 'r', number>> = {
+  a: 5.5,
+  c: 4.5,
+  l: 4.8,
+  r: 4.5,
+};
+
+/**
+ * Converts a tier's real-world half-width in meters to 3D scene world units for the given GeoOrigin.
+ */
+export function computeOsmRoadEdgeHalfWidth(
+  tier: 'a' | 'c' | 'l' | 'r',
+  origin: GeoOrigin = DEFAULT_GEO_ORIGIN,
+): number {
+  const scale = origin.metersPerUnit && origin.metersPerUnit > 0 ? origin.metersPerUnit : 1.0;
+  return OSM_ROAD_HALF_WIDTH_METERS[tier] / scale;
+}
+
+/**
+ * Offsets a 2D XZ centerline polyline into crisp left and right road-edge polylines
+ * with miter-clamped corners (preventing spikes on acute bends or 180-degree reversals).
+ */
+export function computePolylineEdgeLines(
+  points: ReadonlyArray<Polyline2DPoint>,
+  halfWidth: number,
+  miterLimit = 2.0,
+): RoadEdgeLines2D {
+  if (halfWidth <= 0 || points.length < 2) {
+    return { left: [], right: [] };
+  }
+
+  const cleaned: Polyline2DPoint[] = [];
+  for (const pt of points) {
+    const prev = cleaned[cleaned.length - 1];
+    if (!prev || Math.hypot(pt.x - prev.x, pt.z - prev.z) > 1e-4) {
+      cleaned.push(pt);
+    }
+  }
+  if (cleaned.length < 2) {
+    return { left: [], right: [] };
+  }
+
+  const isClosed =
+    cleaned.length >= 4 &&
+    Math.hypot(
+      cleaned[0].x - cleaned[cleaned.length - 1].x,
+      cleaned[0].z - cleaned[cleaned.length - 1].z,
+    ) <= 1e-4;
+  const ring = isClosed ? cleaned.slice(0, -1) : cleaned;
+  const segCount = isClosed ? ring.length : ring.length - 1;
+
+  const segNormals: Polyline2DPoint[] = [];
+  for (let i = 0; i < segCount; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    segNormals.push({ x: dz / len, z: -dx / len });
+  }
+
+  const left: Polyline2DPoint[] = [];
+  const right: Polyline2DPoint[] = [];
+  const vertCount = ring.length;
+
+  for (let i = 0; i < vertCount; i++) {
+    let ox: number;
+    let oz: number;
+    if (!isClosed && i === 0) {
+      ox = segNormals[0].x * halfWidth;
+      oz = segNormals[0].z * halfWidth;
+    } else if (!isClosed && i === vertCount - 1) {
+      ox = segNormals[segCount - 1].x * halfWidth;
+      oz = segNormals[segCount - 1].z * halfWidth;
+    } else {
+      const n0 = segNormals[(i - 1 + segCount) % segCount];
+      const n1 = segNormals[i % segCount];
+      const bx = n0.x + n1.x;
+      const bz = n0.z + n1.z;
+      const bLen = Math.hypot(bx, bz);
+      if (bLen < 1e-4) {
+        ox = n0.x * halfWidth;
+        oz = n0.z * halfWidth;
+      } else {
+        const ux = bx / bLen;
+        const uz = bz / bLen;
+        const cosHalf = ux * n0.x + uz * n0.z;
+        const miterScale = Math.min(miterLimit, 1 / Math.max(cosHalf, 1e-3));
+        ox = ux * halfWidth * miterScale;
+        oz = uz * halfWidth * miterScale;
+      }
+    }
+    const p = ring[i];
+    left.push({ x: p.x + ox, z: p.z + oz });
+    right.push({ x: p.x - ox, z: p.z - oz });
+  }
+
+  if (isClosed) {
+    left.push(left[0]);
+    right.push(right[0]);
+  }
+
+  return { left, right };
+}
+
 export { OSM_AL_NAHDA_POLYLINES } from './osmAlNahdaPolylines';
 export type { OsmReferencePolyline } from './osmAlNahdaPolylines';

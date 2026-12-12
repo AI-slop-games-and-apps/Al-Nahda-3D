@@ -206,4 +206,77 @@ test('OpenStreetMap coordinate alignment, Procrustes calibration, and all-roads 
   assert.equal(parsed.geoOrigin.metersPerUnit, 1.75);
 });
 
+test('OSM road overlay generates clean left and right road edges with clamped miters for every polyline', async () => {
+  const {
+    OSM_AL_NAHDA_POLYLINES,
+    computeOsmRoadEdgeHalfWidth,
+    computePolylineEdgeLines,
+  } = await import('./osmRoadReference');
+
+  // 1. Straight road: left and right edges are strictly parallel at exact +/- halfWidth
+  const straight = computePolylineEdgeLines(
+    [
+      { x: 0, z: 0 },
+      { x: 20, z: 0 },
+    ],
+    3.0,
+  );
+  assert.equal(straight.left.length, 2);
+  assert.equal(straight.right.length, 2);
+  assert.ok(Math.abs(straight.left[0].z - -3.0) < 1e-6);
+  assert.ok(Math.abs(straight.right[0].z - 3.0) < 1e-6);
+  assert.ok(Math.abs(straight.left[1].x - 20.0) < 1e-6);
+  assert.ok(Math.abs(straight.right[1].x - 20.0) < 1e-6);
+
+  // 2. 90-degree bend: exact outer & inner mitered corners
+  const bend = computePolylineEdgeLines(
+    [
+      { x: 0, z: 0 },
+      { x: 10, z: 0 },
+      { x: 10, z: 10 },
+    ],
+    3.0,
+  );
+  assert.ok(Math.abs(bend.left[1].x - 13.0) < 1e-5 && Math.abs(bend.left[1].z - -3.0) < 1e-5);
+  assert.ok(Math.abs(bend.right[1].x - 7.0) < 1e-5 && Math.abs(bend.right[1].z - 3.0) < 1e-5);
+
+  // 3. Sharp hairpin reversal: miter clamp prevents infinite spikes
+  const hairpin = computePolylineEdgeLines(
+    [
+      { x: 0, z: 0 },
+      { x: 10, z: 0 },
+      { x: 0, z: 0.2 },
+    ],
+    3.0,
+    2.0,
+  );
+  assert.ok(
+    Math.hypot(hairpin.left[1].x - 10, hairpin.left[1].z) <= 6.05,
+    'Hairpin miter offset must stay within miterLimit * halfWidth',
+  );
+
+  // 4. Every non-degenerate OSM polyline produces finite, distinct left & right edge lines
+  let nonDegenerateCount = 0;
+  for (const poly of OSM_AL_NAHDA_POLYLINES) {
+    const hw = computeOsmRoadEdgeHalfWidth(poly.t, DEFAULT_GEO_ORIGIN);
+    assert.ok(hw > 1.5 && hw < 6.0, `Unexpected world half-width ${hw} for tier ${poly.t}`);
+    const worldPts = poly.p.map(([lat, lng]) =>
+      geoToWorld({ lat, lng, elevation: DEFAULT_GEO_ORIGIN.elevationMeters }, DEFAULT_GEO_ORIGIN),
+    );
+    const { left, right } = computePolylineEdgeLines(worldPts, hw);
+    assert.equal(left.length, right.length);
+    if (left.length >= 2) {
+      nonDegenerateCount++;
+      for (let i = 0; i < left.length; i++) {
+        assert.ok(Number.isFinite(left[i].x) && Number.isFinite(left[i].z));
+        assert.ok(Number.isFinite(right[i].x) && Number.isFinite(right[i].z));
+        const sep = Math.hypot(left[i].x - right[i].x, left[i].z - right[i].z);
+        assert.ok(sep >= hw * 1.99, `Road edges must stay separated by ~2*halfWidth, got ${sep}`);
+      }
+    }
+  }
+  assert.ok(nonDegenerateCount >= 340, `Expected >= 340 dual-edge OSM road polylines, got ${nonDegenerateCount}`);
+});
+
+
 

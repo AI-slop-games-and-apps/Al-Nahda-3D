@@ -61,6 +61,8 @@ import { geoToWorld, type GeoOrigin } from '../scene/editor/geoProjection';
 import {
   OSM_AL_NAHDA_POLYLINES,
   OSM_ROUNDABOUT_ANCHORS,
+  computeOsmRoadEdgeHalfWidth,
+  computePolylineEdgeLines,
 } from '../scene/editor/osmRoadReference';
 import { pickRoadTargetAtPoint } from '../scene/editor/roadPicker';
 import {
@@ -729,13 +731,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         for (const poly of OSM_AL_NAHDA_POLYLINES) {
           const arr = buckets[poly.t];
           const py = tierY[poly.t];
-          let prev: { x: number; z: number } | null = null;
-          for (const [lat, lng] of poly.p) {
-            const w = geoToWorld({ lat, lng, elevation: origin.elevationMeters }, origin);
-            if (prev) {
-              arr.push(prev.x, py, prev.z, w.x, py, w.z);
-            }
-            prev = w;
+          const halfWidth = computeOsmRoadEdgeHalfWidth(poly.t, origin);
+          const worldPts = poly.p.map(([lat, lng]) =>
+            geoToWorld({ lat, lng, elevation: origin.elevationMeters }, origin),
+          );
+          const { left, right } = computePolylineEdgeLines(worldPts, halfWidth);
+          for (let i = 0; i + 1 < left.length; i++) {
+            arr.push(left[i].x, py, left[i].z, left[i + 1].x, py, left[i + 1].z);
+          }
+          for (let i = 0; i + 1 < right.length; i++) {
+            arr.push(right[i].x, py, right[i].z, right[i + 1].x, py, right[i + 1].z);
           }
         }
 
