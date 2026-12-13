@@ -22,7 +22,9 @@ import {
   type TerrainWorldViewportHandle,
 } from './components/TerrainWorldViewport';
 import { TerrainControlDock } from './components/TerrainControlDock';
+import { SceneLoadingBadge } from './components/SceneLoadingBadge';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
+import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult, WorldId } from './scene/worlds/types';
 import { downloadSingleAssetTscn } from './godot/glbExporter';
 import {
@@ -106,11 +108,38 @@ export default function App() {
   const [showRadiusRing, setShowRadiusRing] = useState<boolean>(true);
   const [selectedTerrainRoad, setSelectedTerrainRoad] = useState<RoadPickResult | null>(null);
 
+  const [loadedTerrainModules, setLoadedTerrainModules] = useState<
+    Partial<Record<WorldId, BaseTerrainWorldModule>>
+  >({});
+  const [terrainLoadError, setTerrainLoadError] = useState<string | null>(null);
+
   const activeWorld = useMemo(() => WorldRegistry.getWorld(activeWorldId), [activeWorldId]);
-  const activeTerrainModule = useMemo(
-    () => WorldRegistry.getTerrainWorldModule(activeWorldId),
-    [activeWorldId],
-  );
+  const activeTerrainModule =
+    loadedTerrainModules[activeWorldId] ?? WorldRegistry.getTerrainWorldModule(activeWorldId);
+
+  useEffect(() => {
+    if (activeWorld.engineKind !== 'osm_terrain') return;
+    if (WorldRegistry.getTerrainWorldModule(activeWorldId)) {
+      setTerrainLoadError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setTerrainLoadError(null);
+    WorldRegistry.loadTerrainWorldModule(activeWorldId)
+      .then((mod) => {
+        if (cancelled || !mod) return;
+        setLoadedTerrainModules((prev) => ({ ...prev, [activeWorldId]: mod }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setTerrainLoadError(err instanceof Error ? err.message : 'Failed to load terrain world');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorldId, activeWorld.engineKind]);
 
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
   const [activeStreet, setActiveStreet] = useState<StreetGroupId>(DEFAULT_LANDING_STREET_ID);
@@ -1253,7 +1282,26 @@ export default function App() {
             showRadiusRing={showRadiusRing}
             onSelectRoad={setSelectedTerrainRoad}
           />
-        ) : null}
+        ) : (
+          <div
+            className="relative w-full h-full bg-slate-950 flex items-center justify-center"
+            data-testid="terrain-world-loading"
+            data-loading-state={terrainLoadError ? 'error' : 'loading'}
+          >
+            {terrainLoadError ? (
+              <div className="bg-slate-900 border border-rose-500/30 rounded-xl px-4 py-3 text-sm text-rose-200 max-w-sm text-center">
+                Could not load {activeWorld.shortName} 3D: {terrainLoadError}
+              </div>
+            ) : (
+              <SceneLoadingBadge
+                visible
+                title={`Loading ${activeWorld.shortName} 3D`}
+                detail="Fetching 2 km OSM & elevation data"
+                percent={18}
+              />
+            )}
+          </div>
+        )}
       </main>
 
       {/* Floating Viewport Move / Rotate & Road Point Mode Toolbar (Al Nahda Edit Mode) */}

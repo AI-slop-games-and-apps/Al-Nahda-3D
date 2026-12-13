@@ -3,11 +3,17 @@ import type { LightingPreset } from '../../core/types';
 import type { OsmWorldDataset } from '../types';
 import type { TerrainField } from '../terrain/TerrainField';
 import type { LandmarkBuildHandle } from '../BaseTerrainWorldModule';
+import {
+  buildTempleRoadCorridorLayout,
+  isInsideTempleRoadCorridorFootprint,
+} from './templeRoadCorridor';
+import { buildEttumanoorTempleRoadCorridor } from './EttumanoorTempleRoadBuildings';
 
 /**
  * Builds the composite 3D Ettumanoor Sree Mahadeva (Shiva) Temple complex
  * (traditional Kerala Nalambalam tiled cloister, circular copper-roofed Sreekovil,
- * two-tier East Gopuram, golden Dwajasthambam flagstaff, and granite Kulam)
+ * two-tier East Gopuram, golden Dwajasthambam flagstaff, and granite Kulam),
+ * the Mahadeva Temple Road east-side commercial streetscape + Aarattu Ethirelpu Mandapam,
  * plus instanced tropical Kerala coconut & midland tree groves anchored on terrain.
  */
 export function buildEttumanoorLandmarksAndGroves(
@@ -15,7 +21,9 @@ export function buildEttumanoorLandmarksAndGroves(
   terrain: TerrainField,
   osmData: OsmWorldDataset,
   initialVerticalScale: number,
+  anisotropy = 4,
 ): LandmarkBuildHandle {
+  const templeRoadLayout = buildTempleRoadCorridorLayout(osmData);
   const ownedGeos: THREE.BufferGeometry[] = [];
   const ownedMats: THREE.Material[] = [];
 
@@ -273,8 +281,9 @@ export function buildEttumanoorLandmarksAndGroves(
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
 
-    // Keep clear of temple compound
+    // Keep clear of temple compound and Mahadeva Temple Road east-side buildings
     if (Math.hypot(tx - templeX, tz - templeZ) < 62) continue;
+    if (isInsideTempleRoadCorridorFootprint(templeRoadLayout, tx, tz, 6.0)) continue;
 
     // Quick proximity reject against sampled road points so trees never block carriageways
     let tooClose = false;
@@ -347,12 +356,26 @@ export function buildEttumanoorLandmarksAndGroves(
   parentGroup.add(trunks);
   parentGroup.add(canopies);
 
+  // 8. Mahadeva Temple Road East-Side Commercial Buildings & Peroor Junction Aarattu Mandapam
+  const templeRoadHandle = buildEttumanoorTempleRoadCorridor(
+    parentGroup,
+    terrain,
+    templeRoadLayout,
+    initialVerticalScale,
+    anisotropy,
+  );
+
   return {
     applyLighting: (preset: LightingPreset) => {
       lampGlowMat.emissiveIntensity = preset === 'night' ? 2.4 : preset === 'sunset' ? 1.3 : 0.45;
+      templeRoadHandle.applyLighting?.(preset);
     },
-    updateVerticalScale,
+    updateVerticalScale: (scale: number) => {
+      updateVerticalScale(scale);
+      templeRoadHandle.updateVerticalScale?.(scale);
+    },
     dispose: () => {
+      templeRoadHandle.dispose();
       for (const g of ownedGeos) g.dispose();
       for (const m of ownedMats) m.dispose();
     },

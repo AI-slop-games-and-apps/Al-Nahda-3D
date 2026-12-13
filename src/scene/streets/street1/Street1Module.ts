@@ -10,7 +10,6 @@ import type {
   StreetGroupId,
   WalkerSpawn,
 } from '../../core/types';
-import { buildRoadNetwork } from '../shared/RoadNetworkBuilder';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { sampleStreetCenterline } from './centerline';
 import { Trio2TowerBuilding } from './buildings/Trio2TowerBuilding';
@@ -174,7 +173,6 @@ export class Street1Module extends BaseStreetModule {
   }
 
   buildModularAssets(ctx: SceneBuildContext, registerAsset: AssetRegistrar): void {
-    registerAsset('street_road_network', buildRoadNetwork(ctx), 'infrastructure', false);
     registerAsset('dubai_streetlamp', ctx.furniture.createDubaiStreetlamp(), 'props', true);
     registerAsset('jersey_barrier_set', ctx.furniture.createRoadworkPitSet(), 'props', true);
     registerAsset('speed_limit_sign', ctx.furniture.createSpeedAndParkingSigns(), 'props', true);

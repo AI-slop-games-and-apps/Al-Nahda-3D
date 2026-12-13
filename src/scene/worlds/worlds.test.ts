@@ -4,7 +4,7 @@ import { WorldRegistry } from './WorldRegistry';
 import { resolveKeralaRoadSpec } from './roads/KeralaRoadStandards';
 import { buildOsmTerrainBuffers, findNearestOsmRoad } from './roads/TerrainRoadMeshBuilder';
 
-test('WorldRegistry exposes Al Nahda 2 and Ettumanoor worlds with clean extensible descriptors', () => {
+test('WorldRegistry exposes Al Nahda 2 and Ettumanoor worlds synchronously and lazily loads Ettumanoor module', async () => {
   const worlds = WorldRegistry.getAllWorlds();
   assert.ok(worlds.length >= 2);
   const alNahda = WorldRegistry.getWorld('al_nahda');
@@ -19,11 +19,19 @@ test('WorldRegistry exposes Al Nahda 2 and Ettumanoor worlds with clean extensib
   assert.equal(ettumanoor.center.lng, 76.5609);
   assert.equal(ettumanoor.center.radiusMeters, 2000);
   assert.ok(ettumanoor.presets.length >= 4);
-  assert.ok(WorldRegistry.getTerrainWorldModule('ettumanoor') !== null);
+
+  const [m1, m2] = await Promise.all([
+    WorldRegistry.loadTerrainWorldModule('ettumanoor'),
+    WorldRegistry.loadTerrainWorldModule('ettumanoor'),
+  ]);
+  assert.ok(m1 !== null);
+  assert.strictEqual(m1, m2);
+  assert.strictEqual(WorldRegistry.getTerrainWorldModule('ettumanoor'), m1);
+  assert.equal(WorldRegistry.isTerrainWorldLoaded('ettumanoor'), true);
 });
 
-test('Ettumanoor TerrainField samples realistic Kerala elevation and produces valid vertex-colored buffers', () => {
-  const mod = WorldRegistry.getTerrainWorldModule('ettumanoor');
+test('Ettumanoor TerrainField samples realistic Kerala elevation and produces valid vertex-colored buffers', async () => {
+  const mod = await WorldRegistry.loadTerrainWorldModule('ettumanoor');
   assert.ok(mod);
 
   const originSample = mod.terrain.sample(0, 0, 1);
@@ -68,8 +76,8 @@ test('KeralaRoadStandards resolves IRC / Kerala PWD road widths and respects exp
   assert.ok(mdr.surfaceLiftMeters > res.surfaceLiftMeters);
 });
 
-test('buildOsmTerrainBuffers drapes all 2 km Ettumanoor OSM roads, embankments, and railways without NaNs', () => {
-  const mod = WorldRegistry.getTerrainWorldModule('ettumanoor');
+test('buildOsmTerrainBuffers drapes all 2 km Ettumanoor OSM roads, embankments, and railways without NaNs', async () => {
+  const mod = await WorldRegistry.loadTerrainWorldModule('ettumanoor');
   assert.ok(mod);
   assert.ok(mod.osmData.roads.length >= 400, `Expected >= 400 roads, got ${mod.osmData.roads.length}`);
 
@@ -104,8 +112,8 @@ test('buildOsmTerrainBuffers drapes all 2 km Ettumanoor OSM roads, embankments, 
   }
 });
 
-test('findNearestOsmRoad locates real named Ettumanoor roads with elevation and slope metadata', () => {
-  const mod = WorldRegistry.getTerrainWorldModule('ettumanoor');
+test('findNearestOsmRoad locates real named Ettumanoor roads with elevation and slope metadata', async () => {
+  const mod = await WorldRegistry.loadTerrainWorldModule('ettumanoor');
   assert.ok(mod);
 
   const mcRoad = mod.osmData.roads.find((r) => r.name?.includes('MC Road'));

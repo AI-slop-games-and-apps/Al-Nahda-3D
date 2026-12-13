@@ -18,9 +18,10 @@ import type {
 import { createBaseTextures } from '../scene/materials/BaseTextureLibrary';
 import { createBaseMaterialPalette } from '../scene/materials/BaseMaterialPalette';
 import {
-  buildAlNahdaStreetScene,
+  createProgressiveAlNahdaStreetScene,
   type BuiltStreetScene,
 } from '../scene/core/StreetSceneOrchestrator';
+import { SceneLoadingBadge } from './SceneLoadingBadge';
 import { raycastWithBoundsPrefilter } from '../scene/core/MeshOptimizer';
 import { applyCharacterPose } from '../scene/character/CharacterRigBuilder';
 import {
@@ -301,6 +302,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
   ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const [contextLost, setContextLost] = useState(false);
+    const [loadProgress, setLoadProgress] = useState<{
+      ready: boolean;
+      percent: number;
+      detail: string;
+    }>({
+      ready: false,
+      percent: 8,
+      detail: 'Preparing road network',
+    });
+    const lightingPresetRef = useRef(lightingPreset);
+    lightingPresetRef.current = lightingPreset;
 
     // Refs to keep WebGL lifecycle stable without recreating canvas on React state changes
     const onSelectAssetRef = useRef(onSelectAsset);
@@ -586,16 +598,18 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       rimLight.position.set(...LIGHTING_CONFIGS.noon.rimPos);
       scene.add(rimLight);
 
-      // Build shared textures, base material palette, and complete OOP Al Nahda 2 street scene
+      // Build shared textures, base material palette, and progressive OOP Al Nahda 2 street scene
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
       const textures = createBaseTextures(maxAniso);
       const mats = createBaseMaterialPalette(textures);
-      const built = buildAlNahdaStreetScene(mats, maxAniso);
+      const landingPreset = StreetRegistry.getPreset(DEFAULT_LANDING_PRESET_ID);
+      const built = createProgressiveAlNahdaStreetScene(mats, maxAniso, {
+        focusPoint: { x: landingPreset.target.x, z: landingPreset.target.z },
+      });
       scene.add(built.root);
 
-      // Dedicated night-only Dubai atmospheric lighting layer (streetlamp pools, halos, beacons, hero PointLights)
-      const nightscape = buildNightscapeAtmosphere(built.root, mats);
-      scene.add(nightscape.group);
+      // Night-only Dubai atmospheric lighting layer (constructed once streetlamps finish streaming)
+      let nightscape: ReturnType<typeof buildNightscapeAtmosphere> | null = null;
 
       // Autonomous neighborhood traffic fleet (OFF by default; lazily initialized on first toggle)
       const trafficRenderer = new TrafficFleetRenderer(mats);
@@ -1177,21 +1191,19 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         selectionHelper.visible = true;
       }
 
-      if (!isSoftwareGl) {
-        renderer.compile(scene, camera);
-      }
-
-      // Notify parent React UI of geometry metrics & editable scene descriptors
+      // Initial stats notification (updated with complete totals once progressive stream finishes)
       onSceneReadyRef.current({
-        statsById: built.statsById,
+        statsById: { ...built.statsById },
         totalTriangles: built.totalTriangles,
         totalMeshes: built.totalMeshes,
-        editableDescriptors: built.editableDescriptors,
+        editableDescriptors: [...built.editableDescriptors],
       });
 
       // --- Coalesced On-Demand Rendering + Software-WebGL afterDraw() Pacing ---
       let frameId = 0;
       let disposed = false;
+      let streamCompleted = false;
+      let readyNotified = false;
       let renderBusy = false;
       let renderDirty = false;
       let isFlying = false;
@@ -1452,6 +1464,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             fogExp.density = currentBaseFogDensity * altitudeFogFactor;
           }
           skyDome.position.copy(camera.position);
+          const paintedWithCompleteScene = streamCompleted;
           renderer.render(scene, camera);
 
           const done = () => {
@@ -1459,6 +1472,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             if (disposed) return;
             const prevCount = Number(container?.getAttribute('data-render-count') ?? '0');
             container?.setAttribute('data-render-count', String(prevCount + 1));
+            if (paintedWithCompleteScene && !readyNotified) {
+              readyNotified = true;
+              setLoadProgress({ ready: true, percent: 100, detail: '' });
+            }
             if (renderDirty || needsMore || (!isSoftwareGl && dampingActive)) {
               requestRender();
             }
@@ -2052,7 +2069,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
           renderer.toneMappingExposure = cfg.exposure;
           built.setNightMode(cfg.isNight);
-          nightscape.setVisible(cfg.isNight);
+          nightscape?.setVisible(cfg.isNight);
           trafficRenderer.setNightMode(cfg.isNight);
           markShadowsDirty();
           requestRender();
@@ -2413,12 +2430,83 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       renderer.domElement.addEventListener('webglcontextlost', onContextLost);
       renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-      // Trigger initial paint (with initial shadow map bake)
+      // Trigger immediate frame-1 paint (sky, lighting, roads, walker) before streaming buildings
       markShadowsDirty();
       requestRender();
 
+      // Stream buildings (nearest to camera focus first), street props & contextual decor across frames
+      let lastUiProgressAt = 0;
+      const streamHandle = built.startStreaming({
+        frameBudgetMs: isSoftwareGl ? 16 : 10,
+        maxTasksPerFrame: isSoftwareGl ? 6 : 3,
+        onBatchComplete: (progress, addedEditableIds) => {
+          if (disposed) return;
+
+          // Immediately apply saved localStorage transforms to newly streamed objects
+          const transforms = editorStateRef.current.objectTransforms;
+          for (const id of addedEditableIds) {
+            const override = transforms[id];
+            const entry = built.editableObjects.get(id);
+            if (override && entry) {
+              entry.object.position.set(override.x, override.y, override.z);
+              entry.object.rotation.y = override.rotationY;
+            }
+          }
+
+          const now = performance.now();
+          if (now - lastUiProgressAt >= 80 || progress.percent >= 98) {
+            lastUiProgressAt = now;
+            setLoadProgress({
+              ready: false,
+              percent: Math.max(10, Math.min(98, progress.percent)),
+              detail: progress.currentLabel,
+            });
+          }
+
+          markShadowsDirty();
+          requestRender();
+        },
+        onComplete: () => {
+          if (disposed) return;
+
+          // Build nightscape once all streetlamps have streamed into built.root
+          nightscape = buildNightscapeAtmosphere(built.root, mats);
+          scene.add(nightscape.group);
+          const isNight = LIGHTING_CONFIGS[lightingPresetRef.current].isNight;
+          built.setNightMode(isNight);
+          nightscape.setVisible(isNight);
+
+          syncEditorScene(
+            editorStateRef.current,
+            editModeRef.current,
+            editorTabRef.current,
+            gizmoModeRef.current,
+            selectedObjectIdRef.current,
+            selectedRoadTargetRef.current,
+            showOsmOverlayRef.current,
+          );
+
+          onSceneReadyRef.current({
+            statsById: { ...built.statsById },
+            totalTriangles: built.totalTriangles,
+            totalMeshes: built.totalMeshes,
+            editableDescriptors: [...built.editableDescriptors],
+          });
+
+          if (!isSoftwareGl) {
+            renderer.compile(scene, camera);
+          }
+
+          streamCompleted = true;
+          setLoadProgress({ ready: false, percent: 99, detail: 'Finishing render' });
+          markShadowsDirty();
+          requestRender();
+        },
+      });
+
       return () => {
         disposed = true;
+        streamHandle.cancel();
         cancelAnimationFrame(frameId);
         cancelAnimationFrame(roadRebuildRafId);
         clearTimeout(frameId);
@@ -2470,7 +2558,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         skyMat.dispose();
         skyTex.dispose();
         envRT.dispose();
-        nightscape.dispose();
+        nightscape?.dispose();
         trafficRenderer.dispose();
         built.disposeGeometries();
         mats.dispose();
@@ -2485,6 +2573,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     return (
       <div
         className="relative w-full h-full bg-sky-200"
+        data-loading-state={loadProgress.ready ? 'ready' : 'loading'}
         data-walk-mode={walkMode ? 'active' : 'orbit'}
         data-traffic={trafficEnabled ? (editMode ? 'paused' : 'active') : 'off'}
         data-edit-mode={editMode ? editorTab : 'off'}
@@ -2499,6 +2588,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               ? 'cursor-pointer active:cursor-grabbing'
               : 'cursor-grab active:cursor-grabbing'
           }`}
+        />
+        <SceneLoadingBadge
+          visible={!loadProgress.ready && !contextLost}
+          title="Loading Al Nahda 3D"
+          detail={loadProgress.detail}
+          percent={loadProgress.percent}
         />
         {contextLost && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-slate-100 p-6">

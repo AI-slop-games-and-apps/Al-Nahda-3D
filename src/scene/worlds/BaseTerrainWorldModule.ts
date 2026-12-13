@@ -13,6 +13,12 @@ import {
   findNearestOsmRoad,
   type BuiltRoadNetworkThreeBundle,
 } from './roads/TerrainRoadMeshBuilder';
+import {
+  runTimeSlicedQueue,
+  type ProgressiveLoadProgress,
+  type ProgressiveQueueHandle,
+  type ProgressiveTask,
+} from '../core/ProgressiveLoadScheduler';
 
 function createTerrainMicroBumpTexture(anisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -98,6 +104,14 @@ function buildRadiusRingGeometry(
   return geo;
 }
 
+export interface ProgressiveTerrainWorldHandle {
+  built: TerrainWorldBuildResult;
+  startStreaming: (callbacks?: {
+    onStageComplete?: (progress: ProgressiveLoadProgress) => void;
+    onComplete?: () => void;
+  }) => ProgressiveQueueHandle;
+}
+
 export interface LandmarkBuildHandle {
   applyLighting?: (preset: LightingPreset) => void;
   updateVerticalScale?: (scale: number) => void;
@@ -143,16 +157,22 @@ export abstract class BaseTerrainWorldModule {
   }
 
   /**
-   * Assembles the complete Three.js terrain + draped OSM road network + landmarks bundle.
+   * Builds the DEM terrain immediately for frame 1, then streams draped OSM roads
+   * and hero landmarks/groves across subsequent animation frames so switching worlds never freezes.
    */
-  buildWorld(anisotropy: number, initialVerticalScale = 1.5): TerrainWorldBuildResult {
+  buildWorldProgressive(
+    anisotropy: number,
+    initialVerticalScale = 1.5,
+  ): ProgressiveTerrainWorldHandle {
     const root = new THREE.Group();
     root.name = `world_${this.descriptor.id}`;
 
     let currentScale = initialVerticalScale;
     let currentLighting: LightingPreset = 'noon';
+    let ringVisible = true;
+    let disposed = false;
 
-    // 1. Displaced Vertex-Colored Elevation Terrain Mesh
+    // Stage 0 (Frame 1 immediate): Displaced Vertex-Colored Elevation Terrain Mesh + Horizon Apron
     const buildTerrainGeo = (scale: number) => {
       const buf = this.terrain.buildGeometryBuffers(scale, this.osmData.radiusMeters);
       const geo = new THREE.BufferGeometry();
@@ -178,7 +198,6 @@ export abstract class BaseTerrainWorldModule {
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
 
-    // Broad distant Kerala horizon apron below the DEM perimeter so aerial views blend seamlessly into fog
     const horizonGeo = new THREE.PlaneGeometry(18000, 18000);
     horizonGeo.rotateX(-Math.PI / 2);
     const horizonMat = new THREE.MeshStandardMaterial({
@@ -191,7 +210,205 @@ export abstract class BaseTerrainWorldModule {
     horizonMesh.name = 'horizon_ground_apron';
     root.add(horizonMesh);
 
-    // 2. Draped OSM Road Network + Embankments + Railway + Waterways
+    const roadContainer = new THREE.Group();
+    roadContainer.name = 'road_network_container';
+    root.add(roadContainer);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const radiusRingMesh = new THREE.Mesh(new THREE.BufferGeometry(), ringMat);
+    radiusRingMesh.name = 'radius_boundary_ring';
+    radiusRingMesh.renderOrder = 20;
+    radiusRingMesh.visible = false;
+    root.add(radiusRingMesh);
+
+    const landmarkGroup = new THREE.Group();
+    landmarkGroup.name = 'world_landmarks';
+    root.add(landmarkGroup);
+
+    let roadBundle: BuiltRoadNetworkThreeBundle | null = null;
+    let ringBuilt = false;
+    let landmarkHandle: LandmarkBuildHandle | null = null;
+
+    const applyLighting = (preset: LightingPreset) => {
+      currentLighting = preset;
+      ringMat.opacity = preset === 'night' ? 0.58 : 0.42;
+      landmarkHandle?.applyLighting?.(preset);
+    };
+
+    const setVerticalScale = (scale: number) => {
+      if (Math.abs(scale - currentScale) < 0.001) return;
+      currentScale = scale;
+
+      const oldTerrainGeo = terrainMesh.geometry;
+      terrainMesh.geometry = buildTerrainGeo(currentScale);
+      oldTerrainGeo.dispose();
+
+      if (roadBundle) {
+        roadContainer.remove(roadBundle.group);
+        roadBundle.dispose();
+        roadBundle = buildTerrainOsmNetworkGroup(
+          this.osmData,
+          this.terrain,
+          this.resolveRoad,
+          currentScale,
+          anisotropy,
+        );
+        roadContainer.add(roadBundle.group);
+      }
+
+      if (ringBuilt) {
+        const oldRingGeo = radiusRingMesh.geometry;
+        radiusRingMesh.geometry = buildRadiusRingGeometry(
+          this.terrain,
+          this.osmData.radiusMeters,
+          currentScale,
+        );
+        oldRingGeo.dispose();
+      }
+
+      landmarkHandle?.updateVerticalScale?.(currentScale);
+      landmarkHandle?.applyLighting?.(currentLighting);
+    };
+
+    const setRadiusRingVisible = (visible: boolean) => {
+      ringVisible = visible;
+      if (ringBuilt) {
+        radiusRingMesh.visible = visible;
+      }
+    };
+
+    const dispose = () => {
+      disposed = true;
+      terrainMesh.geometry.dispose();
+      terrainMat.dispose();
+      horizonGeo.dispose();
+      horizonMat.dispose();
+      bumpTex.dispose();
+      roadBundle?.dispose();
+      radiusRingMesh.geometry.dispose();
+      ringMat.dispose();
+      landmarkHandle?.dispose();
+    };
+
+    const tasks: ProgressiveTask[] = [
+      {
+        id: 'osm_roads',
+        label: 'Draping OSM road network',
+        run: () => {
+          if (disposed) return;
+          roadBundle = buildTerrainOsmNetworkGroup(
+            this.osmData,
+            this.terrain,
+            this.resolveRoad,
+            currentScale,
+            anisotropy,
+          );
+          roadContainer.add(roadBundle.group);
+
+          const oldRingGeo = radiusRingMesh.geometry;
+          radiusRingMesh.geometry = buildRadiusRingGeometry(
+            this.terrain,
+            this.osmData.radiusMeters,
+            currentScale,
+          );
+          oldRingGeo.dispose();
+          ringBuilt = true;
+          radiusRingMesh.visible = ringVisible;
+        },
+      },
+      {
+        id: 'landmarks_groves',
+        label: 'Building temple & groves',
+        run: () => {
+          if (disposed) return;
+          landmarkHandle = this.buildLandmarksAndContext(landmarkGroup, currentScale, anisotropy);
+          landmarkHandle.applyLighting?.(currentLighting);
+        },
+      },
+    ];
+
+    const built: TerrainWorldBuildResult = {
+      root,
+      terrainMesh,
+      roadGroup: roadContainer,
+      landmarkGroup,
+      radiusRingMesh,
+      applyLighting,
+      setVerticalScale,
+      setRadiusRingVisible,
+      pickRoadAt: (wx, wz, maxDist) => this.pickRoadAt(wx, wz, maxDist),
+      dispose,
+    };
+
+    return {
+      built,
+      startStreaming: (callbacks) =>
+        runTimeSlicedQueue(tasks, {
+          frameBudgetMs: 1,
+          maxTasksPerFrame: 1,
+          onBatchComplete: (progress) => {
+            callbacks?.onStageComplete?.(progress);
+          },
+          onComplete: () => {
+            callbacks?.onComplete?.();
+          },
+        }),
+    };
+  }
+
+  /**
+   * Assembles the complete Three.js terrain + draped OSM road network + landmarks bundle synchronously.
+   */
+  buildWorld(anisotropy: number, initialVerticalScale = 1.5): TerrainWorldBuildResult {
+    const root = new THREE.Group();
+    root.name = `world_${this.descriptor.id}`;
+
+    let currentScale = initialVerticalScale;
+    let currentLighting: LightingPreset = 'noon';
+
+    const buildTerrainGeo = (scale: number) => {
+      const buf = this.terrain.buildGeometryBuffers(scale, this.osmData.radiusMeters);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(buf.positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(buf.normals, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(buf.colors, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(buf.uvs, 2));
+      geo.setIndex(new THREE.BufferAttribute(buf.indices, 1));
+      geo.computeBoundingSphere();
+      return geo;
+    };
+
+    const bumpTex = createTerrainMicroBumpTexture(anisotropy);
+    const terrainMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.02,
+      bumpMap: bumpTex,
+      bumpScale: 0.35,
+    });
+    const terrainMesh = new THREE.Mesh(buildTerrainGeo(currentScale), terrainMat);
+    terrainMesh.name = 'terrain_surface';
+    terrainMesh.receiveShadow = true;
+    root.add(terrainMesh);
+
+    const horizonGeo = new THREE.PlaneGeometry(18000, 18000);
+    horizonGeo.rotateX(-Math.PI / 2);
+    const horizonMat = new THREE.MeshStandardMaterial({
+      color: 0x3b5932,
+      roughness: 0.96,
+      metalness: 0.0,
+    });
+    const horizonMesh = new THREE.Mesh(horizonGeo, horizonMat);
+    horizonMesh.position.y = -24;
+    horizonMesh.name = 'horizon_ground_apron';
+    root.add(horizonMesh);
+
     const roadContainer = new THREE.Group();
     roadContainer.name = 'road_network_container';
     root.add(roadContainer);
@@ -205,7 +422,6 @@ export abstract class BaseTerrainWorldModule {
     );
     roadContainer.add(roadBundle.group);
 
-    // 3. 2 km Study Radius Ring (draped on terrain)
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
@@ -221,7 +437,6 @@ export abstract class BaseTerrainWorldModule {
     radiusRingMesh.renderOrder = 20;
     root.add(radiusRingMesh);
 
-    // 4. Hero Landmarks & Regional Vegetation
     const landmarkGroup = new THREE.Group();
     landmarkGroup.name = 'world_landmarks';
     root.add(landmarkGroup);
@@ -237,12 +452,10 @@ export abstract class BaseTerrainWorldModule {
       if (Math.abs(scale - currentScale) < 0.001) return;
       currentScale = scale;
 
-      // Update terrain geometry cleanly
       const oldTerrainGeo = terrainMesh.geometry;
       terrainMesh.geometry = buildTerrainGeo(currentScale);
       oldTerrainGeo.dispose();
 
-      // Update draped roads cleanly
       roadContainer.remove(roadBundle.group);
       roadBundle.dispose();
       roadBundle = buildTerrainOsmNetworkGroup(
@@ -254,7 +467,6 @@ export abstract class BaseTerrainWorldModule {
       );
       roadContainer.add(roadBundle.group);
 
-      // Update draped 2 km ring
       const oldRingGeo = radiusRingMesh.geometry;
       radiusRingMesh.geometry = buildRadiusRingGeometry(
         this.terrain,
@@ -263,7 +475,6 @@ export abstract class BaseTerrainWorldModule {
       );
       oldRingGeo.dispose();
 
-      // Re-anchor landmarks & trees to updated relief height
       landmarkHandle.updateVerticalScale?.(currentScale);
       landmarkHandle.applyLighting?.(currentLighting);
     };

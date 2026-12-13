@@ -1,10 +1,11 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { LightingPreset } from '../scene/core/types';
 import type { BaseTerrainWorldModule } from '../scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult } from '../scene/worlds/types';
+import { SceneLoadingBadge } from './SceneLoadingBadge';
 
 export interface TerrainWorldViewportHandle {
   flyToPreset: (presetId: string) => void;
@@ -92,6 +93,11 @@ export const TerrainWorldViewport = forwardRef<
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [loadState, setLoadState] = useState<{ ready: boolean; percent: number; detail: string }>({
+    ready: false,
+    percent: 34,
+    detail: 'Rendering 3D elevation terrain',
+  });
   const onSelectRoadRef = useRef(onSelectRoad);
   onSelectRoadRef.current = onSelectRoad;
 
@@ -187,8 +193,15 @@ export const TerrainWorldViewport = forwardRef<
     }
     scene.add(sunLight);
 
+    setLoadState({
+      ready: false,
+      percent: 34,
+      detail: 'Rendering 3D elevation terrain',
+    });
+
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const builtWorld = worldModule.buildWorld(maxAnisotropy, verticalScale);
+    const progressiveWorld = worldModule.buildWorldProgressive(maxAnisotropy, verticalScale);
+    const builtWorld = progressiveWorld.built;
     builtWorld.setRadiusRingVisible(showRadiusRing);
     scene.add(builtWorld.root);
 
@@ -223,6 +236,8 @@ export const TerrainWorldViewport = forwardRef<
     let renderBusy = false;
     let renderDirty = false;
     let disposed = false;
+    let streamCompleted = false;
+    let readyNotified = false;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -276,11 +291,17 @@ export const TerrainWorldViewport = forwardRef<
           renderDirty = true;
         }
 
+        const paintedWithCompleteScene = streamCompleted;
         renderer.render(scene, camera);
 
         const done = () => {
           renderBusy = false;
-          if (!disposed && renderDirty) {
+          if (disposed) return;
+          if (paintedWithCompleteScene && !readyNotified) {
+            readyNotified = true;
+            setLoadState({ ready: true, percent: 100, detail: '' });
+          }
+          if (renderDirty) {
             requestRender();
           }
         };
@@ -308,10 +329,30 @@ export const TerrainWorldViewport = forwardRef<
     let currentReliefScale = verticalScale;
 
     applyLightingLocal(lightingPreset);
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+    // Paint frame 1 immediately with 3D DEM terrain before draping OSM roads & landmarks
     requestRender();
+
+    const streamHandle = progressiveWorld.startStreaming({
+      onStageComplete: (progress) => {
+        if (disposed) return;
+        const pct = Math.min(96, 34 + Math.round(progress.percent * 0.62));
+        setLoadState({
+          ready: false,
+          percent: pct,
+          detail: progress.currentLabel,
+        });
+        requestRender();
+      },
+      onComplete: () => {
+        if (disposed) return;
+        if (!isSoftwareGl) {
+          renderer.compile(scene, camera);
+        }
+        streamCompleted = true;
+        setLoadState({ ready: false, percent: 99, detail: 'Finishing render' });
+        requestRender();
+      },
+    });
 
     const onControlsStart = () => {
       transitioning = false;
@@ -413,6 +454,7 @@ export const TerrainWorldViewport = forwardRef<
 
     return () => {
       disposed = true;
+      streamHandle.cancel();
       actionsRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
@@ -453,14 +495,22 @@ export const TerrainWorldViewport = forwardRef<
 
   return (
     <div
-      ref={containerRef}
       className="relative w-full h-full overflow-hidden"
       data-testid="terrain-world-viewport"
       data-world={worldModule.descriptor.id}
+      data-loading-state={loadState.ready ? 'ready' : 'loading'}
       data-roads-count={worldModule.osmData.roads.length}
       data-elevation-range={elevRange}
       data-relief-scale={verticalScale}
       data-lighting={lightingPreset}
-    />
+    >
+      <div ref={containerRef} className="w-full h-full" />
+      <SceneLoadingBadge
+        visible={!loadState.ready}
+        title={`Loading ${worldModule.descriptor.shortName} 3D`}
+        detail={loadState.detail}
+        percent={loadState.percent}
+      />
+    </div>
   );
 });
