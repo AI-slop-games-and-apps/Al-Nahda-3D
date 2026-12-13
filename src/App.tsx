@@ -16,6 +16,14 @@ import { ControlDock } from './components/ControlDock';
 import { GodotAssetsDrawer } from './components/GodotAssetsDrawer';
 import { SceneEditorPanel, type SelectedRoadTarget } from './components/SceneEditorPanel';
 import { EditorViewportToolbar } from './components/EditorViewportToolbar';
+import { LocationSwitcher } from './components/LocationSwitcher';
+import {
+  TerrainWorldViewport,
+  type TerrainWorldViewportHandle,
+} from './components/TerrainWorldViewport';
+import { TerrainControlDock } from './components/TerrainControlDock';
+import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
+import type { RoadPickResult, WorldId } from './scene/worlds/types';
 import { downloadSingleAssetTscn } from './godot/glbExporter';
 import {
   EDITOR_STORAGE_KEY,
@@ -88,6 +96,21 @@ function loadInitialEditorState(): SceneEditorState {
 
 export default function App() {
   const viewportRef = useRef<StreetViewportHandle | null>(null);
+  const terrainViewportRef = useRef<TerrainWorldViewportHandle | null>(null);
+
+  const [activeWorldId, setActiveWorldId] = useState<WorldId>(DEFAULT_WORLD_ID);
+  const [terrainPresetId, setTerrainPresetId] = useState<string>(
+    () => WorldRegistry.getWorld('ettumanoor').defaultPresetId,
+  );
+  const [terrainVerticalScale, setTerrainVerticalScale] = useState<number>(1.5);
+  const [showRadiusRing, setShowRadiusRing] = useState<boolean>(true);
+  const [selectedTerrainRoad, setSelectedTerrainRoad] = useState<RoadPickResult | null>(null);
+
+  const activeWorld = useMemo(() => WorldRegistry.getWorld(activeWorldId), [activeWorldId]);
+  const activeTerrainModule = useMemo(
+    () => WorldRegistry.getTerrainWorldModule(activeWorldId),
+    [activeWorldId],
+  );
 
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
   const [activeStreet, setActiveStreet] = useState<StreetGroupId>(DEFAULT_LANDING_STREET_ID);
@@ -277,6 +300,24 @@ export default function App() {
       }
       return next;
     });
+  }, []);
+
+  const handleSelectWorld = useCallback((worldId: WorldId) => {
+    setActiveWorldId(worldId);
+    setSelectedTerrainRoad(null);
+    const desc = WorldRegistry.getWorld(worldId);
+    if (desc.engineKind === 'osm_terrain') {
+      setEditMode(false);
+      setActivePanel('none');
+      setWalkMode(false);
+      setSelectedAssetId(null);
+      setTerrainPresetId(desc.defaultPresetId);
+    }
+  }, []);
+
+  const handleSelectTerrainPreset = useCallback((presetId: string) => {
+    setTerrainPresetId(presetId);
+    terrainViewportRef.current?.flyToPreset(presetId);
   }, []);
 
   const handleSelectPreset = useCallback((presetId: CameraPresetId) => {
@@ -1078,188 +1119,289 @@ export default function App() {
   return (
     <div
       className="relative w-screen h-screen overflow-hidden bg-slate-950 text-slate-100 select-none"
+      data-world={activeWorldId}
       data-lighting={lightingPreset}
-      data-camera={activePreset}
+      data-camera={activeWorld.engineKind === 'osm_terrain' ? terrainPresetId : activePreset}
       data-panel={activePanel}
       data-edit-mode={editMode ? 'on' : 'off'}
     >
-      {/* Top Bar: Strict 3-zone single-line header */}
-      <header className="fixed top-0 inset-x-0 h-14 z-30 bg-slate-950/92 border-b border-white/12 px-5 flex items-center justify-between gap-6">
-        <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            setActivePanel('none');
-            handleSelectStreet('street2');
-          }}
-          className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-        >
-          Al Nahda Street 3D
-        </a>
+      {/* Top Bar: Responsive single-line header with unified Location Switcher dropdown */}
+      <header className="fixed top-0 inset-x-0 h-14 z-30 bg-slate-950/92 border-b border-white/12 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <LocationSwitcher activeWorldId={activeWorldId} onSelectWorld={handleSelectWorld} />
+        </div>
 
-        <nav className="flex items-center gap-6 text-sm font-medium" aria-label="Workspace views">
-          <button
-            type="button"
-            onClick={() => setActivePanel('none')}
-            className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
-              activePanel === 'none'
-                ? 'text-white border-amber-400'
-                : 'text-slate-400 border-transparent hover:text-white'
-            }`}
-          >
-            3D Street
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditMode(false);
-              setActivePanel((p) => (p === 'godot' ? 'none' : 'godot'));
-            }}
-            className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
-              activePanel === 'godot'
-                ? 'text-white border-amber-400'
-                : 'text-slate-400 border-transparent hover:text-white'
-            }`}
-          >
-            Godot Assets
-          </button>
-        </nav>
+        {activeWorld.engineKind === 'urban_street_builder' ? (
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium" aria-label="Workspace views">
+            <button
+              type="button"
+              onClick={() => setActivePanel('none')}
+              className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
+                activePanel === 'none'
+                  ? 'text-white border-amber-400'
+                  : 'text-slate-400 border-transparent hover:text-white'
+              }`}
+            >
+              3D Street
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode(false);
+                setActivePanel((p) => (p === 'godot' ? 'none' : 'godot'));
+              }}
+              className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
+                activePanel === 'godot'
+                  ? 'text-white border-amber-400'
+                  : 'text-slate-400 border-transparent hover:text-white'
+              }`}
+            >
+              Godot Assets
+            </button>
+          </nav>
+        ) : (
+          <div className="hidden xl:flex items-center gap-2 text-xs text-slate-300 font-mono tabular-nums whitespace-nowrap">
+            <span>
+              {activeWorld.center.lat.toFixed(4)}° N, {activeWorld.center.lng.toFixed(4)}° E
+            </span>
+            <span className="text-slate-600">·</span>
+            <span>{(activeWorld.center.radiusMeters / 1000).toFixed(0)} km OSM + Elevation</span>
+          </div>
+        )}
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            aria-pressed={editMode}
-            onClick={handleToggleEditMode}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
-              editMode
-                ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
-                : 'bg-slate-800 text-slate-100 border-white/15 hover:bg-slate-700'
-            }`}
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>{editMode ? 'Done Editing' : 'Edit'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={exportBusy}
-            onClick={handleExportGodotZip}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-          >
-            <Package className="w-3.5 h-3.5" />
-            <span>{exportBusy ? 'Exporting...' : 'Export Godot Pack'}</span>
-          </button>
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {activeWorld.capabilities.hasEditor && (
+            <button
+              type="button"
+              aria-pressed={editMode}
+              onClick={handleToggleEditMode}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
+                editMode
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
+                  : 'bg-slate-800 text-slate-100 border-white/15 hover:bg-slate-700'
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>{editMode ? 'Done' : 'Edit'}</span>
+            </button>
+          )}
+          {activeWorld.capabilities.hasGodotExport && (
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={handleExportGodotZip}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span className="sm:hidden">{exportBusy ? '...' : 'Export'}</span>
+              <span className="hidden sm:inline">{exportBusy ? 'Exporting...' : 'Export Godot Pack'}</span>
+            </button>
+          )}
+          {activeWorld.engineKind === 'osm_terrain' && activeTerrainModule && (
+            <span className="text-[11px] sm:text-xs font-medium text-slate-300 bg-slate-900 border border-white/12 rounded-lg px-2 sm:px-3 py-1.5 whitespace-nowrap">
+              <span className="sm:hidden">
+                {activeTerrainModule.osmData.roads.length} Roads ·{' '}
+                {Math.round(activeTerrainModule.terrain.data.maxElevationMeters)}m
+              </span>
+              <span className="hidden sm:inline">
+                {activeTerrainModule.osmData.roads.length} OSM Roads ·{' '}
+                {Math.round(activeTerrainModule.terrain.data.minElevationMeters)}–
+                {Math.round(activeTerrainModule.terrain.data.maxElevationMeters)}m MSL
+              </span>
+            </span>
+          )}
         </div>
       </header>
 
-      {/* Main Full-Viewport 3D Street Canvas (100% Unobstructed Center) */}
+      {/* Main Full-Viewport 3D Canvas (100% Unobstructed Center) */}
       <main className="w-full h-full pt-14">
-        <StreetViewport
-          ref={viewportRef}
-          lightingPreset={lightingPreset}
-          selectedAssetId={selectedAssetId}
-          walkMode={walkMode}
-          trafficEnabled={trafficEnabled}
-          editMode={editMode}
-          editorTab={editorTab}
-          gizmoMode={gizmoMode}
-          selectedObjectId={selectedObjectId}
-          selectedRoadTarget={selectedRoadTarget}
-          editorState={editorState}
-          showOsmOverlay={showOsmOverlay}
-          addRoadPointMode={addRoadPointMode}
-          onSelectAsset={setSelectedAssetId}
-          onSelectEditableObject={handleSelectEditableObject}
-          onSelectRoadTarget={handleSelectRoadTarget}
-          onAddRoadPointAt={handleAddRoadPointAt}
-          onGizmoRoadNodeChange={handleGizmoRoadNodeChange}
-          onGizmoObjectChange={handleGizmoObjectChange}
-          onGizmoCurvedPointChange={handleGizmoCurvedPointChange}
-          onGizmoOsmCurvedPointChange={handleGizmoOsmCurvedPointChange}
-          onGizmoStraightStripChange={handleGizmoStraightStripChange}
-          onGizmoGridCorridorChange={handleGizmoGridCorridorChange}
-          onGizmoAlignedRoadChange={handleGizmoAlignedRoadChange}
-          onGizmoRoundaboutChange={handleGizmoRoundaboutChange}
-          onSceneReady={handleSceneReady}
-        />
+        {activeWorld.engineKind === 'urban_street_builder' ? (
+          <StreetViewport
+            ref={viewportRef}
+            lightingPreset={lightingPreset}
+            selectedAssetId={selectedAssetId}
+            walkMode={walkMode}
+            trafficEnabled={trafficEnabled}
+            editMode={editMode}
+            editorTab={editorTab}
+            gizmoMode={gizmoMode}
+            selectedObjectId={selectedObjectId}
+            selectedRoadTarget={selectedRoadTarget}
+            editorState={editorState}
+            showOsmOverlay={showOsmOverlay}
+            addRoadPointMode={addRoadPointMode}
+            onSelectAsset={setSelectedAssetId}
+            onSelectEditableObject={handleSelectEditableObject}
+            onSelectRoadTarget={handleSelectRoadTarget}
+            onAddRoadPointAt={handleAddRoadPointAt}
+            onGizmoRoadNodeChange={handleGizmoRoadNodeChange}
+            onGizmoObjectChange={handleGizmoObjectChange}
+            onGizmoCurvedPointChange={handleGizmoCurvedPointChange}
+            onGizmoOsmCurvedPointChange={handleGizmoOsmCurvedPointChange}
+            onGizmoStraightStripChange={handleGizmoStraightStripChange}
+            onGizmoGridCorridorChange={handleGizmoGridCorridorChange}
+            onGizmoAlignedRoadChange={handleGizmoAlignedRoadChange}
+            onGizmoRoundaboutChange={handleGizmoRoundaboutChange}
+            onSceneReady={handleSceneReady}
+          />
+        ) : activeTerrainModule ? (
+          <TerrainWorldViewport
+            ref={terrainViewportRef}
+            worldModule={activeTerrainModule}
+            lightingPreset={lightingPreset}
+            verticalScale={terrainVerticalScale}
+            showRadiusRing={showRadiusRing}
+            onSelectRoad={setSelectedTerrainRoad}
+          />
+        ) : null}
       </main>
 
-      {/* Floating Viewport Move / Rotate & Road Point Mode Toolbar (Edit Mode) */}
-      <EditorViewportToolbar
-        visible={editMode}
-        editorTab={editorTab}
-        gizmoMode={gizmoMode}
-        selectedDescriptor={selectedObjectDescriptor}
-        currentObjectTransform={currentSelectedObjectTransform}
-        selectedRoadTarget={selectedRoadTarget}
-        editorState={editorState}
-        addRoadPointMode={addRoadPointMode}
-        onChangeGizmoMode={setGizmoMode}
-        onQuickRotateObject={handleQuickRotateObject}
-        onToggleAddRoadPointMode={() => setAddRoadPointMode((v) => !v)}
-        onSelectRoadNode={handleSelectRoadNode}
-        onSetRoadNodeMode={handleSetRoadNodeMode}
-        onAddRoadMidpoint={handleAddRoadMidpoint}
-        onDeleteRoadNode={handleDeleteRoadNode}
-        onClearRoadCustomPath={handleClearRoadCustomPath}
-      />
+      {/* Floating Viewport Move / Rotate & Road Point Mode Toolbar (Al Nahda Edit Mode) */}
+      {activeWorld.engineKind === 'urban_street_builder' && (
+        <EditorViewportToolbar
+          visible={editMode}
+          editorTab={editorTab}
+          gizmoMode={gizmoMode}
+          selectedDescriptor={selectedObjectDescriptor}
+          currentObjectTransform={currentSelectedObjectTransform}
+          selectedRoadTarget={selectedRoadTarget}
+          editorState={editorState}
+          addRoadPointMode={addRoadPointMode}
+          onChangeGizmoMode={setGizmoMode}
+          onQuickRotateObject={handleQuickRotateObject}
+          onToggleAddRoadPointMode={() => setAddRoadPointMode((v) => !v)}
+          onSelectRoadNode={handleSelectRoadNode}
+          onSetRoadNodeMode={handleSetRoadNodeMode}
+          onAddRoadMidpoint={handleAddRoadMidpoint}
+          onDeleteRoadNode={handleDeleteRoadNode}
+          onClearRoadCustomPath={handleClearRoadCustomPath}
+        />
+      )}
 
-      {/* Selected Building / Prop Quick Export Chip (only shown in View Mode) */}
-      {selectedAsset && activePanel === 'none' && !editMode && (
-        <div className="fixed top-[72px] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl">
+      {/* Selected Road Inspection Chip (Ettumanoor & OSM Terrain Worlds) */}
+      {activeWorld.engineKind === 'osm_terrain' && selectedTerrainRoad && (
+        <div
+          className="fixed top-[72px] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl"
+          data-testid="terrain-road-inspector"
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-white">{selectedAsset.name}</h2>
-              <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
-                {selectedAsset.godotSlug}.glb · {selectedAsset.bounds.x}×{selectedAsset.bounds.y}×
-                {selectedAsset.bounds.z}m
+              <h2 className="text-sm font-semibold text-white">
+                {selectedTerrainRoad.road.name || selectedTerrainRoad.spec.classLabel}
+                {selectedTerrainRoad.road.ref ? ` (${selectedTerrainRoad.road.ref})` : ''}
+              </h2>
+              <p className="text-xs text-amber-300 font-medium mt-0.5">
+                {selectedTerrainRoad.spec.classLabel}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setSelectedAssetId(null)}
-              aria-label="Clear selected asset"
+              onClick={() => setSelectedTerrainRoad(null)}
+              aria-label="Clear selected road info"
               className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed mt-1.5">{selectedAsset.summary}</p>
-          <div className="mt-2.5 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleExportAssetGlb(selectedAsset.id)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-md transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export .glb</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => downloadSingleAssetTscn(selectedAsset)}
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Export .tscn
-            </button>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
+            <div className="bg-slate-900 rounded-md px-2 py-1.5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase font-sans">Carriageway</div>
+              <div className="text-white font-semibold mt-0.5">
+                {selectedTerrainRoad.spec.carriageWidthMeters} m
+              </div>
+            </div>
+            <div className="bg-slate-900 rounded-md px-2 py-1.5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase font-sans">Elevation</div>
+              <div className="text-white font-semibold mt-0.5">
+                {selectedTerrainRoad.elevationMslMeters} m
+              </div>
+            </div>
+            <div className="bg-slate-900 rounded-md px-2 py-1.5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase font-sans">Slope</div>
+              <div className="text-white font-semibold mt-0.5">
+                {selectedTerrainRoad.slopePercent}%
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Collapsible Bottom Control Dock */}
-      <ControlDock
-        activeStreet={activeStreet}
-        activePreset={activePreset}
-        lightingPreset={lightingPreset}
-        walkMode={walkMode}
-        trafficEnabled={trafficEnabled}
-        collapsed={dockCollapsed}
-        drawerOpen={activePanel !== 'none' || editMode}
-        onSelectStreet={handleSelectStreet}
-        onSelectPreset={handleSelectPreset}
-        onSelectLighting={setLightingPreset}
-        onToggleWalkMode={handleToggleWalkMode}
-        onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
-        onToggleCollapsed={() => setDockCollapsed((c) => !c)}
-      />
+      {/* Selected Building / Prop Quick Export Chip (only shown in Al Nahda View Mode) */}
+      {activeWorld.engineKind === 'urban_street_builder' &&
+        selectedAsset &&
+        activePanel === 'none' &&
+        !editMode && (
+          <div className="fixed top-[72px] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">{selectedAsset.name}</h2>
+                <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
+                  {selectedAsset.godotSlug}.glb · {selectedAsset.bounds.x}×{selectedAsset.bounds.y}×
+                  {selectedAsset.bounds.z}m
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAssetId(null)}
+                aria-label="Clear selected asset"
+                className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed mt-1.5">{selectedAsset.summary}</p>
+            <div className="mt-2.5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportAssetGlb(selectedAsset.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export .glb</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadSingleAssetTscn(selectedAsset)}
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Export .tscn
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Collapsible Bottom Control Dock (switches cleanly by active world engine) */}
+      {activeWorld.engineKind === 'urban_street_builder' ? (
+        <ControlDock
+          activeStreet={activeStreet}
+          activePreset={activePreset}
+          lightingPreset={lightingPreset}
+          walkMode={walkMode}
+          trafficEnabled={trafficEnabled}
+          collapsed={dockCollapsed}
+          drawerOpen={activePanel !== 'none' || editMode}
+          onSelectStreet={handleSelectStreet}
+          onSelectPreset={handleSelectPreset}
+          onSelectLighting={setLightingPreset}
+          onToggleWalkMode={handleToggleWalkMode}
+          onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
+          onToggleCollapsed={() => setDockCollapsed((c) => !c)}
+        />
+      ) : (
+        <TerrainControlDock
+          world={activeWorld}
+          activePresetId={terrainPresetId}
+          lightingPreset={lightingPreset}
+          verticalScale={terrainVerticalScale}
+          showRadiusRing={showRadiusRing}
+          collapsed={dockCollapsed}
+          onSelectPreset={handleSelectTerrainPreset}
+          onSelectLighting={setLightingPreset}
+          onChangeVerticalScale={setTerrainVerticalScale}
+          onToggleRadiusRing={() => setShowRadiusRing((v) => !v)}
+          onToggleCollapsed={() => setDockCollapsed((c) => !c)}
+        />
+      )}
 
       {/* Slide-Over Scene Layout & Road Editor Drawer */}
       <SceneEditorPanel

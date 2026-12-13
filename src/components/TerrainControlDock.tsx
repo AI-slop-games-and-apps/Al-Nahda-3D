@@ -1,0 +1,178 @@
+import { ChevronDown, ChevronUp, CircleDot, Moon, Mountain, Sun, Sunset } from 'lucide-react';
+import type { LightingPreset } from '../scene/core/types';
+import type { WorldDescriptor } from '../scene/worlds/types';
+
+interface TerrainControlDockProps {
+  world: WorldDescriptor;
+  activePresetId: string;
+  lightingPreset: LightingPreset;
+  verticalScale: number;
+  showRadiusRing: boolean;
+  collapsed: boolean;
+  onSelectPreset: (presetId: string) => void;
+  onSelectLighting: (preset: LightingPreset) => void;
+  onChangeVerticalScale: (scale: number) => void;
+  onToggleRadiusRing: () => void;
+  onToggleCollapsed: () => void;
+}
+
+export function TerrainControlDock({
+  world,
+  activePresetId,
+  lightingPreset,
+  verticalScale,
+  showRadiusRing,
+  collapsed,
+  onSelectPreset,
+  onSelectLighting,
+  onChangeVerticalScale,
+  onToggleRadiusRing,
+  onToggleCollapsed,
+}: TerrainControlDockProps) {
+  return (
+    <div
+      className="fixed bottom-4 left-3 right-3 z-20 flex flex-col items-center pointer-events-none"
+      data-testid="terrain-control-dock"
+    >
+      <button
+        type="button"
+        onClick={onToggleCollapsed}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? 'Show terrain and camera controls' : 'Hide terrain and camera controls'}
+        className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+      >
+        {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        <span>{collapsed ? 'Show Controls' : 'Hide Controls'}</span>
+      </button>
+
+      {!collapsed && (
+        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
+          {/* Camera Presets */}
+          <div
+            className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 overflow-x-auto max-w-full dock-scroll"
+            role="group"
+            aria-label="Terrain camera presets"
+          >
+            {world.presets.map((preset) => {
+              const active = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSelectPreset(preset.id)}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    active
+                      ? 'bg-amber-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  {preset.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden xl:block h-5 w-px bg-white/15 shrink-0" aria-hidden="true" />
+
+          {/* Lighting Switcher */}
+          <div
+            className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 shrink-0"
+            role="group"
+            aria-label="Lighting preset"
+          >
+            <button
+              type="button"
+              onClick={() => onSelectLighting('noon')}
+              aria-pressed={lightingPreset === 'noon'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                lightingPreset === 'noon'
+                  ? 'bg-slate-700 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span>Noon</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectLighting('sunset')}
+              aria-pressed={lightingPreset === 'sunset'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                lightingPreset === 'sunset'
+                  ? 'bg-slate-700 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sunset className="w-3.5 h-3.5" />
+              <span>Sunset</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectLighting('night')}
+              aria-pressed={lightingPreset === 'night'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                lightingPreset === 'night'
+                  ? 'bg-slate-700 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>Night</span>
+            </button>
+          </div>
+
+          {world.capabilities.supportsVerticalExaggeration && (
+            <>
+              <div className="hidden xl:block h-5 w-px bg-white/15 shrink-0" aria-hidden="true" />
+              <div
+                className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 shrink-0"
+                role="group"
+                aria-label="Terrain elevation scale"
+              >
+                <span className="inline-flex items-center px-1.5 text-slate-400" aria-hidden="true">
+                  <Mountain className="w-3.5 h-3.5" />
+                </span>
+                {[
+                  { scale: 1, label: '1× True' },
+                  { scale: 1.5, label: '1.5×' },
+                  { scale: 2.2, label: '2.2× Relief' },
+                ].map((opt) => (
+                  <button
+                    key={opt.scale}
+                    type="button"
+                    aria-pressed={Math.abs(verticalScale - opt.scale) < 0.05}
+                    onClick={() => onChangeVerticalScale(opt.scale)}
+                    className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      Math.abs(verticalScale - opt.scale) < 0.05
+                        ? 'bg-slate-700 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="hidden xl:block h-5 w-px bg-white/15 shrink-0" aria-hidden="true" />
+
+          <button
+            type="button"
+            aria-pressed={showRadiusRing}
+            onClick={onToggleRadiusRing}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              showRadiusRing
+                ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            <CircleDot className="w-3.5 h-3.5" />
+            <span>2 km Ring</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -62,7 +62,7 @@ export function ControlDock({
         <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
           {/* Street Segment Toggle */}
           <div
-            className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 shrink-0"
+            className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 overflow-x-auto max-w-full xl:shrink-0 dock-scroll"
             role="group"
             aria-label="Street segment"
           >
@@ -86,7 +86,7 @@ export function ControlDock({
           <div className="hidden xl:block h-5 w-px bg-white/15 shrink-0" aria-hidden="true" />
 
           {/* Camera Presets */}
-          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 overflow-x-auto max-w-[88vw]">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 overflow-x-auto max-w-full dock-scroll">
             {streetPresets.map((preset) => {
               const isActive = activePreset === preset.id;
               return (
