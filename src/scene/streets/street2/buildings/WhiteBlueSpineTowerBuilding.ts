@@ -17,7 +17,7 @@ export const AL_GURG_PLAN = {
   barDepth: 12.6,
   frontSlotDepth: 4.1, // Deep receding canyon slots carved between all 7 projecting front residential fingers
   podiumHeight: 5.2,
-  floorHeight: 2.95,
+  floorHeight: 3.0,
   floorsMain: 12,
   floorsWing: 10,
   rearStepOuterHalfSpan: 26.8, // Outer hatched rear return step along ends of curved front bar
@@ -312,9 +312,9 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
       z: AL_GURG_WORLD.position.z,
     },
     rotationY: AL_GURG_WORLD.rotationY,
-    bounds: { x: 46, y: 45, z: 66 },
-    focusCamera: { x: FRONT_FOCUS_CAM.x, y: 21.5, z: FRONT_FOCUS_CAM.z },
-    focusTarget: { x: FRONT_FOCUS_TGT.x, y: 20.5, z: FRONT_FOCUS_TGT.z },
+    bounds: { x: 66, y: 43.8, z: 45 },
+    focusCamera: { x: FRONT_FOCUS_CAM.x, y: 22.0, z: FRONT_FOCUS_CAM.z },
+    focusTarget: { x: FRONT_FOCUS_TGT.x, y: 21.0, z: FRONT_FOCUS_TGT.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
@@ -323,9 +323,9 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
     const fH = AL_GURG_PLAN.floorHeight;
     const mainFloors = AL_GURG_PLAN.floorsMain;
     const wingFloors = AL_GURG_PLAN.floorsWing;
-    const mainTowerH = mainFloors * fH + 0.8; // 36.2m above podium -> 41.4m total
-    const wingTowerH = wingFloors * fH + 0.8; // 30.3m above podium -> 35.5m total
-    const centerCrownH = mainTowerH + 2.6; // 38.8m above podium -> 44.0m total
+    const mainTowerH = mainFloors * fH + 0.85; // 36.85m local -> 42.05m * 1.38 = 58.03m world roofline (matches Al Hawai & Dar Al Sahil!)
+    const wingTowerH = wingFloors * fH + 0.85; // 30.85m local -> 36.05m * 1.38 = 49.75m world
+    const centerCrownH = mainTowerH + 1.8; // 38.65m local -> 43.85m * 1.38 = 60.51m world crown
 
     // =========================================================================
     // 1. BUILDING-OWNED HIGH-RESOLUTION PBR ARCHITECTURAL & SIGNAGE MATERIALS
@@ -694,7 +694,225 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
       },
     });
 
-    for (const tiledMat of [alabasterStuccoMat, coolGreyPortalMat, podiumConcreteMat]) {
+    // 1g-2. Rear Street 24 Architectural Smooth Light-Grey Precast Concrete Wall (facing Carmel School)
+    const rearPrecastConcreteMat = ctx.signage.getOrCreate('algurg_rear_precast_concrete_v1', {
+      width: 512,
+      height: 256,
+      roughness: 0.84,
+      metalness: 0.03,
+      repeatX: 3,
+      repeatY: 1,
+      draw: (c, cw, ch) => {
+        const g = c.createLinearGradient(0, 0, 0, ch);
+        g.addColorStop(0, '#d4d7dc');
+        g.addColorStop(0.55, '#c9cdd3');
+        g.addColorStop(1, '#bcc1c8');
+        c.fillStyle = g;
+        c.fillRect(0, 0, cw, ch);
+        // Subtle architectural vertical precast panel joint seams + faint horizontal reveal
+        c.strokeStyle = 'rgba(72, 80, 92, 0.24)';
+        c.lineWidth = 2;
+        for (let x = 0; x <= cw; x += 128) {
+          c.beginPath();
+          c.moveTo(x + 0.5, 0);
+          c.lineTo(x + 0.5, ch);
+          c.stroke();
+        }
+        c.strokeStyle = 'rgba(72, 80, 92, 0.14)';
+        c.beginPath();
+        c.moveTo(0, ch * 0.52);
+        c.lineTo(cw, ch * 0.52);
+        c.stroke();
+        // Fine matte stucco/concrete grain speckles
+        for (let i = 0; i < 600; i++) {
+          const px = (i * 73) % cw;
+          const py = (i * 41) % ch;
+          c.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(55,62,72,0.05)';
+          c.fillRect(px, py, 2, 2);
+        }
+      },
+    });
+
+    // 1g-3. Wide Continuous White Horizontal-Louvered DEWA Substation / Garage Ventilation Ribbon
+    // Exact pattern from Carmel School Street View: 3 wide double-leaf louver doors separated & flanked by louver vents
+    const rearDewaLouverWallMat = ctx.signage.getOrCreate('algurg_rear_dewa_louver_ribbon_v1', {
+      width: 1024,
+      height: 256,
+      roughness: 0.44,
+      metalness: 0.18,
+      draw: (c, cw, ch) => {
+        // Light grey architectural concrete recess surround & plinth
+        c.fillStyle = '#c5c9cf';
+        c.fillRect(0, 0, cw, ch);
+
+        const drawSlats = (x: number, y: number, w: number, h: number) => {
+          c.fillStyle = '#f5f7f9';
+          c.fillRect(x, y, w, h);
+          for (let sy = y + 4; sy < y + h - 3; sy += 6) {
+            c.fillStyle = '#8b939d';
+            c.fillRect(x + 3, sy, w - 6, 2.5);
+            c.fillStyle = '#ffffff';
+            c.fillRect(x + 3, sy + 2.5, w - 6, 3);
+          }
+          c.strokeStyle = '#dde2e8';
+          c.lineWidth = 3;
+          c.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+        };
+
+        // 5 columns across the continuous louver ribbon:
+        // [Door 1] [Vent A] [Door 2] [Vent B] [Door 3]
+        const cols: Array<{ x: number; w: number; isDoor: boolean }> = [
+          { x: 10, w: 224, isDoor: true },
+          { x: 240, w: 158, isDoor: false },
+          { x: 404, w: 224, isDoor: true },
+          { x: 634, w: 154, isDoor: false },
+          { x: 794, w: 220, isDoor: true },
+        ];
+
+        for (const col of cols) {
+          // Continuous top transom louver row
+          const transomH = 54;
+          drawSlats(col.x, 8, col.w, transomH);
+          // Center mullion in transom
+          c.fillStyle = '#f8fafc';
+          c.fillRect(col.x + col.w * 0.5 - 3, 8, 6, transomH);
+
+          if (col.isDoor) {
+            // Twin double-leaf full-height louvered steel doors down to apron
+            const leafW = (col.w - 8) * 0.5;
+            const doorY = 8 + transomH + 4;
+            const doorH = ch - doorY - 6;
+            drawSlats(col.x, doorY, leafW, doorH);
+            drawSlats(col.x + leafW + 8, doorY, leafW, doorH);
+            // Crisp white door frame & center astragal + chrome lever handles
+            c.fillStyle = '#f1f5f9';
+            c.fillRect(col.x + leafW, doorY, 8, doorH);
+            c.fillStyle = '#64748b';
+            c.fillRect(col.x + leafW - 10, doorY + doorH * 0.52, 9, 4);
+            c.fillRect(col.x + leafW + 9, doorY + doorH * 0.52, 9, 4);
+            // Small yellow high-voltage safety triangle decal on door
+            c.fillStyle = '#facc15';
+            c.beginPath();
+            c.moveTo(col.x + leafW - 22, doorY + doorH * 0.36);
+            c.lineTo(col.x + leafW - 12, doorY + doorH * 0.45);
+            c.lineTo(col.x + leafW - 32, doorY + doorH * 0.45);
+            c.closePath();
+            c.fill();
+          } else {
+            // Upper louver vent screen above solid smooth grey concrete bottom plinth
+            const ventY = 8 + transomH + 4;
+            const ventH = ch - ventY - 46;
+            const halfW = (col.w - 6) * 0.5;
+            drawSlats(col.x, ventY, halfW, ventH);
+            drawSlats(col.x + halfW + 6, ventY, halfW, ventH);
+            // Solid smooth light-grey plinth below vent louvers
+            c.fillStyle = '#c5c9cf';
+            c.fillRect(col.x, ventY + ventH + 4, col.w, 42);
+          }
+        }
+      },
+    });
+
+    // 1g-4. Red-Brick Interlocking Herringbone Sidewalk / Parking Apron with Grey Bay Divider Lines
+    const rearBrickApronMat = ctx.signage.getOrCreate('algurg_rear_brick_apron_v1', {
+      width: 512,
+      height: 256,
+      roughness: 0.9,
+      metalness: 0.02,
+      repeatX: 4,
+      repeatY: 1,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#c29284';
+        c.fillRect(0, 0, cw, ch);
+        // Subtle interlocking brick courses
+        for (let y = 0; y < ch; y += 10) {
+          for (let x = 0; x < cw; x += 20) {
+            const ox = (y / 10) % 2 === 0 ? 0 : 10;
+            c.fillStyle = ((x + y) / 10) % 3 === 0 ? '#b78577' : '#c99b8d';
+            c.fillRect((x + ox) % cw, y, 18, 8);
+          }
+        }
+        // Crisp light-grey concrete parking stall divider stripes + curb band along Street 24 edge
+        c.fillStyle = '#b4b9bf';
+        c.fillRect(0, 0, 14, ch);
+        c.fillRect(cw * 0.5 - 7, 0, 14, ch);
+        c.fillStyle = '#bfc4ca';
+        c.fillRect(0, ch - 20, cw, 20);
+      },
+    });
+
+    // 1g-5. Cool Grey Interlocking Concrete Driveway Pavers (North & South Ramp Aprons)
+    const rearPaverDrivewayMat = ctx.signage.getOrCreate('algurg_rear_paver_driveway_v1', {
+      width: 256,
+      height: 256,
+      roughness: 0.88,
+      metalness: 0.04,
+      repeatX: 2,
+      repeatY: 3,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#9ea4ac';
+        c.fillRect(0, 0, cw, ch);
+        for (let y = 0; y < ch; y += 12) {
+          for (let x = 0; x < cw; x += 24) {
+            const ox = (y / 12) % 2 === 0 ? 0 : 12;
+            c.fillStyle = ((x + y) / 12) % 2 === 0 ? '#9399a1' : '#a6acb4';
+            c.fillRect((x + ox) % cw, y, 22, 10);
+          }
+        }
+      },
+    });
+
+    // 1g-6. Alternating Safety Yellow & Black Painted Concrete Ramp Hazard Curb
+    const hazardCurbMat = ctx.signage.getOrCreate('algurg_hazard_curb_v1', {
+      width: 256,
+      height: 64,
+      roughness: 0.72,
+      metalness: 0.04,
+      repeatX: 4,
+      repeatY: 1,
+      draw: (c, cw, ch) => {
+        const stripeW = 32;
+        for (let x = 0; x < cw; x += stripeW) {
+          c.fillStyle = (x / stripeW) % 2 === 0 ? '#e5b219' : '#23272f';
+          c.fillRect(x, 0, stripeW, ch);
+        }
+      },
+    });
+
+    // 1g-7. Twin Red Fire-Hose Cabinet Doors Mounted on South Low Concrete Wall
+    const fireCabinetMat = ctx.signage.getOrCreate('algurg_fire_cabinet_v1', {
+      width: 256,
+      height: 160,
+      roughness: 0.38,
+      metalness: 0.35,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#991b1b';
+        c.fillRect(0, 0, cw, ch);
+        for (const dx of [6, cw * 0.5 + 3]) {
+          const dw = cw * 0.5 - 9;
+          c.fillStyle = '#b91c1c';
+          c.fillRect(dx, 6, dw, ch - 12);
+          c.strokeStyle = '#7f1d1d';
+          c.lineWidth = 3;
+          c.strokeRect(dx + 4, 10, dw - 8, ch - 20);
+          // Small inspection glass window + chrome handle
+          c.fillStyle = '#e2e8f0';
+          c.fillRect(dx + dw * 0.35, 24, dw * 0.3, 38);
+          c.fillStyle = '#cbd5e1';
+          c.fillRect(dx + dw - 18, ch * 0.5 - 8, 8, 18);
+        }
+      },
+    });
+
+    for (const tiledMat of [
+      alabasterStuccoMat,
+      coolGreyPortalMat,
+      podiumConcreteMat,
+      rearPrecastConcreteMat,
+      rearBrickApronMat,
+      rearPaverDrivewayMat,
+      hazardCurbMat,
+    ]) {
       if (tiledMat.map) {
         tiledMat.map.wrapS = THREE.RepeatWrapping;
         tiledMat.map.wrapT = THREE.RepeatWrapping;
@@ -703,25 +921,153 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
     }
 
     // 1h. Ground-Floor Amman St Retail Bilingual Signage
+    const drawKalyanRibbedBase = (c: CanvasRenderingContext2D, cw: number, ch: number) => {
+      const bg = c.createLinearGradient(0, 0, 0, ch);
+      bg.addColorStop(0, '#6a3830');
+      bg.addColorStop(0.5, '#592c25');
+      bg.addColorStop(1, '#4a221c');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, cw, ch);
+      // Signature fine vertical metallic-maroon architectural ribbing (image_bd5c7f4c.png)
+      for (let x = 0; x < cw; x += 6) {
+        c.fillStyle = 'rgba(255, 224, 210, 0.08)';
+        c.fillRect(x, 0, 2, ch);
+        c.fillStyle = 'rgba(22, 8, 6, 0.24)';
+        c.fillRect(x + 3, 0, 2, ch);
+      }
+      // Subtle metallic top & bottom drip rail trim
+      c.fillStyle = '#8b6a5e';
+      c.fillRect(0, 0, cw, 5);
+      c.fillStyle = '#381914';
+      c.fillRect(0, ch - 6, cw, 6);
+    };
+
     const kalyanSignMat = ctx.signage.getOrCreate('algurg_kalyan_v2', {
-      width: 512,
+      width: 768,
       height: 160,
-      emissiveColor: 0xffe4a8,
+      roughness: 0.42,
+      metalness: 0.28,
+      emissiveColor: 0xffe8c2,
       dayEmissiveIntensity: 0.05,
       nightEmissiveIntensity: 0.92,
       draw: (c, cw, ch) => {
-        c.fillStyle = '#4a181b';
-        c.fillRect(0, 0, cw, ch);
-        c.fillStyle = '#d4af37';
-        c.fillRect(0, ch - 10, cw, 10);
-        c.fillStyle = '#fde68a';
-        c.font = '800 52px serif';
+        drawKalyanRibbedBase(c, cw, ch);
+        // Gold stylized Kalyan emblem on left + crisp silver-white Arabic "كاليان" + "JEWELLERS"
+        c.save();
+        c.translate(cw * 0.2, ch * 0.52);
+        c.fillStyle = '#d9b366';
+        c.beginPath();
+        c.moveTo(-22, -32);
+        c.lineTo(10, -32);
+        c.lineTo(24, 0);
+        c.lineTo(10, 32);
+        c.lineTo(-22, 32);
+        c.lineTo(-10, 0);
+        c.closePath();
+        c.fill();
+        c.restore();
+
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText('كاليان   KALYAN', cw * 0.5, 68);
+        c.fillStyle = 'rgba(20, 6, 4, 0.45)';
+        c.font = '800 66px serif';
+        c.fillText('كاليان', cw * 0.52 + 3, 76 + 3);
+        c.fillStyle = '#f3f1ee';
+        c.fillText('كاليان', cw * 0.52, 76);
+
+        c.fillStyle = '#e5dccb';
+        c.font = '600 22px sans-serif';
+        c.fillText('JEWELLERS', cw * 0.82, 82);
+      },
+    });
+
+    const kalyanConnectorSignMat = ctx.signage.getOrCreate('algurg_kalyan_connector_sign', {
+      width: 512,
+      height: 160,
+      roughness: 0.42,
+      metalness: 0.28,
+      emissiveColor: 0xfff0d8,
+      dayEmissiveIntensity: 0.05,
+      nightEmissiveIntensity: 0.95,
+      draw: (c, cw, ch) => {
+        drawKalyanRibbedBase(c, cw, ch);
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '600 66px sans-serif';
+        c.fillStyle = 'rgba(20, 6, 4, 0.5)';
+        c.fillText('KALYAN', cw * 0.54 + 3, ch * 0.54 + 3);
+        c.fillStyle = '#f6f4f0';
+        c.fillText('KALYAN', cw * 0.54, ch * 0.54);
+      },
+    });
+
+    const kalyanShowroomGlassMat = ctx.signage.getOrCreate('algurg_kalyan_showroom_bay', {
+      width: 512,
+      height: 384,
+      roughness: 0.18,
+      metalness: 0.2,
+      emissiveColor: 0xfff3d4,
+      dayEmissiveIntensity: 0.12,
+      nightEmissiveIntensity: 0.9,
+      draw: (c, cw, ch) => {
+        // Crisp warm off-white plaster storefront surround (exact match to image_bd5c7f4c.png)
+        c.fillStyle = '#e8e4df';
+        c.fillRect(0, 0, cw, ch);
+
+        // Left celebrity portrait poster bay flush near West Zone seam
+        const posterBg = c.createLinearGradient(16, 26, 134, ch - 14);
+        posterBg.addColorStop(0, '#e5d3c5');
+        posterBg.addColorStop(1, '#c4a895');
+        c.fillStyle = posterBg;
+        c.fillRect(16, 26, 112, ch - 40);
+        // Subtle stylized portrait silhouettes in warm gold/champagne tones
+        c.fillStyle = '#8b5e46';
+        c.beginPath();
+        c.arc(54, 118, 22, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#a87958';
+        c.fillRect(28, 144, 52, 190);
+        c.fillStyle = '#6f4232';
+        c.beginPath();
+        c.arc(92, 144, 18, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#d4af6a';
+        c.fillRect(72, 166, 44, 168);
+
+        // Wide brightly lit gold jewelry showroom glass window
+        const winGrad = c.createLinearGradient(0, 26, 0, ch - 14);
+        winGrad.addColorStop(0, '#fff7e0');
+        winGrad.addColorStop(0.58, '#c8b496');
+        winGrad.addColorStop(0.62, '#6b3e33');
+        winGrad.addColorStop(1, '#3d1e18');
+        c.fillStyle = winGrad;
+        c.fillRect(146, 26, cw - 162, ch - 40);
+
+        // Glowing interior gold showcase bays & ceiling spotlights
         c.fillStyle = '#fef3c7';
-        c.font = '700 24px sans-serif';
-        c.fillText('JEWELLERS', cw * 0.5, 120);
+        for (let sx = 176; sx < cw - 40; sx += 56) {
+          c.fillRect(sx, 36, 26, 10);
+          c.fillStyle = 'rgba(255, 240, 190, 0.35)';
+          c.fillRect(sx - 6, 86, 40, 112);
+          c.fillStyle = '#fef3c7';
+        }
+        // Ornate dark-maroon display plinth along lower glass edge
+        c.fillStyle = '#532520';
+        c.fillRect(152, ch - 110, cw - 174, 86);
+        c.strokeStyle = '#c8a670';
+        c.lineWidth = 3;
+        c.strokeRect(158, ch - 102, cw - 186, 70);
+
+        // Thin silver window mullions
+        c.strokeStyle = '#cbd5e1';
+        c.lineWidth = 4;
+        c.strokeRect(146, 26, cw - 162, ch - 40);
+        c.beginPath();
+        c.moveTo(270, 26);
+        c.lineTo(270, ch - 14);
+        c.moveTo(394, 26);
+        c.lineTo(394, ch - 14);
+        c.stroke();
       },
     });
 
@@ -929,7 +1275,7 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
       signMat: THREE.Material;
       glassMat: THREE.Material;
     }> = [
-      { lx0: -32.2, lx1: -23.0, signMat: kalyanSignMat, glassMat: retailGlassMat },
+      { lx0: -33.0, lx1: -23.0, signMat: kalyanSignMat, glassMat: kalyanShowroomGlassMat },
       { lx0: -22.6, lx1: -11.4, signMat: malabarSignMat, glassMat: retailGlassMat },
       { lx0: -11.0, lx1: 8.8, signMat: grandOutletSignMat, glassMat: retailGlassMat },
       { lx0: 9.2, lx1: 16.4, signMat: healthHubPharmacyMat, glassMat: retailGlassMat },
@@ -960,52 +1306,458 @@ export class WhiteBlueSpineTowerBuilding extends BaseBuilding {
       group.add(shopGroup);
     }
 
-    // 2c. Rear Grey Concrete Parking Podium Perimeter Wall & Wide Multi-Bay White Louvered Garage Grille Gates
-    const rearPodZ = AL_GURG_PLAN.rearPodiumEndZ;
-    this.addBox(ctx, group, 23.6, podiumH, 1.1, podiumConcreteMat, 0, podiumH * 0.5, rearPodZ);
-    for (const gx of [-8.2, -3.9, 0.4, 4.7, 8.8]) {
-      this.addBox(ctx, group, 3.9, 3.35, 0.24, whiteLouverGateMat, gx, 2.0, rearPodZ - 0.52, false);
-    }
-    for (const sideSign of [-1, 1] as const) {
-      const wallX = sideSign * (AL_GURG_PLAN.rearBlockHalfWidth + 0.35);
-      this.addBox(ctx, group, 0.7, podiumH, 10.6, podiumConcreteMat, wallX, podiumH * 0.5, -21.0);
-      this.addBox(ctx, group, 0.24, 3.3, 4.4, whiteLouverGateMat, wallX + sideSign * 0.32, 2.0, -21.0, false);
-    }
-    // Beige/cream parking ramp entry portal with boom barrier on the Dar Al Sahil (+X) side of the rear podium
-    this.addBox(ctx, group, 6.2, 4.4, 1.4, mats.darAlSahilOchreStucco, 13.8, 2.2, -18.2);
-    this.addBox(ctx, group, 4.4, 3.2, 0.9, mats.trioDarkGranite, 13.8, 1.65, -18.6, false);
-    this.addBox(ctx, group, 3.6, 0.09, 0.09, mats.barrierWhite, 13.8, 1.05, -19.2, false);
-    this.addBox(ctx, group, 0.7, 0.11, 0.11, mats.barrierRed, 13.1, 1.05, -19.2, false);
-    this.addBox(ctx, group, 0.7, 0.11, 0.11, mats.barrierRed, 14.5, 1.05, -19.2, false);
+    // 2b-ii. Extended 1-Story South Kalyan Jewellers Connector Bay (meets West Zone Supermarket flush & coplanar!)
+    // Exact world seam computed from Three.js world matrices:
+    //   South end (sx = -1.5818, sz = 0) meets Al Hawai's straight East West Zone wall flush at (265.17, 72.05)
+    //   North end (sx = +1.5818, sz = 0) merges solidly into Al Gurg's South (-X) Kalyan corner at (265.54, 67.71)
+    const klConnLen = 3.1636;
+    const klConnNorthOverlap = 0.78;
+    const klConnTotalW = klConnLen + klConnNorthOverlap;
+    const klConnCenterX = klConnNorthOverlap * 0.5;
+    const klConnDepth = 8.4;
+    const klConnGroup = new THREE.Group();
+    klConnGroup.position.set(-34.5301, 0, 11.5929);
+    klConnGroup.rotation.y = -0.48167; // coplanar within 6.7° of West Zone East wall & Kalyan main storefront!
 
-    // Iconic angled UAE Flag at the rear East Street podium corner
+    // Solid 1-story concrete retail podium body filling the entire ground-level junction (zero gap or exposed white wall!)
+    this.addBox(
+      ctx,
+      klConnGroup,
+      klConnTotalW,
+      podiumH,
+      klConnDepth,
+      podiumConcreteMat,
+      klConnCenterX,
+      podiumH * 0.5,
+      -klConnDepth * 0.5,
+    );
+    // Signature raised light-grey concrete parapet wall crowning the 1-story Kalyan extension (exact match to image_bd5c7f4c.png!)
+    const parapetH = 0.86;
+    this.addBox(
+      ctx,
+      klConnGroup,
+      klConnTotalW,
+      parapetH,
+      0.55,
+      coolGreyPortalMat,
+      klConnCenterX,
+      podiumH + parapetH * 0.5 - 0.14,
+      0.22,
+    );
+    this.addBox(
+      ctx,
+      klConnGroup,
+      klConnTotalW,
+      0.18,
+      klConnDepth,
+      podiumConcreteMat,
+      klConnCenterX,
+      podiumH + 0.09,
+      -klConnDepth * 0.5,
+    );
+    // Vertically-ribbed bronze-maroon KALYAN fascia aligned seamlessly with the main Kalyan bay + West Zone fascia depth
+    this.addBox(ctx, klConnGroup, klConnTotalW + 0.08, 1.66, 0.46, mats.trioDarkGranite, klConnCenterX, 4.18, 0.24, false);
+    this.addPlane(ctx, klConnGroup, klConnLen + 0.2, 1.54, kalyanConnectorSignMat, 0.1, 4.18, 0.49, 0);
+    // Warm cream storefront frame + left celebrity poster niche + bright illuminated gold jewelry showroom glass window
+    this.addBox(ctx, klConnGroup, klConnLen + 0.08, 3.36, 0.28, alabasterStuccoMat, 0.04, 1.68, 0.08, false);
+    this.addPlane(ctx, klConnGroup, klConnLen, 3.24, kalyanShowroomGlassMat, 0.0, 1.66, 0.24, 0);
+    group.add(klConnGroup);
+
+    // 2c. Extended Street 24 Rear Covered Parking Podium, White DEWA Louver Ribbon,
+    //     Freestanding Pedestrian Portal Archway, North Ramp Portal (bordering Dar Al Sahil),
+    //     and South Driveway + Recessed Basement Ramp (bordering Al Hawai Twin Towers)
+    //     Aligned parallel to Street 24 facing Dubai Carmel School (+Z in rearPodiumGroup faces Street 24;
+    //     -X runs North toward Dar Al Sahil; +X runs South toward Al Hawai Twin Towers).
+    const rearPodiumGroup = new THREE.Group();
+    rearPodiumGroup.position.set(0.5, 0, -35.6);
+    rearPodiumGroup.rotation.y = Math.atan2(0.306, -0.952); // 2.83059 rad — exact parallel to Street 24!
+
+    // Helper: crisp red-and-white striped boom barrier + dark grey motorized pedestal
+    const addBoomGate = (
+      parent: THREE.Group,
+      pedX: number,
+      pedZ: number,
+      barLen: number,
+      dir: 1 | -1,
+    ) => {
+      this.addBox(ctx, parent, 0.34, 1.08, 0.34, mats.trioDarkGranite, pedX, 0.54, pedZ, false);
+      this.addBox(ctx, parent, 0.38, 0.08, 0.38, mats.chromeTrim, pedX, 1.09, pedZ, false);
+      const barCenterX = pedX + dir * (barLen * 0.5 + 0.14);
+      this.addBox(ctx, parent, barLen, 0.075, 0.065, mats.barrierWhite, barCenterX, 0.96, pedZ, false);
+      const stripeCount = Math.max(2, Math.floor(barLen / 0.85));
+      for (let i = 0; i < stripeCount; i++) {
+        const sx = pedX + dir * (0.45 + i * 0.85);
+        if (Math.abs(sx - pedX) < barLen) {
+          this.addBox(ctx, parent, 0.36, 0.082, 0.072, mats.barrierRed, sx, 0.96, pedZ, false);
+        }
+      }
+    };
+
+    // 2c-i. Main Extended 1-Story Covered Parking Podium Mass & Roof Deck (rx = -12.6 .. +6.4)
+    // Reaches close to Street 24 just like Dar Al Sahil's parking podium right beside it,
+    // and connects solidly back into Al Gurg 212's rear T-stem with zero aerial gaps!
+    const extPodW = 19.0; // rx = -12.6 .. +6.4 (26.2m world frontage)
+    const extPodCenterX = -3.1;
+    const extPodDepth = 13.8; // rz = 0.0 .. -13.8 (merges cleanly into rear T-stem!)
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      extPodW,
+      podiumH,
+      extPodDepth,
+      rearPrecastConcreteMat,
+      extPodCenterX,
+      podiumH * 0.5,
+      -extPodDepth * 0.5,
+    );
+    // Secondary back deck bridging solidly over the North garage entry & rear T-stem while
+    // stopping cleanly at the left edge of the freestanding pedestrian archway (rx = +6.4)
+    // so looking through the archway stays open to the shaded courtyard walkway!
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      24.7,
+      podiumH,
+      9.4,
+      podiumConcreteMat,
+      -5.95,
+      podiumH * 0.5,
+      -11.9,
+    );
+    // Crisp parapet coping border crowning the extended concrete parking podium roof
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      extPodW + 0.14,
+      0.24,
+      0.42,
+      coolGreyPortalMat,
+      extPodCenterX,
+      podiumH + 0.12,
+      -0.18,
+      false,
+    );
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      0.42,
+      0.24,
+      extPodDepth,
+      coolGreyPortalMat,
+      -12.6 + 0.18,
+      podiumH + 0.12,
+      -extPodDepth * 0.5,
+      false,
+    );
+
+    // Subtle concrete base plinth along the front Street 24 wall
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      extPodW + 0.06,
+      0.22,
+      0.14,
+      coolGreyPortalMat,
+      extPodCenterX,
+      0.11,
+      0.04,
+      false,
+    );
+
+    // 2c-ii. Wide Continuous White Horizontal-Louvered DEWA Substation / Garage Grille Ribbon
+    // Spans the North-Center half of the extended podium wall (rx = -11.5 .. +0.3, 16.3m world!)
+    const dewaW = 11.8;
+    const dewaH = 3.28;
+    const dewaCenterX = -5.6;
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      dewaW + 0.16,
+      dewaH + 0.14,
+      0.16,
+      coolGreyPortalMat,
+      dewaCenterX,
+      dewaH * 0.5 + 0.06,
+      0.04,
+      false,
+    );
+    this.addPlane(
+      ctx,
+      rearPodiumGroup,
+      dewaW,
+      dewaH,
+      rearDewaLouverWallMat,
+      dewaCenterX,
+      dewaH * 0.5 + 0.06,
+      0.135,
+      0,
+    );
+
+    // Red-brick interlocking sidewalk / angled parking apron directly in front of the extended podium wall
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      extPodW + 3.2,
+      0.07,
+      2.55,
+      rearBrickApronMat,
+      extPodCenterX + 1.5,
+      0.035,
+      1.28,
+      false,
+    );
+    // Low concrete parking wheel stops seated along the brick apron near the wall
+    for (const wx of [-10.0, -6.4, -2.8, 0.8, 4.0]) {
+      this.addBox(ctx, rearPodiumGroup, 0.95, 0.11, 0.16, mats.trioDarkGranite, wx, 0.11, 0.34, false);
+    }
+
+    // Small white electrical box, tiny red strobe indicator, and grey municipal charity donation bin
+    // sitting against the solid concrete wall section right beside the freestanding archway
+    this.addBox(ctx, rearPodiumGroup, 0.42, 0.62, 0.12, alabasterStuccoMat, 2.75, 1.95, 0.06, false);
+    this.addBox(ctx, rearPodiumGroup, 0.12, 0.12, 0.1, mats.barrierRed, 2.95, 2.42, 0.07, false);
+    // Charity / clothing donation bin
+    this.addBox(ctx, rearPodiumGroup, 1.12, 1.38, 0.86, coolGreyPortalMat, 4.45, 0.75, 0.54, false);
+    this.addBox(ctx, rearPodiumGroup, 0.84, 0.36, 0.12, mats.trioDarkGranite, 4.45, 1.06, 0.96, false);
+    this.addBox(ctx, rearPodiumGroup, 1.18, 0.1, 0.92, mats.trioAluminum, 4.45, 1.46, 0.54, false);
+
+    // 2c-iii. Monumental Freestanding Off-White Rectangular Pedestrian Portal Archway (rx = +6.4 .. +9.2)
+    // Slightly taller & proud of the adjoining smooth grey concrete wall, with true open walk-through cutout
+    const archH = podiumH + 0.36;
+    const archDepth = 1.18;
+    const archCenterX = 7.8;
+    const archZ = -0.35;
+    // Left pier, right pier, and deep top lintel framing a crisp open courtyard entrance
+    this.addBox(ctx, rearPodiumGroup, 0.68, archH, archDepth, alabasterStuccoMat, 6.74, archH * 0.5, archZ);
+    this.addBox(ctx, rearPodiumGroup, 0.68, archH, archDepth, alabasterStuccoMat, 8.86, archH * 0.5, archZ);
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      2.8,
+      1.18,
+      archDepth,
+      alabasterStuccoMat,
+      archCenterX,
+      archH - 0.59,
+      archZ,
+    );
+    // Paved pedestrian walkway passing through the archway into Al Gurg's shaded courtyard
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      2.4,
+      0.06,
+      11.5,
+      rearPaverDrivewayMat,
+      archCenterX,
+      0.03,
+      -5.4,
+      false,
+    );
+
+    // 2c-iv. North Parking Ramp Portal Bordering Dar Al Sahil (rx = -18.4 .. -12.6)
+    // Dark grey interlocking paver driveway, black-and-yellow curb, red/white boom barrier,
+    // overhead white height-limit bar, and recessed dark garage entry under white louvered transom!
+    const northRampCenterX = -15.5;
+    const northRampW = 5.6;
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      northRampW,
+      0.07,
+      15.4,
+      rearPaverDrivewayMat,
+      northRampCenterX,
+      0.035,
+      -5.2,
+      false,
+    );
+    // Yellow-and-black striped concrete curb running along the Dar Al Sahil side of the North ramp
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      0.34,
+      0.26,
+      10.8,
+      hazardCurbMat,
+      -18.1,
+      0.15,
+      -4.2,
+      false,
+    );
+    // Low retaining cheek wall on the Dar Al Sahil edge of the ramp
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      0.32,
+      1.75,
+      9.6,
+      rearPrecastConcreteMat,
+      -18.3,
+      0.88,
+      -5.4,
+    );
+    // Recessed light-grey concrete North garage entry frame with dark mouth & white horizontal-louver transom
+    this.addBox(ctx, rearPodiumGroup, 5.8, podiumH, 1.3, rearPrecastConcreteMat, northRampCenterX, podiumH * 0.5, -7.2);
+    this.addBox(ctx, rearPodiumGroup, 4.1, 3.05, 1.45, mats.trioDarkGranite, northRampCenterX, 1.54, -7.25, false);
+    this.addBox(ctx, rearPodiumGroup, 4.2, 0.92, 0.22, whiteLouverGateMat, northRampCenterX, 3.68, -6.5, false);
+    // Overhead white steel clearance gantry spanning the North ramp lane
+    this.addBox(ctx, rearPodiumGroup, 0.14, 2.95, 0.14, alabasterStuccoMat, -18.0, 1.48, -2.1, false);
+    this.addBox(ctx, rearPodiumGroup, 0.14, 2.95, 0.14, alabasterStuccoMat, -12.8, 1.48, -2.1, false);
+    this.addBox(ctx, rearPodiumGroup, 5.35, 0.14, 0.14, alabasterStuccoMat, -15.4, 2.92, -2.1, false);
+    // Motorized boom barrier at the North ramp entry
+    addBoomGate(rearPodiumGroup, -13.15, -0.65, 4.35, -1);
+
+    // 2c-v. South Utility Wall (Twin Red Fire Cabinets), Convex Mirror, Louvered Kiosk & Surface Parking Driveway
+    //       (rx = +9.2 .. +14.6 — exact match to Carmel School South Street View!)
+    // Half-height smooth light-grey concrete wall with twin red fire-hose cabinets
+    this.addBox(ctx, rearPodiumGroup, 2.05, 2.05, 0.44, rearPrecastConcreteMat, 10.22, 1.025, -0.15);
+    this.addPlane(ctx, rearPodiumGroup, 1.02, 0.72, fireCabinetMat, 10.18, 1.32, 0.085, 0);
+    // Convex orange-rimmed traffic safety mirror mounted on steel post above the low wall corner
+    this.addCylinder(ctx, rearPodiumGroup, 0.04, 0.045, 0.85, mats.chromeTrim, 11.1, 2.35, -0.15, 8, false);
+    const mirrorRim = this.addCylinder(
+      ctx,
+      rearPodiumGroup,
+      0.34,
+      0.34,
+      0.08,
+      mats.barrierRed,
+      11.1,
+      2.75,
+      -0.06,
+      14,
+      false,
+    );
+    mirrorRim.rotation.x = Math.PI * 0.5;
+    mirrorRim.rotation.z = -0.25;
+    const mirrorGlass = this.addCylinder(
+      ctx,
+      rearPodiumGroup,
+      0.29,
+      0.29,
+      0.09,
+      mats.chromeTrim,
+      11.1,
+      2.75,
+      -0.05,
+      14,
+      false,
+    );
+    mirrorGlass.rotation.x = Math.PI * 0.5;
+    mirrorGlass.rotation.z = -0.25;
+
+    // Square white-painted concrete utility kiosk with white horizontal-louvered vent panel behind low wall
+    this.addBox(ctx, rearPodiumGroup, 2.15, 3.38, 2.6, alabasterStuccoMat, 10.75, 1.69, -1.85);
+    this.addBox(ctx, rearPodiumGroup, 1.45, 1.55, 0.12, whiteLouverGateMat, 10.85, 1.68, -0.52, false);
+
+    // South surface parking driveway apron + boom barrier + white steel clearance gantry (rx = +11.4 .. +14.6)
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      3.5,
+      0.07,
+      15.0,
+      rearPaverDrivewayMat,
+      13.0,
+      0.035,
+      -5.0,
+      false,
+    );
+    addBoomGate(rearPodiumGroup, 11.55, 0.15, 2.95, 1);
+    // White tubular steel clearance gantry framing the South driveway
+    this.addBox(ctx, rearPodiumGroup, 0.13, 2.9, 0.13, alabasterStuccoMat, 11.8, 1.45, -1.65, false);
+    this.addBox(ctx, rearPodiumGroup, 0.13, 2.9, 0.13, alabasterStuccoMat, 14.45, 1.45, -1.65, false);
+    this.addBox(ctx, rearPodiumGroup, 2.8, 0.13, 0.13, alabasterStuccoMat, 13.12, 2.86, -1.65, false);
+
+    // 2c-vi. Recessed Basement Parking Ramp Bordering Al Hawai Twin Towers (rx = +14.6 .. +19.6)
+    // Downward-sloping ramp flanked by black-and-yellow striped curbs, concrete side walls,
+    // twin red-and-white boom barriers on dark grey pedestals, and medium slate-grey upper screen wall!
+    const southRampCenterX = 17.15;
+    const southRampW = 4.9;
+    // Paved entrance apron & curb along Street 24 edge
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      southRampW + 0.5,
+      0.07,
+      2.65,
+      rearPaverDrivewayMat,
+      southRampCenterX,
+      0.035,
+      1.25,
+      false,
+    );
+    this.addBox(
+      ctx,
+      rearPodiumGroup,
+      southRampW + 0.5,
+      0.16,
+      0.28,
+      hazardCurbMat,
+      southRampCenterX,
+      0.08,
+      2.52,
+      false,
+    );
+    // Downward-sloping recessed ramp floor + shaded dark basement garage mouth
+    const rampFloor = this.addBox(
+      ctx,
+      rearPodiumGroup,
+      southRampW - 0.5,
+      0.16,
+      9.4,
+      mats.asphalt,
+      southRampCenterX,
+      -0.65,
+      -4.5,
+      false,
+    );
+    rampFloor.rotation.x = -0.15;
+    // Left & right concrete retaining cheek walls framing the recessed basement ramp
+    this.addBox(ctx, rearPodiumGroup, 0.42, 2.95, 9.6, alabasterStuccoMat, 14.78, 1.48, -4.6);
+    this.addBox(ctx, rearPodiumGroup, 0.42, 2.45, 9.6, rearPrecastConcreteMat, 19.52, 1.22, -4.6);
+    // Yellow-and-black striped concrete hazard curbs running down both sides of the ramp
+    for (const cx of [15.12, 19.18]) {
+      const sideCurb = this.addBox(ctx, rearPodiumGroup, 0.24, 0.26, 8.8, hazardCurbMat, cx, -0.25, -4.4, false);
+      sideCurb.rotation.x = -0.15;
+    }
+    // Recessed dark basement portal + concrete lintel + medium slate-grey upper screen wall behind the ramp
+    this.addBox(ctx, rearPodiumGroup, 5.1, 2.65, 1.2, mats.trioDarkGranite, southRampCenterX, 1.32, -9.2, false);
+    this.addBox(ctx, rearPodiumGroup, 5.4, 2.6, 1.4, coolGreyPortalMat, southRampCenterX, 3.85, -9.1);
+    this.addBox(ctx, rearPodiumGroup, 5.48, 0.22, 1.5, rearPrecastConcreteMat, southRampCenterX, 5.2, -9.1, false);
+    // Twin motorized boom barriers guarding both lanes at the top of the basement ramp
+    addBoomGate(rearPodiumGroup, 15.1, 0.12, 1.85, 1);
+    addBoomGate(rearPodiumGroup, 19.2, 0.12, 1.85, -1);
+
+    // Iconic angled UAE Flag mounted above the North corner of Al Gurg's extended Street 24 podium
     const rearFlagPole = this.addCylinder(
       ctx,
-      group,
+      rearPodiumGroup,
       0.035,
       0.04,
       2.6,
       mats.chromeTrim,
-      10.8,
+      -12.1,
       podiumH + 1.0,
-      rearPodZ - 0.35,
+      -0.35,
       8,
       false,
     );
-    rearFlagPole.rotation.z = -0.35;
-    rearFlagPole.rotation.x = -0.25;
+    rearFlagPole.rotation.z = 0.32;
+    rearFlagPole.rotation.x = 0.22;
     const rearFlag = this.addPlane(
       ctx,
-      group,
+      rearPodiumGroup,
       1.35,
       0.72,
       mats.uaeFlag,
-      11.35,
+      -12.6,
       podiumH + 1.85,
-      rearPodZ - 0.55,
-      Math.PI + 0.3,
+      -0.12,
+      0.25,
     );
-    rearFlag.rotation.z = -0.1;
+    rearFlag.rotation.z = 0.08;
+
+    group.add(rearPodiumGroup);
 
     // =========================================================================
     // 3. RECESSED CURVED BACK SPINE + 6 OPEN-SKY FRONT RECEDING CANYON SLOTS

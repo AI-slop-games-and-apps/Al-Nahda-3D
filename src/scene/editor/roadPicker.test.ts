@@ -107,24 +107,31 @@ test('pickRoadTargetAtPoint selects every curved street along its centerline wit
   assert.deepEqual(hitP0, { kind: 'curved', id: 'amman_east', pointIndex: 0 });
   assert.deepEqual(hitP3, { kind: 'curved', id: 'amman_east', pointIndex: 3 });
 
-  // 19A St straight southern boulevard continuation now picks dedicated aligned road s19a_south_ext
-  const hit19aSouth = pickRoadTargetAtPoint(-114.5, 230, state);
+  // 19A St straight southern boulevard continuation picks dedicated aligned road s19a_south_ext south of street_19a
+  const s19aExt = state.alignedRoads.s19a_south_ext;
+  const hit19aSouth = pickRoadTargetAtPoint(
+    s19aExt.fixedCoord,
+    s19aExt.start + (s19aExt.end - s19aExt.start) * 0.65,
+    state,
+  );
   assert.deepEqual(hit19aSouth, { kind: 'aligned', id: 's19a_south_ext', handle: 'center' });
 
   // Street 35 east parking apron picks street_35
-  const hitS35Apron = pickRoadTargetAtPoint(78.5, 18, state);
+  const s35Mid = sampleEditableRoad(state.curvedRoads.street_35, 0.55);
+  const hitS35Apron = pickRoadTargetAtPoint(s35Mid.x + 5.5, s35Mid.z, state);
   assert.ok(hitS35Apron && hitS35Apron.kind === 'curved' && hitS35Apron.id === 'street_35');
 });
 
 test('pickRoadTargetAtPoint respects Street 26 north curb clip and picks Street 26 road & sidewalk strips', () => {
   const state = createDefaultEditorState();
+  const s26 = state.straightStrips.s26_road_main;
 
   // Clicking Street 26 asphalt right under terminating T-junction roads must pick s26_road_main
   const junctionChecks = [
-    { x: 72, z: 67, label: 'below Street 35' },
-    { x: 138, z: 67, label: 'below East Street' },
-    { x: -68.5, z: 67, label: 'below Street 31' },
-    { x: 0, z: 67, label: 'below Street 33' },
+    { x: state.curvedRoads.street_35.p3.x, z: s26.z - 1.0, label: 'below Street 35' },
+    { x: state.curvedRoads.east_street.p3.x, z: s26.z - 1.0, label: 'below East Street' },
+    { x: state.curvedRoads.street_31.p3.x, z: s26.z - 1.0, label: 'below Street 31' },
+    { x: state.curvedRoads.street_33.p0.x, z: s26.z - 1.0, label: 'below Street 33' },
   ];
   for (const pt of junctionChecks) {
     const picked = pickRoadTargetAtPoint(pt.x, pt.z, state);
@@ -154,17 +161,19 @@ test('pickRoadTargetAtPoint prioritizes roundabouts and returns null on open des
     assert.deepEqual(ringHit, { kind: 'roundabout', id: rb.id });
   }
 
-  assert.equal(pickRoadTargetAtPoint(390, -300, state), null);
+  assert.equal(pickRoadTargetAtPoint(950, -650, state), null);
 });
 
 test('pickRoadTargetAtPoint picks every newly editable district corridor, Street 24 / Amman West aligned road, and OSM / arterial curve', () => {
   const state = createDefaultEditorState();
 
   // Neighborhood grid corridors: Doha Rd (204th Rd), 9 St / 7A St, 15 St
-  const hitDoha = pickRoadTargetAtPoint(50, 484, state);
+  const doha = state.gridCorridors.s204_rd;
+  const hitDoha = pickRoadTargetAtPoint(80, doha.fixedCoord, state);
   assert.ok(hitDoha && hitDoha.kind === 'corridor' && hitDoha.id === 's204_rd', `Expected s204_rd, got ${JSON.stringify(hitDoha)}`);
 
-  const hit7a = pickRoadTargetAtPoint(-441, 200, state);
+  const s7a = state.gridCorridors.s7a_main;
+  const hit7a = pickRoadTargetAtPoint(s7a.fixedCoord, (s7a.start + s7a.end) * 0.45, state);
   assert.ok(hit7a && hit7a.kind === 'corridor' && hit7a.id === 's7a_main', `Expected s7a_main, got ${JSON.stringify(hit7a)}`);
 
   const s15 = state.gridCorridors.s15_main;
@@ -172,17 +181,26 @@ test('pickRoadTargetAtPoint picks every newly editable district corridor, Street
   assert.ok(hit15 && hit15.kind === 'corridor' && hit15.id === 's15_main', `Expected s15_main, got ${JSON.stringify(hit15)}`);
 
   // Aligned Street 24 & Amman West D97
-  const hitS24 = pickRoadTargetAtPoint(52, -58.5, state);
+  const s24 = state.alignedRoads.s24_main;
+  const s24MidU = (s24.start + s24.end) * 0.5;
+  const hitS24 = pickRoadTargetAtPoint(
+    83.67 + s24MidU * Math.cos(-0.2945) + s24.fixedCoord * Math.sin(-0.2945),
+    -95.44 - s24MidU * Math.sin(-0.2945) + s24.fixedCoord * Math.cos(-0.2945),
+    state,
+  );
   assert.ok(hitS24 && hitS24.kind === 'aligned' && hitS24.id === 's24_main', `Expected s24_main, got ${JSON.stringify(hitS24)}`);
 
   // OSM & Arterial curved roads: West Zone Branch, Amman D97 South, Sharjah Al Nahda
-  const hitWzBranch = pickRoadTargetAtPoint(237, 34, state);
+  const wzMid = sampleEditableRoad(state.osmCurvedRoads.wz_branch_road, 0.5);
+  const hitWzBranch = pickRoadTargetAtPoint(wzMid.x, wzMid.z, state);
   assert.ok(hitWzBranch && hitWzBranch.kind === 'osm_curved' && hitWzBranch.id === 'wz_branch_road', `Expected wz_branch_road, got ${JSON.stringify(hitWzBranch)}`);
 
-  const hitAmmanSouth = pickRoadTargetAtPoint(339, 320, state);
+  const ammanMid = sampleEditableRoad(state.osmCurvedRoads.amman_d97_south, 0.5);
+  const hitAmmanSouth = pickRoadTargetAtPoint(ammanMid.x, ammanMid.z, state);
   assert.ok(hitAmmanSouth && hitAmmanSouth.kind === 'osm_curved' && hitAmmanSouth.id === 'amman_d97_south', `Expected amman_d97_south, got ${JSON.stringify(hitAmmanSouth)}`);
 
-  const hitSharjah = pickRoadTargetAtPoint(95, -238, state);
+  const sharjahMid = sampleEditableRoad(state.osmCurvedRoads.sharjah_al_nahda_north, 0.5);
+  const hitSharjah = pickRoadTargetAtPoint(sharjahMid.x, sharjahMid.z, state);
   assert.ok(hitSharjah && hitSharjah.kind === 'osm_curved' && hitSharjah.id === 'sharjah_al_nahda_north', `Expected sharjah_al_nahda_north, got ${JSON.stringify(hitSharjah)}`);
 });
 

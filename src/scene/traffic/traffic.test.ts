@@ -32,22 +32,38 @@ test('buildTrafficRoadGraph generates connected UAE right-hand lanes, roundabout
   assert.equal(deadEndRoadLanes.length, 0, `Found ${deadEndRoadLanes.length} dead-end road lanes`);
 });
 
-test('UAE right-hand-drive lane placement puts Eastbound traffic on South (+Z) and Westbound on North (-Z)', () => {
+test('UAE right-hand-drive lane placement puts Eastbound traffic on South (+Z) and Westbound on North (-Z)', async () => {
+  const { OSM_ROAD_BY_ID } = await import('../streets/shared/OsmAlNahdaRoadSpec');
   const state = createDefaultEditorState();
   const graph = buildTrafficRoadGraph(state);
 
-  // Doha Rd (`s204_rd`) runs straight along X at z = 484
-  const dohaLanes = graph.laneList.filter((l) => l.kind === 'road' && l.roadId === 's204_rd');
-  assert.ok(dohaLanes.length >= 2, 'Expected forward and reverse lanes on Doha Rd');
+  // Real 1:1 GPS OSM Street 26 (`osm_118142811`) runs straight East-West across Al Nahda 2
+  const s26Road = OSM_ROAD_BY_ID.get('osm_118142811');
+  assert.ok(s26Road, 'Expected OSM Street 26 (osm_118142811) in world road spec');
+  const s26Lanes = graph.laneList.filter((l) => l.kind === 'road' && l.roadId === 'osm_118142811');
+  assert.ok(s26Lanes.length >= 2, 'Expected forward and reverse lanes on OSM Street 26');
 
-  for (const lane of dohaLanes) {
+  const centerZAtX = (x: number): number => {
+    for (let i = 0; i < s26Road.points.length - 1; i++) {
+      const a = s26Road.points[i];
+      const b = s26Road.points[i + 1];
+      if ((x >= Math.min(a.x, b.x) - 1 && x <= Math.max(a.x, b.x) + 1) && Math.abs(b.x - a.x) > 1e-3) {
+        const t = (x - a.x) / (b.x - a.x);
+        return a.z + (b.z - a.z) * t;
+      }
+    }
+    return s26Road.points[0].z;
+  };
+
+  for (const lane of s26Lanes) {
     const mid = sampleTrafficLane(lane, lane.length * 0.5);
+    const roadZ = centerZAtX(mid.x);
     if (mid.tx > 0.9) {
-      // Traveling East (+X): right-hand side is South (z > 484)
-      assert.ok(mid.z > 486, `Eastbound Doha Rd lane should be south of center (z>486), got ${mid.z}`);
+      // Traveling East (+X): right-hand side is South (z > roadZ + 1.0)
+      assert.ok(mid.z > roadZ + 1.0, `Eastbound Street 26 lane should be south of center (z>${(roadZ + 1.0).toFixed(1)}), got ${mid.z}`);
     } else if (mid.tx < -0.9) {
-      // Traveling West (-X): right-hand side is North (z < 484)
-      assert.ok(mid.z < 482, `Westbound Doha Rd lane should be north of center (z<482), got ${mid.z}`);
+      // Traveling West (-X): right-hand side is North (z < roadZ - 1.0)
+      assert.ok(mid.z < roadZ - 1.0, `Westbound Street 26 lane should be north of center (z<${(roadZ - 1.0).toFixed(1)}), got ${mid.z}`);
     }
   }
 });

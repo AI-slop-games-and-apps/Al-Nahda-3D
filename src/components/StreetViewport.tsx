@@ -519,7 +519,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       pmrem.dispose();
 
       // Gradient sky dome centered on the camera every frame so it never clips far plane
-      const skyGeo = new THREE.SphereGeometry(1600, 32, 20);
+      const skyGeo = new THREE.SphereGeometry(3400, 32, 20);
       let skyTex = createSkyDomeTexture(LIGHTING_CONFIGS.noon);
       const skyMat = new THREE.MeshBasicMaterial({
         map: skyTex,
@@ -537,7 +537,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         52,
         (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
         0.3,
-        2800,
+        6500,
       );
       camera.position.set(
         initialPreset.position.x,
@@ -555,7 +555,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.62;
       controls.minDistance = 2.2;
-      controls.maxDistance = 1050;
+      controls.maxDistance = 2600;
       controls.update();
 
       // TransformControls for live 3D object & road handle editing (Three.js r169+ getHelper API)
@@ -573,9 +573,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       sunLight.position.set(...LIGHTING_CONFIGS.noon.sunPos);
       sunLight.castShadow = !isSoftwareGl;
       sunLight.shadow.mapSize.set(2048, 2048);
-      sunLight.shadow.camera.near = 10;
-      sunLight.shadow.camera.far = 360;
-      const shadowBounds = 155;
+      sunLight.shadow.camera.near = 20;
+      sunLight.shadow.camera.far = 950;
+      const shadowBounds = 340;
       sunLight.shadow.camera.left = -shadowBounds;
       sunLight.shadow.camera.right = shadowBounds;
       sunLight.shadow.camera.top = shadowBounds;
@@ -865,8 +865,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
         // Also draw double target rings + beacons around all 7 OSM roundabout anchors for instant Map View alignment checks
         const ringSegs = 32;
-        const outerRingR = 13.5;
-        const innerRingR = 7.2;
+        const outerRingR = 16.0;
+        const innerRingR = 8.2;
         for (const anchor of OSM_ROUNDABOUT_ANCHORS) {
           const w = geoToWorld(
             { lat: anchor.lat, lng: anchor.lng, elevation: origin.elevationMeters },
@@ -893,9 +893,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             );
           }
           // Crosshair + subtle vertical alignment beacon
-          buckets.r.push(w.x - 5.5, 1.75, w.z, w.x + 5.5, 1.75, w.z);
-          buckets.r.push(w.x, 1.75, w.z - 5.5, w.x, 1.75, w.z + 5.5);
-          buckets.r.push(w.x, 1.75, w.z, w.x, 14.0, w.z);
+          buckets.r.push(w.x - 7.5, 1.75, w.z, w.x + 7.5, 1.75, w.z);
+          buckets.r.push(w.x, 1.75, w.z - 7.5, w.x, 1.75, w.z + 7.5);
+          buckets.r.push(w.x, 1.75, w.z, w.x, 20.0, w.z);
         }
 
         const matByTier: Record<'a' | 'c' | 'l' | 'r', THREE.LineBasicMaterial> = {
@@ -1458,7 +1458,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             camera.updateProjectionMatrix();
           }
           const camAlt = camera.position.y;
-          const altitudeFogFactor = camAlt > 220 ? Math.max(0.14, 1 - (camAlt - 220) / 520) : 1;
+          const altitudeFogFactor = camAlt > 340 ? Math.max(0.14, 1 - (camAlt - 340) / 880) : 1;
           const fogExp = scene.fog as THREE.FogExp2 | null;
           if (fogExp) {
             fogExp.density = currentBaseFogDensity * altitudeFogFactor;

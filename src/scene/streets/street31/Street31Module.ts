@@ -13,6 +13,11 @@ import type {
 import type { VehicleVariant } from '../../kits/VehicleFactory';
 import { sampleStreet31Centerline } from './centerline';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  realToLegacyXZ,
+} from '../../editor/alNahdaScaleTransform';
 import { AlWaslP526Building } from './buildings/AlWaslP526Building';
 import { AlNahdaP531Building } from './buildings/AlNahdaP531Building';
 import { Hassani16Building } from './buildings/Hassani16Building';
@@ -155,7 +160,8 @@ export class Street31Module extends BaseStreetModule {
   }
 
   containsWalkPoint(x: number, z: number): boolean {
-    return x < -38 && x > -92 && z > -75 && z < 75;
+    const p = realToLegacyXZ(x, z);
+    return p.x < -38 && p.x > -92 && p.z > -75 && p.z < 75;
   }
 
   buildModularAssets(ctx: SceneBuildContext, registerAsset: AssetRegistrar): void {
@@ -163,8 +169,8 @@ export class Street31Module extends BaseStreetModule {
     const group = new THREE.Group();
     group.name = 'Street31VehiclesAndPropsPack';
 
-    // 1. Curved black Dubai streetlamps along West curb of Street 31
-    for (const [idx, t] of [0.18, 0.42, 0.66, 0.86].entries()) {
+    // 1. Curved black Dubai streetlamps along West curb of Street 31 (true 1:1 spacing)
+    for (const [idx, t] of [0.12, 0.28, 0.44, 0.6, 0.76, 0.9].entries()) {
       const p = sampleStreet31Centerline(t);
       const rightX = -p.tangentZ;
       const rightZ = p.tangentX;
@@ -239,16 +245,18 @@ export class Street31Module extends BaseStreetModule {
     group.add(orangeBike);
 
     // 5. White HiAce delivery van & bollards at Ahmad Building N2 corner apron
+    const ahmadVanPos = legacyToRealXZ(-57.8, 59.8);
     const ahmadVan = ctx.vehicles.createHiAceVan();
     ahmadVan.name = 'street31_ahmad_corner_van';
-    ahmadVan.position.set(-57.8, 0.16, 59.8);
-    ahmadVan.rotation.y = Math.PI / 2 - 0.14;
+    ahmadVan.position.set(ahmadVanPos.x, 0.16, ahmadVanPos.z);
+    ahmadVan.rotation.y = legacyToRealAngleY(-57.8, 59.8, Math.PI / 2 - 0.14);
     group.add(ahmadVan);
 
     const bollardGeo = ctx.geometries.cylinder(0.06, 0.06, 0.82, 8);
+    const bollardBase = legacyToRealXZ(-62.2, 58.6);
     for (let i = 0; i < 4; i++) {
-      const bx = -62.2 + i * 1.15;
-      const bz = 58.6 + (3 - i) * 0.45;
+      const bx = bollardBase.x + i * 1.15;
+      const bz = bollardBase.z + (3 - i) * 0.45;
       const bollard = new THREE.Mesh(
         bollardGeo,
         i % 2 === 0 ? mats.darkSteel : mats.barrierWhite,
@@ -258,9 +266,10 @@ export class Street31Module extends BaseStreetModule {
     }
 
     // 6. Inverted triangular Yield sign at Street 31 / Street 26 SW corner
+    const yieldPos = legacyToRealXZ(-75.2, 61.2);
     const yieldPost = new THREE.Group();
     yieldPost.name = 'street31_yield_sign';
-    yieldPost.position.set(-75.2, 0.16, 61.2);
+    yieldPost.position.set(yieldPos.x, 0.16, yieldPos.z);
     const yPole = new THREE.Mesh(ctx.geometries.cylinder(0.04, 0.04, 2.5, 8), mats.chromeTrim);
     yPole.position.y = 1.25;
     yieldPost.add(yPole);
@@ -277,10 +286,11 @@ export class Street31Module extends BaseStreetModule {
     group.add(northCone);
 
     // Charcoal SUV crossing Street 26 in front of Star Residence
+    const crossSuvPos = legacyToRealXZ(-64.5, 70.6);
     const crossSuv = ctx.vehicles.createVehicle('sedan_charcoal');
     crossSuv.name = 'street26_star_res_suv';
-    crossSuv.position.set(-64.5, 0.02, 70.6);
-    crossSuv.rotation.y = -Math.PI / 2;
+    crossSuv.position.set(crossSuvPos.x, 0.02, crossSuvPos.z);
+    crossSuv.rotation.y = legacyToRealAngleY(-64.5, 70.6, -Math.PI / 2);
     group.add(crossSuv);
 
     registerAsset('street31_props_and_vehicles', group, 'vehicles', true);

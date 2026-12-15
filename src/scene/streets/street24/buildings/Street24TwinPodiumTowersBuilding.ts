@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
+import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../centerline';
 
 const TWIN_WORLD_POS = street24LocalToWorld(-104.3, -21.9);
 

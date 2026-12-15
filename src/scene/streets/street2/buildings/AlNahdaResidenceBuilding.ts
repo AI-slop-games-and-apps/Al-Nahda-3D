@@ -2,20 +2,23 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
+
+const NAHDA_RES_1TO1_POS = legacyToRealXZ(275.4, 175.0);
+const NAHDA_RES_1TO1_ROT = legacyToRealAngleY(275.4, 175.0, 0.085);
 
 /**
  * Pure Node-safe placement & massing specification for Al Nahda Residence
  * (Nawaes Al Madina · Pharmacy 7 · LuLu Exchange), positioned on the NW corner of
  * 32 St Inner × Amman St Service Road directly south of Panoor Terracotta Tower.
- *
- * Signature architectural highlight:
- * - 3-story monumental MAROON-FRAMED GRAND ARCHED ENTRANCE PORTAL on the South (+Z) corner facing 32 St Inner
- * - Warm limestone/sandstone Emirati-Arabesque facade with pointed-arch mezzanine arcade & classical roof pediments
- * - Nawaes Al Madina (black/white), Pharmacy 7 (green/white), and LuLu Exchange (royal blue) storefronts along Amman St (+X)
  */
 export const AL_NAHDA_RESIDENCE_SPEC = {
-  position: { x: 275.4, y: 0, z: 175.0 },
-  rotationY: 0.085,
+  position: { x: NAHDA_RES_1TO1_POS.x, y: 0, z: NAHDA_RES_1TO1_POS.z },
+  rotationY: NAHDA_RES_1TO1_ROT,
   depthX: 26.8,
   widthZ: 14.4,
   podiumH: 5.0,
@@ -41,29 +44,32 @@ export function getAlNahdaResidenceWorldAABB(): BuildingCollider {
   };
 }
 
+const NAHDA_RES_META_1TO1 = transformAssetMetaTo1to1({
+  id: 'al_nahda_residence_nawaes',
+  name: 'Al Nahda Residence (Nawaes Al Madina · Pharmacy 7 · LuLu)',
+  godotSlug: 'al_nahda_residence_nawaes',
+  street: 'street2',
+  category: 'building',
+  summary:
+    'Classical 8-story Emirati-Arabesque warm limestone residence on the corner of Amman St (D97) & 32 St Inner, featuring a monumental 3-story maroon-framed grand arched entrance portal, pointed-arch mezzanine arcade, classical roof pediments, and Nawaes Al Madina, Pharmacy 7, & LuLu Exchange shops.',
+  position: { x: 275.4, y: 0, z: 175.0 },
+  rotationY: 0.085,
+  bounds: { x: 28.0, y: 36.0, z: 15.6 },
+  focusCamera: { x: 320.0, y: 8.5, z: 196.0 },
+  focusTarget: { x: 276.0, y: 15.0, z: 176.0 },
+});
+
 /**
  * Al Nahda Residence (Nawaes Al Madina · Pharmacy 7 · LuLu Exchange)
- * Classical 8-story warm sandstone/limestone Arabesque residence on the corner of 32 St Inner & Amman St (D97),
- * featuring a monumental 3-story burgundy-maroon grand arched entrance portal facing 32 St Inner,
- * pointed-arch mezzanine arcade, classical recessed balconies, terracotta-trimmed gable pediments,
- * and Nawaes Al Madina, Pharmacy 7, and LuLu Exchange ground-floor retail storefronts.
  */
 export class AlNahdaResidenceBuilding extends BaseBuilding {
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'al_nahda_residence_nawaes',
-    name: 'Al Nahda Residence (Nawaes Al Madina · Pharmacy 7 · LuLu)',
-    godotSlug: 'al_nahda_residence_nawaes',
-    street: 'street2',
-    category: 'building',
-    summary:
-      'Classical 8-story Emirati-Arabesque warm limestone residence on the corner of Amman St (D97) & 32 St Inner, featuring a monumental 3-story maroon-framed grand arched entrance portal, pointed-arch mezzanine arcade, classical roof pediments, and Nawaes Al Madina, Pharmacy 7, & LuLu Exchange shops.',
+    ...NAHDA_RES_META_1TO1,
     position: { ...AL_NAHDA_RESIDENCE_SPEC.position },
     rotationY: AL_NAHDA_RESIDENCE_SPEC.rotationY,
-    bounds: { x: 28.0, y: 36.0, z: 15.6 },
-    focusCamera: { x: 320.0, y: 8.5, z: 196.0 },
-    focusTarget: { x: 276.0, y: 15.0, z: 176.0 },
   };
 
   override getColliders(): BuildingCollider[] {

@@ -12,6 +12,11 @@ import type {
 } from '../../core/types';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import { sampleStreetCenterline } from './centerline';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  realToLegacyXZ,
+} from '../../editor/alNahdaScaleTransform';
 import { Trio2TowerBuilding } from './buildings/Trio2TowerBuilding';
 import { JawaherTowerBuilding } from './buildings/JawaherTowerBuilding';
 import { AlGurgPinkTowerBuilding } from './buildings/AlGurgPinkTowerBuilding';
@@ -168,8 +173,9 @@ export class Street1Module extends BaseStreetModule {
     };
   }
 
-  containsWalkPoint(x: number, _z: number): boolean {
-    return x < 24 && x > -34;
+  containsWalkPoint(x: number, z: number): boolean {
+    const p = realToLegacyXZ(x, z);
+    return p.x < 24 && p.x > -34;
   }
 
   buildModularAssets(ctx: SceneBuildContext, registerAsset: AssetRegistrar): void {
@@ -180,8 +186,8 @@ export class Street1Module extends BaseStreetModule {
   }
 
   buildContextualDecor(ctx: SceneBuildContext, layers: SceneLayerGroups): void {
-    // Repeating Streetlamps along Street 1 S-curve
-    [0.06, 0.28, 0.48, 0.68, 0.88].forEach((t, idx) => {
+    // Repeating Streetlamps along Street 1 S-curve (true 1:1 spacing)
+    [0.05, 0.21, 0.37, 0.53, 0.69, 0.85, 0.96].forEach((t, idx) => {
       const p = sampleStreetCenterline(t);
       const rightX = -p.tangentZ;
       const rightZ = p.tangentX;
@@ -214,10 +220,11 @@ export class Street1Module extends BaseStreetModule {
     damasCar.rotation.y = damasCarP.angleY + Math.PI;
     layers.vehicles.add(damasCar);
 
+    const peachCarPos = legacyToRealXZ(16.5, -73.5);
     const peachCar = ctx.vehicles.createVehicle('sedan_beige');
     peachCar.name = 'parked_north_sedan';
-    peachCar.position.set(16.5, 0.02, -73.5);
-    peachCar.rotation.y = Math.PI / 2 + 0.25;
+    peachCar.position.set(peachCarPos.x, 0.02, peachCarPos.z);
+    peachCar.rotation.y = legacyToRealAngleY(16.5, -73.5, Math.PI / 2 + 0.25);
     layers.vehicles.add(peachCar);
 
     const gurgCarP = sampleStreetCenterline(0.32);
@@ -237,9 +244,10 @@ export class Street1Module extends BaseStreetModule {
       [14.5, 58.0, 0.9],
     ];
     treeSpecs.forEach(([tx, tz, sc], idx) => {
+      const p = legacyToRealXZ(tx, tz);
       const tree = ctx.furniture.createParkTree(sc);
       tree.name = `park_tree_${idx + 1}`;
-      tree.position.set(tx, 0, tz);
+      tree.position.set(p.x, 0, p.z);
       tree.rotation.y = idx * 1.1;
       layers.foliage.add(tree);
     });

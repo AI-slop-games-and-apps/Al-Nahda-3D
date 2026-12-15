@@ -3,7 +3,7 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
-import { street24LocalToWorld } from '../../street24/centerline';
+import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../../street24/centerline';
 
 const WHITE_STEPPED_POS = street24LocalToWorld(-14.2, -21.5);
 

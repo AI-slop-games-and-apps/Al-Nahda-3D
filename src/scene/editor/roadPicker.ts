@@ -16,6 +16,7 @@ import {
   type StraightCorridorHandle,
 } from './editorTypes';
 import { street24LocalToWorld, worldToStreet24Local } from '../streets/street24/centerline';
+import { STREET24_1TO1_FRAME } from './alNahdaScaleTransform';
 
 function closestCustomNodeIndex(
   nodes: readonly RoadControlNode[],
@@ -118,8 +119,8 @@ const CLIPPED_AT_S24_SOUTH: ReadonlySet<EditableCurvedRoadId> = new Set([
   'street_35',
 ]);
 
-const S24_COS = Math.cos(-0.26);
-const S24_SIN = Math.sin(-0.26);
+const S24_COS = Math.cos(STREET24_1TO1_FRAME.angleRad);
+const S24_SIN = Math.sin(STREET24_1TO1_FRAME.angleRad);
 const S24_SOUTH_CURB_ORIGIN = street24LocalToWorld(0, 6.5);
 
 function isClippedForRoad(

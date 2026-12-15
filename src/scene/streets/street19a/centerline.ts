@@ -1,44 +1,29 @@
 import type { RoadSample } from '../../core/types';
+import { getCombinedOsmWayPoints, samplePolyline } from '../shared/OsmAlNahdaRoadSpec';
 
 /**
- * Samples 19A St Divided Boulevard running continuously South from Street 24 / Smart Cut
- * (-102.6, -99.6) past Al Madar 4, Blue Building, Jabri, Al Wadi Residence, Apricot-Peach Curved,
- * Nahda Gardens Restaurant, Street 26, 15 19A St (Al Madina Supermarket) and the 12-story terracotta tower.
- * Tangent points South (+Z), so right = (-tangentZ, tangentX) points WEST (-X).
+ * Exact 1:1 GPS OpenStreetMap 19A Street corridor (ways 118163955 + 118163963, North->South).
+ */
+const OSM_STREET19A_POINTS = getCombinedOsmWayPoints([
+  { wayId: 118163955, reverse: true },
+  { wayId: 118163963, reverse: true },
+]);
+
+const s0 = samplePolyline(OSM_STREET19A_POINTS, 0);
+const s1 = samplePolyline(OSM_STREET19A_POINTS, 0.33);
+const s2 = samplePolyline(OSM_STREET19A_POINTS, 0.67);
+const s3 = samplePolyline(OSM_STREET19A_POINTS, 1);
+
+export const STREET19A_BEZIER_1TO1 = {
+  p0: { x: s0.x, z: s0.z },
+  p1: { x: s1.x, z: s1.z },
+  p2: { x: s2.x, z: s2.z },
+  p3: { x: s3.x, z: s3.z },
+};
+
+/**
+ * Samples 19A St Divided Boulevard directly along real 1:1 GPS OSM ways 118163955 + 118163963.
  */
 export function sampleStreet19ACenterline(t: number): RoadSample {
-  const u = Math.max(0, Math.min(1, t));
-  const p0 = { x: -87.2, z: -95.5 };
-  const p1 = { x: -135.5, z: 18.0 };
-  const p2 = { x: -125.0, z: 24.0 };
-  const p3 = { x: -114.5, z: 152.0 };
-
-  const evalPt = (s: number) => {
-    const inv = 1 - s;
-    const x =
-      inv * inv * inv * p0.x +
-      3 * inv * inv * s * p1.x +
-      3 * inv * s * s * p2.x +
-      s * s * s * p3.x;
-    const z =
-      inv * inv * inv * p0.z +
-      3 * inv * inv * s * p1.z +
-      3 * inv * s * s * p2.z +
-      s * s * s * p3.z;
-    return { x, z };
-  };
-
-  const cur = evalPt(u);
-  const prev = evalPt(Math.max(0, u - 0.002));
-  const next = evalPt(Math.min(1, u + 0.002));
-  const dx = next.x - prev.x;
-  const dz = next.z - prev.z;
-  const len = Math.hypot(dx, dz) || 1;
-  return {
-    x: cur.x,
-    z: cur.z,
-    tangentX: dx / len,
-    tangentZ: dz / len,
-    angleY: Math.atan2(dx / len, dz / len),
-  };
+  return samplePolyline(OSM_STREET19A_POINTS, t);
 }

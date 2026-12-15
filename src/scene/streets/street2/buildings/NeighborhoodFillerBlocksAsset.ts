@@ -3,6 +3,7 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
 import type { BaseMaterialPalette } from '../../../materials/BaseMaterialPalette';
+import { legacyToRealAngleY, legacyToRealXZ } from '../../../editor/alNahdaScaleTransform';
 
 export type FillerFootprintShape =
   | 'l_shape'
@@ -44,7 +45,7 @@ export interface FillerBuildingSpec {
   facadeStyle?: FillerFacadeStyle;
 }
 
-export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
+const LEGACY_FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
   // ================= SOUTH OF 26 ST — FRONT ROW BEHIND MOSQUE, PALM VALLEY & TRIO 2 =================
   {
     id: 'Al_Dona_Building',
@@ -229,6 +230,28 @@ export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
     facadeStyle: 'al_wadi_residence',
   },
 ];
+
+const OSM_FILLER_OVERRIDES: Readonly<Record<string, { x: number; z: number }>> = {
+  Saeed_Tower: { x: 129.9, z: 244.0 },
+  Dar_Al_Barakah_Building: { x: 220.0, z: 248.0 },
+  Block_28St_South: { x: 50.5, z: 252.0 },
+  Block_28St_Long_Slab: { x: -23.4, z: 254.0 },
+  Parking_Plaza_Blue_Annex: { x: 133.9, z: 280.0 },
+  Al_Wasl_P545: { x: -148.0, z: 96.0 },
+};
+
+export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = LEGACY_FILLER_BUILDING_SPECS.map(
+  (spec) => {
+    const p = legacyToRealXZ(spec.x, spec.z);
+    const ov = OSM_FILLER_OVERRIDES[spec.id];
+    return {
+      ...spec,
+      x: ov ? ov.x : p.x,
+      z: ov ? ov.z : p.z,
+      rotationY: legacyToRealAngleY(spec.x, spec.z, spec.rotationY),
+    };
+  },
+);
 
 function createFootprintShape(shape: FillerFootprintShape, w: number, d: number): THREE.Shape {
   const hw = w / 2;
@@ -1255,7 +1278,9 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
     // Low white compound wall + red-white chevron T-junction sign spanning the open gap at the end of Street 33
     const tJunctionWall = new THREE.Group();
     tJunctionWall.name = 'Street33TJunctionWall';
-    tJunctionWall.position.set(1.5, 0, 82);
+    const tjPos = legacyToRealXZ(1.5, 82);
+    tJunctionWall.position.set(tjPos.x, 0, tjPos.z);
+    tJunctionWall.rotation.y = legacyToRealAngleY(1.5, 82, 0);
     this.addBox(ctx, tJunctionWall, 19.0, 2.6, 0.45, mats.alNoorWhiteCladding, 0, 1.3, 0);
     this.addBox(ctx, tJunctionWall, 19.2, 0.25, 0.6, mats.compoundWallConcrete, 0, 2.7, 0);
     this.addBox(ctx, tJunctionWall, 3.6, 0.95, 0.14, mats.chevronSign, 0, 2.05, -0.32, false);

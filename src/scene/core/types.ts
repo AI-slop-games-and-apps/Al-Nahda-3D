@@ -101,6 +101,15 @@ export interface BuildingCollider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Optional oriented 2D bounding box for tight wall-hugging collision on rotated buildings */
+  obb?: {
+    cx: number;
+    cz: number;
+    halfW: number;
+    halfD: number;
+    cosR: number;
+    sinR: number;
+  };
 }
 
 export interface AssetStats {

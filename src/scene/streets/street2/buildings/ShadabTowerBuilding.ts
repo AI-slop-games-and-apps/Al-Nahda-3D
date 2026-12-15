@@ -2,20 +2,22 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
+
+const SHADAB_1TO1_POS = legacyToRealXZ(270.0, 122.4);
+const SHADAB_1TO1_ROT = legacyToRealAngleY(270.0, 122.4, 0.085);
 
 /**
  * Pure Node-safe placement & massing specification for BMS Connect / Shadab Tower,
  * located immediately south of Al Reem Building along the Amman St Service Road (D97).
- *
- * Local convention (before `rotationY = +0.085` matching the Amman Service Rd tilt):
- * - `+X`: Amman St Service Road frontage (SHADAB RESTAURANT LLC · GHAZAL, bowed central balcony bay flanked by green-teal glass curtain-wall columns)
- * - `-Z`: North elevation adjacent to Al Reem Building (Sangeetha side)
- * - `+Z`: South elevation facing Ahli House C Twin Spire Towers (SAVA)
- * - `-X`: Rear west elevation facing the 28 St East Loop courtyard
  */
 export const SHADAB_TOWER_SPEC = {
-  position: { x: 270.0, y: 0, z: 122.4 },
-  rotationY: 0.085,
+  position: { x: SHADAB_1TO1_POS.x, y: 0, z: SHADAB_1TO1_POS.z },
+  rotationY: SHADAB_1TO1_ROT,
   depthX: 25.0,
   widthZ: 14.4,
   podiumH: 5.2,
@@ -40,6 +42,21 @@ export function getShadabTowerWorldAABB(): BuildingCollider {
   };
 }
 
+const SHADAB_META_1TO1 = transformAssetMetaTo1to1({
+  id: 'shadab_bms_tower',
+  name: 'BMS Connect / Shadab Tower (Shadab · Ghazal)',
+  godotSlug: 'shadab_bms_tower',
+  street: 'street2',
+  category: 'building',
+  summary:
+    '12-story warm sand-beige tower directly south of Al Reem Building on Amman St (D97), featuring a bowed central balcony bay flanked by full-height green-teal glass curtain-wall columns, side balcony stacks, and Shadab Restaurant LLC & Ghazal ground-floor shops.',
+  position: { x: 270.0, y: 0, z: 122.4 },
+  rotationY: 0.085,
+  bounds: { x: 26.5, y: 43, z: 15.0 },
+  focusCamera: { x: 318.0, y: 9.0, z: 121.0 },
+  focusTarget: { x: 272.0, y: 18.0, z: 122.4 },
+});
+
 /**
  * BMS Connect / Shadab Tower (Shadab Restaurant LLC · Ghazal)
  * 12-story warm sand-beige residential tower immediately south of Al Reem Building on Amman St (D97),
@@ -48,20 +65,12 @@ export function getShadabTowerWorldAABB(): BuildingCollider {
  */
 export class ShadabTowerBuilding extends BaseBuilding {
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'shadab_bms_tower',
-    name: 'BMS Connect / Shadab Tower (Shadab · Ghazal)',
-    godotSlug: 'shadab_bms_tower',
-    street: 'street2',
-    category: 'building',
-    summary:
-      '12-story warm sand-beige tower directly south of Al Reem Building on Amman St (D97), featuring a bowed central balcony bay flanked by full-height green-teal glass curtain-wall columns, side balcony stacks, and Shadab Restaurant LLC & Ghazal ground-floor shops.',
+    ...SHADAB_META_1TO1,
     position: { ...SHADAB_TOWER_SPEC.position },
     rotationY: SHADAB_TOWER_SPEC.rotationY,
-    bounds: { x: 26.5, y: 43, z: 15.0 },
-    focusCamera: { x: 318.0, y: 9.0, z: 121.0 },
-    focusTarget: { x: 272.0, y: 18.0, z: 122.4 },
   };
 
   override getColliders(): BuildingCollider[] {

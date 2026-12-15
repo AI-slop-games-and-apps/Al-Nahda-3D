@@ -56,23 +56,31 @@ test('WGS84 geoProjection round-trips world meters <-> Dubai lat/lng/elevation a
   assert.ok(Math.abs(worldRot.z - 68) < 1e-4);
 });
 
-test('default editable road specs match existing street centerlines identically', () => {
+test('default editable road specs align cleanly with real 1:1 GPS OSM street centerlines', () => {
   const state = createDefaultEditorState();
-  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-    const a1 = sampleEditableRoad(state.curvedRoads.amman_east, t);
-    const a2 = sampleAmmanEastCurve(t);
-    assert.ok(Math.abs(a1.x - a2.x) < 1e-6);
-    assert.ok(Math.abs(a1.z - a2.z) < 1e-6);
+  const pairs = [
+    { name: 'amman_east', spec: state.curvedRoads.amman_east, sampler: sampleAmmanEastCurve },
+    { name: 'westzone_service', spec: state.curvedRoads.westzone_service, sampler: sampleWestZoneServiceCurve },
+    { name: 'east_street', spec: state.curvedRoads.east_street, sampler: sampleEastStreetCenterline },
+  ];
 
-    const w1 = sampleEditableRoad(state.curvedRoads.westzone_service, t);
-    const w2 = sampleWestZoneServiceCurve(t);
-    assert.ok(Math.abs(w1.x - w2.x) < 1e-6);
-    assert.ok(Math.abs(w1.z - w2.z) < 1e-6);
-
-    const e1 = sampleEditableRoad(state.curvedRoads.east_street, t);
-    const e2 = sampleEastStreetCenterline(t);
-    assert.ok(Math.abs(e1.x - e2.x) < 1e-6);
-    assert.ok(Math.abs(e1.z - e2.z) < 1e-6);
+  for (const { name, spec, sampler } of pairs) {
+    // Endpoints match the real 1:1 GPS OSM polyline identically
+    for (const endT of [0, 1]) {
+      const a = sampleEditableRoad(spec, endT);
+      const b = sampler(endT);
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1e-3, `${name} endpoint t=${endT} mismatch`);
+    }
+    // Interior samples stay cleanly close to the multi-vertex OSM polyline
+    for (const midT of [0.25, 0.5, 0.75]) {
+      const a = sampleEditableRoad(spec, midT);
+      let minDist = Infinity;
+      for (let i = 0; i <= 40; i++) {
+        const b = sampler(i / 40);
+        minDist = Math.min(minDist, Math.hypot(a.x - b.x, a.z - b.z));
+      }
+      assert.ok(minDist < 12.0, `${name} interior Bezier sample t=${midT} drifted ${minDist.toFixed(1)}m from OSM`);
+    }
   }
 });
 
@@ -172,9 +180,10 @@ test('OpenStreetMap coordinate alignment, Procrustes calibration, and all-roads 
     solveOsmGeoOriginAlignment,
   } = await import('./osmRoadReference');
 
-  assert.ok(
-    DEFAULT_GEO_ORIGIN.metersPerUnit && DEFAULT_GEO_ORIGIN.metersPerUnit > 1.5 && DEFAULT_GEO_ORIGIN.metersPerUnit < 1.9,
-    `Expected OSM-calibrated metersPerUnit (~1.69), got ${DEFAULT_GEO_ORIGIN.metersPerUnit}`,
+  assert.equal(
+    DEFAULT_GEO_ORIGIN.metersPerUnit,
+    1.0,
+    `Expected true 1:1 real-world metersPerUnit (1.0), got ${DEFAULT_GEO_ORIGIN.metersPerUnit}`,
   );
   assert.ok(OSM_AL_NAHDA_POLYLINES.length >= 250, 'Expected embedded Al Nahda 2 OSM road polylines');
   assert.equal(OSM_ROUNDABOUT_ANCHORS.length, 7);
@@ -188,24 +197,28 @@ test('OpenStreetMap coordinate alignment, Procrustes calibration, and all-roads 
   const metrics = computeOsmAlignmentMetrics(state.roundabouts, state.geoOrigin);
   assert.equal(metrics.matchedCount, 7);
   assert.ok(
-    metrics.rmsWorldUnits < 32,
-    `Expected OSM calibrated RMS < 32 world units across 1.3km neighborhood, got ${metrics.rmsWorldUnits.toFixed(1)}`,
+    metrics.rmsRealMeters < 1.0,
+    `Expected true 1:1 OSM roundabout RMS < 1.0m across neighborhood, got ${metrics.rmsRealMeters.toFixed(3)}m`,
   );
 
-  // Starting from a distorted origin (1.0 m/u, 0 yaw), Auto-Calibrate recovers optimal alignment
+  // Starting from a distorted origin (1.5 m/u, 0 yaw), Auto-Calibrate recovers true 1:1 alignment
   const distortedOrigin = {
     lat: 25.29,
     lng: 55.37,
     elevationMeters: 6,
     northYawRad: 0,
-    metersPerUnit: 1.0,
+    metersPerUnit: 1.5,
   };
   const beforeDistorted = computeOsmAlignmentMetrics(state.roundabouts, distortedOrigin);
   const solved = solveOsmGeoOriginAlignment(state.roundabouts, distortedOrigin);
   const afterSolved = computeOsmAlignmentMetrics(state.roundabouts, solved);
   assert.ok(
-    afterSolved.rmsWorldUnits < beforeDistorted.rmsWorldUnits * 0.25,
-    `Expected auto-calibration to slash RMS (${beforeDistorted.rmsWorldUnits.toFixed(1)} -> ${afterSolved.rmsWorldUnits.toFixed(1)})`,
+    afterSolved.rmsRealMeters < 1.0 && afterSolved.rmsWorldUnits < beforeDistorted.rmsWorldUnits * 0.05,
+    `Expected auto-calibration to slash RMS to <1m (${beforeDistorted.rmsWorldUnits.toFixed(1)} -> ${afterSolved.rmsRealMeters.toFixed(3)}m)`,
+  );
+  assert.ok(
+    Math.abs((solved.metersPerUnit ?? 0) - 1.0) < 0.02,
+    `Expected Procrustes solved scale ~1.0 m/u, got ${solved.metersPerUnit}`,
   );
 
   // Snap target for matched roundabout and corridor

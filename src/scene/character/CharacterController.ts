@@ -67,10 +67,10 @@ export const CHARACTER_LEG_METRICS = {
   TOE_Z: 0.175,
 } as const;
 
-const WORLD_MIN_X = -175;
-const WORLD_MAX_X = 340;
-const WORLD_MIN_Z = -170;
-const WORLD_MAX_Z = 330;
+const WORLD_MIN_X = -650;
+const WORLD_MAX_X = 1200;
+const WORLD_MIN_Z = -600;
+const WORLD_MAX_Z = 950;
 
 /**
  * Spawns the pedestrian on a wide, clear sidewalk corridor owned by the requested BaseStreetModule.
@@ -112,6 +112,26 @@ export function buildStreetCollidersWithOverrides(
     if (!meta) return c;
     const dx = ov.x - meta.position.x;
     const dz = ov.z - meta.position.z;
+    if (c.obb) {
+      const cosR = Math.cos(ov.rotationY);
+      const sinR = Math.sin(ov.rotationY);
+      const aabbHalfW = Math.abs(cosR) * c.obb.halfW + Math.abs(sinR) * c.obb.halfD;
+      const aabbHalfD = Math.abs(sinR) * c.obb.halfW + Math.abs(cosR) * c.obb.halfD;
+      return {
+        ...c,
+        minX: ov.x - aabbHalfW,
+        maxX: ov.x + aabbHalfW,
+        minZ: ov.z - aabbHalfD,
+        maxZ: ov.z + aabbHalfD,
+        obb: {
+          ...c.obb,
+          cx: ov.x,
+          cz: ov.z,
+          cosR,
+          sinR,
+        },
+      };
+    }
     return {
       ...c,
       minX: c.minX + dx,
@@ -131,6 +151,7 @@ export function isPositionBlocked(
   if (x < WORLD_MIN_X || x > WORLD_MAX_X || z < WORLD_MIN_Z || z > WORLD_MAX_Z) {
     return true;
   }
+  const rSq = radius * radius;
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
     if (
@@ -139,7 +160,18 @@ export function isPositionBlocked(
       z + radius > b.minZ &&
       z - radius < b.maxZ
     ) {
-      return true;
+      if (!b.obb) return true;
+      const dx = x - b.obb.cx;
+      const dz = z - b.obb.cz;
+      const lx = dx * b.obb.cosR - dz * b.obb.sinR;
+      const lz = dx * b.obb.sinR + dz * b.obb.cosR;
+      const clampedX = Math.max(-b.obb.halfW, Math.min(b.obb.halfW, lx));
+      const clampedZ = Math.max(-b.obb.halfD, Math.min(b.obb.halfD, lz));
+      const ddx = lx - clampedX;
+      const ddz = lz - clampedZ;
+      if (ddx * ddx + ddz * ddz < rSq) {
+        return true;
+      }
     }
   }
   return false;

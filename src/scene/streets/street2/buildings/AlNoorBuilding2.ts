@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../../street24/centerline';
+import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../../street24/centerline';
 import {
   AL_NOOR_CORNER_WINGS,
   AL_NOOR_CURVED_NOTCHES,

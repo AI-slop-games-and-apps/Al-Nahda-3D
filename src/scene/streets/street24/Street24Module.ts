@@ -8,8 +8,18 @@ import type {
   StreetGroupId,
   WalkerSpawn,
 } from '../../core/types';
-import { street24LocalToWorld } from './centerline';
+import { legacyStreet24LocalToWorld, street24LocalToWorld } from './centerline';
+import {
+  STREET24_1TO1_FRAME,
+  legacyS24UToRealU,
+  realToLegacyXZ,
+} from '../../editor/alNahdaScaleTransform';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
+import {
+  getOsmWayWorldPoints,
+  isPointNearAnyOsmRoad,
+  samplePolyline,
+} from '../shared/OsmAlNahdaRoadSpec';
 import { MashrabiyaResidenceBuilding } from './buildings/MashrabiyaResidenceBuilding';
 import { Street24CCornerBuilding } from './buildings/Street24CCornerBuilding';
 import { Street24BoulevardEnsembleBuilding } from './buildings/Street24BoulevardEnsembleBuilding';
@@ -34,22 +44,22 @@ import { AmmanWestZoneTowerBuilding } from './buildings/AmmanWestZoneTowerBuildi
 import { AmmanBronzeGlassTowerBuilding } from './buildings/AmmanBronzeGlassTowerBuilding';
 import { EmiratesStarsHotelBuilding } from './buildings/EmiratesStarsHotelBuilding';
 
-const AMMAN_EAST_CAM = street24LocalToWorld(18, -96);
-const AMMAN_EAST_TGT = street24LocalToWorld(10, -24);
-const AMMAN_SERVICE_CAM = street24LocalToWorld(96, -48);
-const AMMAN_SERVICE_TGT = street24LocalToWorld(-40, -42);
-const AMMAN_RB_CAM = street24LocalToWorld(-104, -78);
-const AMMAN_RB_TGT = street24LocalToWorld(-144, -40);
-const AMMAN_NESTO_CAM = street24LocalToWorld(-276, -64);
-const AMMAN_NESTO_TGT = street24LocalToWorld(-238, -22);
-const AMMAN_EMARAT_CAM = street24LocalToWorld(-350, -104);
-const AMMAN_EMARAT_TGT = street24LocalToWorld(-374, 2);
-const AMMAN_COOP_CAM = street24LocalToWorld(-458, -104);
-const AMMAN_COOP_TGT = street24LocalToWorld(-458, -8);
-const AMMAN_STEPS_CAM = street24LocalToWorld(-592, -112);
-const AMMAN_STEPS_TGT = street24LocalToWorld(-592, -20);
-const AMMAN_NMC_CAM = street24LocalToWorld(-736, -118);
-const AMMAN_NMC_TGT = street24LocalToWorld(-736, -20);
+const AMMAN_EAST_CAM = legacyStreet24LocalToWorld(18, -96);
+const AMMAN_EAST_TGT = legacyStreet24LocalToWorld(10, -24);
+const AMMAN_SERVICE_CAM = legacyStreet24LocalToWorld(96, -48);
+const AMMAN_SERVICE_TGT = legacyStreet24LocalToWorld(-40, -42);
+const AMMAN_RB_CAM = legacyStreet24LocalToWorld(-104, -78);
+const AMMAN_RB_TGT = legacyStreet24LocalToWorld(-144, -40);
+const AMMAN_NESTO_CAM = legacyStreet24LocalToWorld(-276, -64);
+const AMMAN_NESTO_TGT = legacyStreet24LocalToWorld(-238, -22);
+const AMMAN_EMARAT_CAM = legacyStreet24LocalToWorld(-350, -104);
+const AMMAN_EMARAT_TGT = legacyStreet24LocalToWorld(-374, 2);
+const AMMAN_COOP_CAM = legacyStreet24LocalToWorld(-458, -104);
+const AMMAN_COOP_TGT = legacyStreet24LocalToWorld(-458, -8);
+const AMMAN_STEPS_CAM = legacyStreet24LocalToWorld(-592, -112);
+const AMMAN_STEPS_TGT = legacyStreet24LocalToWorld(-592, -20);
+const AMMAN_NMC_CAM = legacyStreet24LocalToWorld(-736, -118);
+const AMMAN_NMC_TGT = legacyStreet24LocalToWorld(-736, -20);
 
 export class Street24Module extends BaseStreetModule {
   readonly id: StreetGroupId = 'street24';
@@ -217,92 +227,56 @@ export class Street24Module extends BaseStreetModule {
 
   getWalkerSpawn(): WalkerSpawn {
     // Wide North interlocking-brick sidewalk along Street 24 West (v = -8.2 inside [-10.7, -6.5])
-    const spawn = street24LocalToWorld(-66, -8.2);
+    const spawn = street24LocalToWorld(legacyS24UToRealU(-66, -8.2), -8.2);
     return {
       x: Number(spawn.x.toFixed(2)),
       y: SURFACE_ELEVATION.SIDEWALK_Y,
       z: Number(spawn.z.toFixed(2)),
-      yaw: -1.83,
+      yaw: Number((-Math.PI / 2 + STREET24_1TO1_FRAME.angleRad).toFixed(2)),
     };
   }
 
   containsWalkPoint(x: number, z: number): boolean {
-    return z < -66 && x < 24;
+    const p = realToLegacyXZ(x, z);
+    return p.z < -66 && p.x < 24;
   }
 
   buildContextualDecor(ctx: SceneBuildContext, layers: SceneLayerGroups): void {
-    // Street 24 West streetlamps along the South curb
-    [-64, -90, -118].forEach((u, idx) => {
-      const pt = street24LocalToWorld(u, 7.6);
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_s24w_${idx + 1}`;
-      lamp.position.set(pt.x, 0.16, pt.z);
-      lamp.rotation.y = Math.PI / 2 - 0.26;
-      layers.props.add(lamp);
-    });
+    // Align Street 24 West & Amman Service Road streetlamps directly to real 1:1 GPS OSM polylines
+    const placeOsmLamps = (
+      wayId: number,
+      prefix: string,
+      ts: readonly number[],
+      offsetMeters: number,
+    ) => {
+      const pts = getOsmWayWorldPoints(wayId, false);
+      if (pts.length < 2) return;
+      ts.forEach((t, idx) => {
+        const p = samplePolyline(pts, t);
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        const lx = p.x + rx * offsetMeters;
+        const lz = p.z + rz * offsetMeters;
+        if (isPointNearAnyOsmRoad(lx, lz, 0.45)) return;
+        const lamp = ctx.furniture.createDubaiStreetlamp();
+        lamp.name = `${prefix}_${idx + 1}`;
+        lamp.position.set(lx, 0.16, lz);
+        lamp.rotation.y =
+          offsetMeters > 0
+            ? Math.atan2(-rx, -rz) - Math.PI / 2
+            : Math.atan2(rx, rz) - Math.PI / 2;
+        layers.props.add(lamp);
+      });
+    };
 
-    // Service Road streetlamps along the south brick promenade behind Dar Al Sahil, Al Noor, Madina, Tiger, Nesto, Emarat, Union Coop, NMC Hospital & Emirates Stars
-    [70, 26, -18, -72, -114, -184, -242, -280, -328, -396, -444, -492, -545, -600, -650, -708, -762, -816].forEach((u, idx) => {
-      const pt = street24LocalToWorld(u, -37.5);
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_service_rd_${idx + 1}`;
-      lamp.position.set(pt.x, 0.16, pt.z);
-      lamp.rotation.y = -Math.PI / 2 - 0.26;
-      layers.props.add(lamp);
-    });
+    // Street 24 West curb lamps (OSM way 118346170, west half)
+    placeOsmLamps(118346170, 'dubai_streetlamp_s24w', [0.08, 0.18, 0.28], 6.4);
 
-    // Main Amman St (D97) streetlamps along the south promenade sidewalk (v = -64.2)
-    [60, 10, -40, -95, -185, -265, -330, -395, -460, -540, -610, -680, -750, -818].forEach((u, idx) => {
-      const pt = street24LocalToWorld(u, -64.2);
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_amman_${idx + 1}`;
-      lamp.position.set(pt.x, 0.16, pt.z);
-      lamp.rotation.y = -Math.PI / 2 - 0.26;
-      layers.props.add(lamp);
-    });
+    // Amman St Service Rd lamps (OSM ways 118142826 & 118142829)
+    placeOsmLamps(118142826, 'dubai_streetlamp_service_rd', [0.06, 0.14, 0.24, 0.34, 0.44], 6.5);
+    placeOsmLamps(118142829, 'dubai_streetlamp_service_w', [0.15, 0.35, 0.55, 0.75, 0.90], 6.5);
 
-    // Traffic on the Service Road (v = -43 & -49), parked cars on the divider strip (v = -58.8), and Amman St (D97) highway traffic (v = -71 & -81)
-    const ammanVehicles: [number, number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'sedan_beige' | 'suv_white' | 'suv_maroon', number][] = [
-      // Service Road moving traffic behind Dar Al Sahil, Al Noor, Madina, Tiger, Nesto, Emarat, Union Coop, NMC & Emirates Stars
-      [58, -43.2, 'sedan_white', Math.PI / 2 - 0.26],
-      [-6, -48.6, 'sedan_silver', -Math.PI / 2 - 0.26],
-      [-98, -43.2, 'suv_white', Math.PI / 2 - 0.26],
-      [-212, -48.6, 'sedan_charcoal', -Math.PI / 2 - 0.26],
-      [-310, -43.2, 'sedan_white', Math.PI / 2 - 0.26],
-      [-386, -48.6, 'suv_white', -Math.PI / 2 - 0.26],
-      [-462, -43.2, 'sedan_silver', Math.PI / 2 - 0.26],
-      [-565, -48.6, 'sedan_white', -Math.PI / 2 - 0.26],
-      [-685, -43.2, 'suv_white', Math.PI / 2 - 0.26],
-      [-775, -48.6, 'sedan_charcoal', -Math.PI / 2 - 0.26],
-      // Angled/parallel parked cars on the divider bay between Service Road and Amman St D97
-      [42, -58.8, 'sedan_beige', -0.26],
-      [34, -58.8, 'sedan_charcoal', -0.26],
-      [26, -58.8, 'suv_white', -0.26],
-      [-24, -58.8, 'sedan_white', -0.26],
-      [-108, -58.8, 'suv_maroon', -0.26],
-      [-365, -58.8, 'sedan_white', -0.26],
-      [-455, -58.8, 'suv_white', -0.26],
-      [-580, -58.8, 'sedan_silver', -0.26],
-      [-692, -58.8, 'suv_white', -0.26],
-      [-748, -58.8, 'sedan_beige', -0.26],
-      // Main Amman St (D97) dual carriageway traffic
-      [-236, -71.0, 'sedan_charcoal', Math.PI / 2 - 0.26],
-      [-120, -71.0, 'sedan_silver', Math.PI / 2 - 0.26],
-      [-20, -81.0, 'suv_white', -Math.PI / 2 - 0.26],
-      [55, -81.0, 'sedan_white', -Math.PI / 2 - 0.26],
-      [-345, -71.0, 'suv_maroon', Math.PI / 2 - 0.26],
-      [-445, -81.0, 'sedan_beige', -Math.PI / 2 - 0.26],
-      [-590, -71.0, 'sedan_white', Math.PI / 2 - 0.26],
-      [-715, -81.0, 'suv_maroon', -Math.PI / 2 - 0.26],
-      [-795, -71.0, 'sedan_silver', Math.PI / 2 - 0.26],
-    ];
-    ammanVehicles.forEach(([u, v, variant, rotY], idx) => {
-      const pt = street24LocalToWorld(u, v);
-      const car = ctx.vehicles.createVehicle(variant);
-      car.name = `amman_st_vehicle_${idx + 1}`;
-      car.position.set(pt.x, 0.04, pt.z);
-      car.rotation.y = rotY;
-      layers.vehicles.add(car);
-    });
+    // Main Amman St (D97) curb lamps (OSM way 501826023)
+    placeOsmLamps(501826023, 'dubai_streetlamp_amman', [0.10, 0.22, 0.34, 0.46, 0.58, 0.70, 0.82], 7.4);
   }
 }

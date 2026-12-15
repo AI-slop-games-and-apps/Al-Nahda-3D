@@ -12,6 +12,16 @@ import {
   sampleWestZoneServiceCurve,
   street24LocalToWorld,
 } from '../scene/streetData';
+import {
+  STREET24_1TO1_FRAME,
+  legacyS24UToRealU,
+  legacyToRealXZ,
+} from '../scene/editor/alNahdaScaleTransform';
+import {
+  computeOrientedBoxOsmRoadClearance,
+  getCombinedOsmWayPoints,
+  getOsmWayWorldPoints,
+} from '../scene/streets/shared/OsmAlNahdaRoadSpec';
 import { FILLER_BUILDING_SPECS } from '../scene/streets/street2/buildings/NeighborhoodFillerBlocksAsset';
 import {
   WALK_SPEED_MPS,
@@ -30,15 +40,15 @@ import {
   generateProjectGodot,
 } from './godotGenerator';
 
-test('street centerline progresses monotonically south-to-north and produces unit tangents', () => {
+test('street centerline progresses monotonically south-to-north along real 1:1 GPS OSM Street 33 and produces unit tangents', () => {
+  const osmPts = getOsmWayWorldPoints(118346169, true);
   const south = sampleStreetCenterline(0);
   const mid = sampleStreetCenterline(0.5);
   const north = sampleStreetCenterline(1);
 
-  assert.equal(south.z, 64);
-  assert.equal(north.z, -66);
+  assert.ok(Math.hypot(south.x - osmPts[0].x, south.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(north.x - osmPts[osmPts.length - 1].x, north.z - osmPts[osmPts.length - 1].z) < 0.2);
   assert.ok(south.z > mid.z && mid.z > north.z);
-  assert.ok(north.x > south.x, 'Street should curve eastward toward the north T-junction');
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     const sample = sampleStreetCenterline(t);
@@ -47,15 +57,14 @@ test('street centerline progresses monotonically south-to-north and produces uni
   }
 });
 
-test('east street centerline curves from NE bend south to South Avenue with unit tangents', () => {
+test('east street centerline curves south along real 1:1 GPS OSM East Street with unit tangents', () => {
+  const osmPts = getCombinedOsmWayPoints([{ wayId: 1090199899 }, { wayId: 1090199900 }]);
   const start = sampleEastStreetCenterline(0);
   const mid = sampleEastStreetCenterline(0.5);
   const end = sampleEastStreetCenterline(1);
 
-  assert.equal(start.x, 112);
-  assert.equal(start.z, -41);
-  assert.equal(end.x, 138);
-  assert.equal(end.z, 68);
+  assert.ok(Math.hypot(start.x - osmPts[0].x, start.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(end.x - osmPts[osmPts.length - 1].x, end.z - osmPts[osmPts.length - 1].z) < 0.2);
   assert.ok(start.z < mid.z && mid.z < end.z);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
@@ -65,18 +74,15 @@ test('east street centerline curves from NE bend south to South Avenue with unit
   }
 });
 
-test('Amman St East curve joins straight Main Amman St at u=90, v=-76 and curves smoothly south to meet straight Street 26', () => {
+test('Amman St East curve follows real 1:1 GPS OSM Main Amman St (way 501826023) smoothly SE with unit tangents', () => {
+  const osmPts = getOsmWayWorldPoints(501826023, false).slice(4, 10);
   const start = sampleAmmanEastCurve(0);
   const mid = sampleAmmanEastCurve(0.5);
-  const junction = sampleAmmanEastCurve(0.908);
   const end = sampleAmmanEastCurve(1);
 
-  assert.equal(start.x, 158.5);
-  assert.equal(start.z, -108.8);
-  assert.ok(mid.x > start.x && mid.z > start.z);
-  assert.ok(Math.abs(junction.x - 315.5) < 1.5, `Expected Amman curve near x=315.5 at Street 26, got ${junction.x}`);
-  assert.ok(Math.abs(junction.z - 68) < 2.0, `Expected Amman curve near z=68 at Street 26, got ${junction.z}`);
-  assert.ok(end.z > 90);
+  assert.ok(Math.hypot(start.x - osmPts[0].x, start.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(end.x - osmPts[osmPts.length - 1].x, end.z - osmPts[osmPts.length - 1].z) < 0.2);
+  assert.ok(mid.x > start.x && mid.z > start.z && end.z > mid.z);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     const sample = sampleAmmanEastCurve(t);
@@ -85,15 +91,14 @@ test('Amman St East curve joins straight Main Amman St at u=90, v=-76 and curves
   }
 });
 
-test('Amman St Service Road curve joins Service Road behind Al Noor at u=90, v=-46 and runs parallel past Street 26 to (296, 98)', () => {
-  const serviceEnd = street24LocalToWorld(90, -46);
+test('Amman St Service Road curve follows real 1:1 GPS OSM way 118142826 behind Al Noor past Street 26', () => {
+  const osmPts = getOsmWayWorldPoints(118142826, false).slice(2, 7);
   const start = sampleWestZoneServiceCurve(0);
   const end = sampleWestZoneServiceCurve(1);
 
-  assert.ok(Math.abs(start.x - serviceEnd.x) < 0.05);
-  assert.ok(Math.abs(start.z - serviceEnd.z) < 0.05);
-  assert.equal(end.x, 296.0);
-  assert.equal(end.z, 98.0);
+  assert.ok(Math.hypot(start.x - osmPts[0].x, start.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(end.x - osmPts[osmPts.length - 1].x, end.z - osmPts[osmPts.length - 1].z) < 0.2);
+  assert.ok(end.x > start.x && end.z > start.z);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     const sample = sampleWestZoneServiceCurve(t);
@@ -102,15 +107,14 @@ test('Amman St Service Road curve joins Service Road behind Al Noor at u=90, v=-
   }
 });
 
-test('inner Street 35 centerline connects North Avenue to South Avenue with unit tangents', () => {
+test('inner Street 35 centerline connects Street 24 to Street 26 along real 1:1 GPS OSM way 118346174 with unit tangents', () => {
+  const osmPts = getOsmWayWorldPoints(118346174, false);
   const start = sampleInnerStreetCenterline(0);
   const mid = sampleInnerStreetCenterline(0.5);
   const end = sampleInnerStreetCenterline(1);
 
-  assert.equal(start.x, 89);
-  assert.equal(start.z, -47);
-  assert.equal(end.x, 72);
-  assert.equal(end.z, 68);
+  assert.ok(Math.hypot(start.x - osmPts[0].x, start.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(end.x - osmPts[osmPts.length - 1].x, end.z - osmPts[osmPts.length - 1].z) < 0.2);
   assert.ok(start.z < mid.z && mid.z < end.z);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
@@ -120,15 +124,14 @@ test('inner Street 35 centerline connects North Avenue to South Avenue with unit
   }
 });
 
-test('Street 31 centerline connects Street 24 south to Street 26 with unit tangents', () => {
+test('Street 31 centerline connects Street 24 south to Street 26 along real 1:1 GPS OSM way 118346167 with unit tangents', () => {
+  const osmPts = getOsmWayWorldPoints(118346167, false);
   const start = sampleStreet31Centerline(0);
   const mid = sampleStreet31Centerline(0.5);
   const end = sampleStreet31Centerline(1);
 
-  assert.equal(start.x, -45.5);
-  assert.equal(start.z, -84.2);
-  assert.equal(end.x, -68.5);
-  assert.equal(end.z, 68.0);
+  assert.ok(Math.hypot(start.x - osmPts[0].x, start.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(end.x - osmPts[osmPts.length - 1].x, end.z - osmPts[osmPts.length - 1].z) < 0.2);
   assert.ok(start.z < mid.z && mid.z < end.z);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
@@ -138,15 +141,17 @@ test('Street 31 centerline connects Street 24 south to Street 26 with unit tange
   }
 });
 
-test('19A St divided boulevard centerline runs south from Street 24 past Street 26 with unit tangents', () => {
+test('19A St divided boulevard centerline runs south along real 1:1 GPS OSM ways 118163955 + 118163963 with unit tangents', () => {
+  const osmPts = getCombinedOsmWayPoints([
+    { wayId: 118163955, reverse: true },
+    { wayId: 118163963, reverse: true },
+  ]);
   const start = sampleStreet19ACenterline(0);
   const mid = sampleStreet19ACenterline(0.5);
   const end = sampleStreet19ACenterline(1);
 
-  assert.equal(start.x, -87.2);
-  assert.equal(start.z, -95.5);
-  assert.equal(end.x, -114.5);
-  assert.equal(end.z, 152.0);
+  assert.ok(Math.hypot(start.x - osmPts[0].x, start.z - osmPts[0].z) < 0.2);
+  assert.ok(Math.hypot(end.x - osmPts[osmPts.length - 1].x, end.z - osmPts[osmPts.length - 1].z) < 0.2);
   assert.ok(start.z < mid.z && mid.z < end.z);
 
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
@@ -228,8 +233,18 @@ test('generateAssetSceneTscn creates valid Godot 4 StaticBody3D with matching Bo
   assert.match(tscn, /^\[gd_scene load_steps=3 format=3\]/);
   assert.match(tscn, /path="res:\/\/models\/trio_2_tower\.glb"/);
   assert.match(tscn, /type="StaticBody3D"/);
-  assert.match(tscn, /size = Vector3\(20, 39, 22\)/);
-  assert.match(tscn, /Transform3D\(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 19\.5, 0\)/);
+  const bx = Number(trio.bounds.x.toFixed(3));
+  const by = Number(trio.bounds.y.toFixed(3));
+  const bz = Number(trio.bounds.z.toFixed(3));
+  const halfY = Number((trio.bounds.y / 2).toFixed(3));
+  assert.ok(
+    tscn.includes(`size = Vector3(${bx}, ${by}, ${bz})`),
+    `Expected BoxShape3D size Vector3(${bx}, ${by}, ${bz})`,
+  );
+  assert.ok(
+    tscn.includes(`Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, ${halfY}, 0)`),
+    `Expected Transform3D center Y=${halfY}`,
+  );
 });
 
 test('generateMasterSceneTscn references every modular asset and explorer script with accurate load_steps', () => {
@@ -345,12 +360,12 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   assert.equal(isPositionBlocked(s19aStart.x, s19aStart.z, colliders), false);
 
   // Verify Street 24 West open corridor from Damas to 19A St junction is walkable
-  for (const u of [-66, -90, -118, -152]) {
-    const pt = street24LocalToWorld(u, 0);
+  for (const legacyU of [-66, -90, -118, -152]) {
+    const pt = street24LocalToWorld(legacyS24UToRealU(legacyU, 0), 0);
     assert.equal(
       isPositionBlocked(pt.x, pt.z, colliders),
       false,
-      `Street 24 centerline at u=${u} should be open for walking`,
+      `Street 24 centerline at legacy u=${legacyU} should be open for walking`,
     );
   }
 
@@ -377,12 +392,17 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
       `19A St East carriageway at t=${t} (${laneX.toFixed(1)}, ${laneZ.toFixed(1)}) should be open for walking`,
     );
   }
-  // Verify 19A St South extension East carriageway (Al Manara -> Park View -> Red-Wing -> Nawaes Market / 32 St) is walkable
-  for (const sz of [145, 165, 192, 217, 240, 265, 282]) {
+  // Verify 19A St South real OSM carriageway (way 118163963) is open for walking
+  const s19aSouthPts = getOsmWayWorldPoints(118163963);
+  const pSouth = s19aSouthPts[1];
+  const pNorth = s19aSouthPts[2];
+  for (const frac of [0.15, 0.3, 0.45, 0.6, 0.75, 0.88]) {
+    const wx = pNorth.x + (pSouth.x - pNorth.x) * frac;
+    const wz = pNorth.z + (pSouth.z - pNorth.z) * frac;
     assert.equal(
-      isPositionBlocked(-108.4, sz, colliders),
+      isPositionBlocked(wx, wz, colliders),
       false,
-      `19A St South extension at z=${sz} should be open for walking`,
+      `19A St South OSM carriageway at (${wx.toFixed(1)}, ${wz.toFixed(1)}) should be open for walking`,
     );
   }
 
@@ -410,85 +430,93 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   assert.ok(cam.target.z > state.z, 'Camera target should look south ahead of character');
 
   // Direct collision into Al Noor Building 2, Dar Al Sahil, Street 24 Twin Podium Towers, Tiger Tower, Nesto, Street 31 & 19A St buildings must be blocked
-  assert.equal(isPositionBlocked(76.6, -76.8, colliders), true);
-  assert.equal(isPositionBlocked(132.1, -63.6, colliders), true);
-  const twinPodiumPos = street24LocalToWorld(-104, -22);
-  const tigerPos = street24LocalToWorld(-170, -22);
-  assert.equal(isPositionBlocked(twinPodiumPos.x, twinPodiumPos.z, colliders), true);
-  assert.equal(isPositionBlocked(tigerPos.x, tigerPos.z, colliders), true);
-  assert.equal(isPositionBlocked(-164.9, -137.9, colliders), true);
-  assert.equal(isPositionBlocked(-44.2, -21.5, colliders), true);
-  assert.equal(isPositionBlocked(-48.5, 2.0, colliders), true);
-  assert.equal(isPositionBlocked(-51.0, 25.0, colliders), true);
-  assert.equal(isPositionBlocked(-50.5, 48.0, colliders), true);
-  assert.equal(isPositionBlocked(-78.2, -47.5, colliders), true);
-  assert.equal(isPositionBlocked(-82.5, -11.5, colliders), true);
-  assert.equal(isPositionBlocked(-86.7, 35.0, colliders), true);
-  assert.equal(isPositionBlocked(-87.2, 51.0, colliders), true);
-  assert.equal(isPositionBlocked(-70, 96, colliders), true);
-  assert.equal(isPositionBlocked(-90.4, 92.2, colliders), true);
-  assert.equal(isPositionBlocked(-90.0, 125.0, colliders), true);
-  assert.equal(isPositionBlocked(-90.0, 159.2, colliders), true);
-  assert.equal(isPositionBlocked(-90.0, 191.5, colliders), true);
-  assert.equal(isPositionBlocked(-90.0, 217.5, colliders), true);
-  assert.equal(isPositionBlocked(-90.0, 240.0, colliders), true);
-  assert.equal(isPositionBlocked(-90.0, 263.5, colliders), true);
-  assert.equal(isPositionBlocked(-150.0, 102.0, colliders), true);
-
-  // Verify straight Street 26 East (z = 68) between Al Hawai Twin Towers and Fit GYM / Family / Salma Tower is continuously walkable to curved Amman St
-  for (const ex of [146, 162, 180, 198, 216, 232]) {
+  const mustBlockIds = [
+    'al_noor_tower',
+    'dar_al_sahil_tower',
+    'street24_twin_podium_towers',
+    'tiger_tower_kerala_castle',
+    'nesto_hypermarket_al_nahda_2',
+    'street31_al_wasl_p526',
+    'street31_al_nahda_p531',
+    'street31_hassani_16',
+    'street31_al_wasl_p557',
+    'street31_ahmad_n2',
+    'street31_west_grey_chrome_tower',
+    'street31_west_peach_curved_building',
+    'street31_novo_pharmacy_corner',
+    'street19a_al_madina_block',
+    'street19a_terracotta_tower',
+    'street19a_park_view_building',
+    'street19a_cream_curved_building',
+    'street19a_red_wing_building',
+    'street19a_yellow_arabesque_building',
+    'street19a_nawaes_market_tower',
+  ];
+  for (const id of mustBlockIds) {
+    const asset = STREET_ASSETS.find((a) => a.id === id);
+    assert.ok(asset, `Missing asset ${id}`);
     assert.equal(
-      isPositionBlocked(ex, 68, colliders),
-      false,
-      `Straight Street 26 East centerline at x=${ex} should be open for walking`,
+      isPositionBlocked(asset.position.x, asset.position.z, colliders),
+      true,
+      `Expected ${id} center (${asset.position.x}, ${asset.position.z}) to be blocked by collider`,
     );
   }
 
-  // Street 24 North & South interlocking sidewalks (v = -10.7..-6.5 and +6.5..+10.7) must not be clipped by building footprints
-  const cos24 = Math.cos(-0.26);
-  const sin24 = Math.sin(-0.26);
-  const northIds = new Set([
+  // Verify Street 26 East real OSM carriageway (way 118142811) between Al Hawai Twin Towers and Fit GYM / Family / Salma Tower is continuously walkable
+  const s26Pts = getOsmWayWorldPoints(118142811);
+  const s26East = s26Pts[0];
+  const s26West = s26Pts[s26Pts.length - 1];
+  for (const frac of [0.02, 0.08, 0.14, 0.2, 0.26, 0.32]) {
+    const wx = s26East.x + (s26West.x - s26East.x) * frac;
+    const wz = s26East.z + (s26West.z - s26East.z) * frac;
+    assert.equal(
+      isPositionBlocked(wx, wz, colliders),
+      false,
+      `Street 26 East OSM carriageway at (${wx.toFixed(1)}, ${wz.toFixed(1)}) should be open for walking`,
+    );
+  }
+
+  // Street 24 North & South landmark footprints must stay cleanly clear of all real 1:1 GPS OSM roads (including curved Street 24 & Amman Service Rd)
+  const s24LandmarkIds = new Set([
     'street24_twin_podium_towers',
     'peach_arched_building',
     'white_stepped_tower',
     'al_noor_tower',
     'dar_al_sahil_tower',
-  ]);
-  const southIds = new Set([
     'street24_c_corner_building',
     'street24_mashrabiya_residence',
     'damas_building',
   ]);
   for (const asset of STREET_ASSETS) {
-    const dx = asset.position.x - 52;
-    const dz = asset.position.z + 58.5;
-    const vCenter = dx * sin24 + dz * cos24;
-    if (northIds.has(asset.id)) {
-      const southEdgeV = vCenter + asset.bounds.z / 2;
-      assert.ok(
-        southEdgeV <= -10.7,
-        `${asset.id} south edge v=${southEdgeV.toFixed(2)} must stay north of sidewalk (-10.7)`,
-      );
-    }
-    if (southIds.has(asset.id)) {
-      const northEdgeV = vCenter - asset.bounds.z / 2;
-      assert.ok(
-        northEdgeV >= 10.7,
-        `${asset.id} north edge v=${northEdgeV.toFixed(2)} must stay south of sidewalk (+10.7)`,
-      );
-    }
+    if (!s24LandmarkIds.has(asset.id)) continue;
+    const clear = computeOrientedBoxOsmRoadClearance(
+      asset.position.x,
+      asset.position.z,
+      asset.bounds.x,
+      asset.bounds.z,
+      asset.rotationY,
+    );
+    assert.ok(
+      clear.minClearance >= 1.5,
+      `${asset.id} must clear real OSM road ${clear.nearestRoadId} by >= 1.5m (got ${clear.minClearance.toFixed(2)}m)`,
+    );
   }
 
   // Open gravel parking lot between Al Madar 4 and Rashid Al Bha Blue Building (19A St <-> Street 31) must remain completely open!
+  const openLot = legacyToRealXZ(-80.8, -27.5);
   assert.equal(
-    isPositionBlocked(-80.8, -27.5, colliders),
+    isPositionBlocked(openLot.x, openLot.z, colliders),
     false,
     'Open gravel parking lot between Al Madar 4 and Blue Building must have no building colliders',
   );
 
-  // Open space immediately East of Al Noor Building 2 (between Al Noor 2 & Dar Al Sahil) must remain completely open!
+  // Open space immediately East of Al Noor Building 2 (midpoint between Al Noor 2 & Dar Al Sahil) must remain completely open!
+  const alNoor = STREET_ASSETS.find((a) => a.id === 'al_noor_tower')!;
+  const darAlSahil = STREET_ASSETS.find((a) => a.id === 'dar_al_sahil_tower')!;
+  const alNoorGapX = (alNoor.position.x + darAlSahil.position.x) * 0.5;
+  const alNoorGapZ = (alNoor.position.z + darAlSahil.position.z) * 0.5;
   assert.equal(
-    isPositionBlocked(103, -62, colliders),
+    isPositionBlocked(alNoorGapX, alNoorGapZ, colliders),
     false,
     'Open space between Al Noor Building 2 and Dar Al Sahil must have no building colliders',
   );

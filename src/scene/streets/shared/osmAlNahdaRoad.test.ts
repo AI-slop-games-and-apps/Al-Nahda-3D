@@ -1,0 +1,297 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { StreetRegistry } from '../../core/StreetRegistry';
+import {
+  DEFAULT_GEO_ORIGIN,
+  geoToWorld,
+} from '../../editor/geoProjection';
+import {
+  OSM_AL_NAHDA_POLYLINES,
+  computeOsmAlignmentMetrics,
+} from '../../editor/osmRoadReference';
+import { createDefaultRoundabouts } from '../../editor/editorTypes';
+import { AL_NAHDA_POND_PARK_SPEC } from './NeighborhoodRoadGridSpec';
+import { FILLER_BUILDING_SPECS } from '../street2/buildings/NeighborhoodFillerBlocksAsset';
+import { buildAlGurgPodiumPolygon } from '../street2/buildings/WhiteBlueSpineTowerBuilding';
+import {
+  OSM_AL_NAHDA_WORLD_ROADS,
+  clipPolylineOutsideCircles,
+  computeOrientedBoxOsmRoadClearance,
+  getOsmWayWorldPoints,
+  pointToSegmentDist2D,
+} from './OsmAlNahdaRoadSpec';
+import { OSM_SURFACE_PARKING_LOTS } from './OsmRoadRtaMeta';
+import { OSM_BUILDING_FOOTPRINTS } from './OsmBuildingFootprints';
+
+test('OSM_AL_NAHDA_WORLD_ROADS projects every non-roundabout OSM polyline at exact 1:1 GPS coordinates (0.0 m error)', () => {
+  assert.ok(OSM_AL_NAHDA_WORLD_ROADS.length >= 340, 'Expected full Al Nahda 2 OSM network');
+
+  // Verify key corridors around Al Noor Building 2 match OSM GPS projection within 1 cm
+  const keyWayIds = [118346170, 118346169, 118346174, 1090199899, 1090199900, 118142811, 118142841, 118142826, 501826023];
+  for (const wid of keyWayIds) {
+    const src = OSM_AL_NAHDA_POLYLINES.find((p) => p.id === wid && p.t !== 'r');
+    assert.ok(src, `Expected OSM way ${wid} in reference dataset`);
+    const worldPts = getOsmWayWorldPoints(wid);
+    assert.equal(worldPts.length, src.p.length);
+    for (let i = 0; i < src.p.length; i++) {
+      const [lat, lng] = src.p[i];
+      const expected = geoToWorld({ lat, lng, elevation: DEFAULT_GEO_ORIGIN.elevationMeters }, DEFAULT_GEO_ORIGIN);
+      const err = Math.hypot(worldPts[i].x - expected.x, worldPts[i].z - expected.z);
+      assert.ok(err < 0.01, `OSM way ${wid} vertex ${i} drifted by ${err.toFixed(4)}m`);
+    }
+  }
+});
+
+test('All 7 OSM roundabouts match real WGS84 centroids with < 0.05 m RMS error', () => {
+  const rbs = createDefaultRoundabouts();
+  const metrics = computeOsmAlignmentMetrics(rbs, DEFAULT_GEO_ORIGIN);
+  assert.equal(metrics.matchedCount, 7);
+  assert.ok(
+    metrics.rmsRealMeters < 0.05,
+    `Expected exact 1:1 OSM roundabout lock (< 0.05 m RMS), got ${metrics.rmsRealMeters.toFixed(3)} m`,
+  );
+  assert.ok(
+    metrics.maxWorldUnits < 0.05,
+    `Expected max roundabout error < 0.05 m, got ${metrics.maxWorldUnits.toFixed(3)} m`,
+  );
+});
+
+test('clipPolylineOutsideCircles cleanly removes interior roundabout segments without dropping exterior approaches', () => {
+  const line = [
+    { x: -30, z: 0 },
+    { x: 30, z: 0 },
+  ];
+  const pieces = clipPolylineOutsideCircles(line, [{ x: 0, z: 0, radius: 10 }]);
+  assert.equal(pieces.length, 2);
+  assert.ok(Math.abs(pieces[0][1].x - -10) < 0.05);
+  assert.ok(Math.abs(pieces[1][0].x - 10) < 0.05);
+});
+
+test('Zero registered Al Nahda buildings or filler blocks overlap any real 1:1 GPS OSM road or roundabout', () => {
+  const containerIds = new Set(['neighborhood_filler_blocks', 'street24_19a_junction_block']);
+  const buildings = StreetRegistry.getAllBuildings();
+
+  for (const b of buildings) {
+    const m = b.getWorldMeta();
+    if (containerIds.has(m.id)) continue;
+    if (m.id === 'white_blue_spine_tower') {
+      // Curved T-shaped Al Gurg 212: check every vertex of the real scaled curved podium polygon against all OSM roads
+      const scale = OSM_BUILDING_FOOTPRINTS.white_blue_spine_tower.uniformScale;
+      const cosR = Math.cos(m.rotationY);
+      const sinR = Math.sin(m.rotationY);
+      const poly = buildAlGurgPodiumPolygon(28);
+      for (const p of poly) {
+        const lx = p.x * scale;
+        const lz = p.z * scale;
+        const wx = m.position.x + lx * cosR + lz * sinR;
+        const wz = m.position.z - lx * sinR + lz * cosR;
+        let minClear = Infinity;
+        let nearestWay = 0;
+        for (const r of OSM_AL_NAHDA_WORLD_ROADS) {
+          for (let i = 0; i < r.points.length - 1; i++) {
+            const d =
+              pointToSegmentDist2D(wx, wz, r.points[i].x, r.points[i].z, r.points[i + 1].x, r.points[i + 1].z) -
+              r.halfWidth;
+            if (d < minClear) {
+              minClear = d;
+              nearestWay = r.wayId;
+            }
+          }
+        }
+        assert.ok(
+          minClear >= 0.5,
+          `Building ${m.id} curved vertex (${wx.toFixed(1)}, ${wz.toFixed(1)}) clips OSM road ${nearestWay} (${minClear.toFixed(2)} m)`,
+        );
+      }
+      continue;
+    }
+    const c = computeOrientedBoxOsmRoadClearance(
+      m.position.x,
+      m.position.z,
+      m.bounds.x,
+      m.bounds.z,
+      m.rotationY,
+    );
+    assert.ok(
+      c.minClearance >= 0.5,
+      `Building ${m.id} at (${m.position.x}, ${m.position.z}) overlaps or clips OSM road ${c.nearestRoadId} (clearance ${c.minClearance.toFixed(2)} m)`,
+    );
+  }
+
+  for (const f of FILLER_BUILDING_SPECS) {
+    const c = computeOrientedBoxOsmRoadClearance(f.x, f.z, f.width, f.depth, f.rotationY);
+    assert.ok(
+      c.minClearance >= 1.0,
+      `Filler block ${f.id} at (${f.x}, ${f.z}) clips OSM road ${c.nearestRoadId} (clearance ${c.minClearance.toFixed(2)} m)`,
+    );
+  }
+});
+
+test('Al Nahda Pond Park perimeter stays cleanly clear of all real 1:1 GPS OSM roads', () => {
+  AL_NAHDA_POND_PARK_SPEC.perimeterPolygon.forEach(([x, z], idx) => {
+    let minClear = Infinity;
+    let nearestWay = 0;
+    for (const r of OSM_AL_NAHDA_WORLD_ROADS) {
+      for (let i = 0; i < r.points.length - 1; i++) {
+        const d =
+          pointToSegmentDist2D(
+            x,
+            z,
+            r.points[i].x,
+            r.points[i].z,
+            r.points[i + 1].x,
+            r.points[i + 1].z,
+          ) - r.halfWidth;
+        if (d < minClear) {
+          minClear = d;
+          nearestWay = r.wayId;
+        }
+      }
+    }
+    assert.ok(
+      minClear >= 0.5,
+      `Pond Park vertex ${idx} at (${x}, ${z}) overlaps OSM way ${nearestWay} (${minClear.toFixed(2)} m)`,
+    );
+  });
+});
+
+test('Zero solid building-on-building OBB overlaps across all registered Al Nahda landmarks and filler blocks', () => {
+  const containerIds = new Set(['neighborhood_filler_blocks', 'street24_19a_junction_block']);
+  type Footprint = { id: string; cx: number; cz: number; bx: number; bz: number; rot: number };
+  const footprints: Footprint[] = [];
+
+  for (const b of StreetRegistry.getAllBuildings()) {
+    const m = b.getWorldMeta();
+    if (containerIds.has(m.id)) continue;
+    if (m.id === 'white_blue_spine_tower') {
+      const cosR = Math.cos(m.rotationY);
+      const sinR = Math.sin(m.rotationY);
+      footprints.push(
+        { id: `${m.id}_bar`, cx: m.position.x + 15.2 * sinR, cz: m.position.z + 15.2 * cosR, bx: m.bounds.x, bz: 20.5, rot: m.rotationY },
+        { id: `${m.id}_stem`, cx: m.position.x - 15.0 * sinR, cz: m.position.z - 15.0 * cosR, bx: 31.0, bz: 41.5, rot: m.rotationY },
+      );
+      continue;
+    }
+    footprints.push({
+      id: m.id,
+      cx: m.position.x,
+      cz: m.position.z,
+      bx: m.bounds.x,
+      bz: m.bounds.z,
+      rot: m.rotationY,
+    });
+  }
+  for (const f of FILLER_BUILDING_SPECS) {
+    footprints.push({
+      id: `fill_${f.id}`,
+      cx: f.x,
+      cz: f.z,
+      bx: f.width,
+      bz: f.depth,
+      rot: f.rotationY,
+    });
+  }
+
+  const getCorners = (b: Footprint) => {
+    const hx = b.bx * 0.5;
+    const hz = b.bz * 0.5;
+    const c = Math.cos(b.rot);
+    const s = Math.sin(b.rot);
+    return [
+      [-hx, -hz],
+      [hx, -hz],
+      [hx, hz],
+      [-hx, hz],
+    ].map(([lx, lz]) => [b.cx + lx * c + lz * s, b.cz - lx * s + lz * c]);
+  };
+
+  const overlaps = (a: Footprint, b: Footprint): boolean => {
+    const ca = getCorners(a);
+    const cb = getCorners(b);
+    const axes: [number, number][] = [];
+    for (const pts of [ca, cb]) {
+      for (let i = 0; i < 2; i++) {
+        const dx = pts[i + 1][0] - pts[i][0];
+        const dz = pts[i + 1][1] - pts[i][1];
+        const l = Math.hypot(dx, dz) || 1;
+        axes.push([-dz / l, dx / l]);
+      }
+    }
+    for (const [ax, az] of axes) {
+      let minA = Infinity;
+      let maxA = -Infinity;
+      let minB = Infinity;
+      let maxB = -Infinity;
+      for (const [x, z] of ca) {
+        const p = x * ax + z * az;
+        if (p < minA) minA = p;
+        if (p > maxA) maxA = p;
+      }
+      for (const [x, z] of cb) {
+        const p = x * ax + z * az;
+        if (p < minB) minB = p;
+        if (p > maxB) maxB = p;
+      }
+      if (maxA <= minB + 0.5 || maxB <= minA + 0.5) return false;
+    }
+    return true;
+  };
+
+  for (let i = 0; i < footprints.length; i++) {
+    for (let j = i + 1; j < footprints.length; j++) {
+      if (
+        (footprints[i].id === 'white_blue_spine_tower_bar' && footprints[j].id === 'white_blue_spine_tower_stem') ||
+        (footprints[i].id === 'white_blue_spine_tower_stem' && footprints[j].id === 'white_blue_spine_tower_bar')
+      ) {
+        continue;
+      }
+      assert.equal(
+        overlaps(footprints[i], footprints[j]),
+        false,
+        `Building overlap detected between ${footprints[i].id} and ${footprints[j].id}`,
+      );
+    }
+  }
+});
+
+test('Dubai RTA per-way carriageway widths, OSM parking lots, and real OSM building footprints are wired consistently', () => {
+  const street24 = OSM_AL_NAHDA_WORLD_ROADS.find((r) => r.wayId === 118346170);
+  assert.ok(street24, 'Expected Street 24 (way 118346170)');
+  assert.equal(street24.halfWidth, 3.7, '2-lane 2-way local street should match 7.4 m Dubai RTA width');
+  assert.equal(street24.lanes, 2);
+
+  const arterial3Lane = OSM_AL_NAHDA_WORLD_ROADS.find((r) => r.wayId === 24504467);
+  assert.ok(arterial3Lane, 'Expected 3-lane arterial (way 24504467)');
+  assert.equal(arterial3Lane.halfWidth, 5.5, '3-lane arterial should match 11.0 m Dubai RTA width');
+  assert.equal(arterial3Lane.lanes, 3);
+
+  const slip1Lane = OSM_AL_NAHDA_WORLD_ROADS.find((r) => r.wayId === 39514392);
+  assert.ok(slip1Lane, 'Expected 1-lane slip ramp (way 39514392)');
+  assert.equal(slip1Lane.halfWidth, 2.3, '1-lane slip ramp should match 4.6 m Dubai RTA width');
+  assert.equal(slip1Lane.lanes, 1);
+
+  const collector2Lane = OSM_AL_NAHDA_WORLD_ROADS.find((r) => r.wayId === 39427768);
+  assert.ok(collector2Lane, 'Expected 2-lane collector (way 39427768)');
+  assert.equal(collector2Lane.halfWidth, 3.75, '2-lane collector should match 7.5 m Dubai RTA width');
+
+  assert.ok(OSM_SURFACE_PARKING_LOTS.length >= 10, 'Expected real OSM surface parking lots');
+
+  const dar = OSM_BUILDING_FOOTPRINTS.dar_al_sahil_tower;
+  const alNoor = OSM_BUILDING_FOOTPRINTS.al_noor_tower;
+  assert.ok(dar && dar.footprintW >= 55 && dar.footprintD >= 55 && dar.uniformScale === 1);
+  assert.ok(alNoor && alNoor.footprintD >= 60 && alNoor.uniformScale > 1.0);
+  assert.ok((dar.podiumPolygon?.length ?? 0) >= 4, 'Dar Al Sahil should include its real OSM podium polygon');
+  assert.ok((alNoor.podiumPolygon?.length ?? 0) >= 10, 'Al Noor 2 should include its stepped real OSM podium polygon');
+  const darMeta = StreetRegistry.getAsset('dar_al_sahil_tower');
+  const alGurgMeta = StreetRegistry.getAsset('white_blue_spine_tower');
+  const alHawaiMeta = StreetRegistry.getAsset('kallos_studio_tower');
+  assert.ok(
+    darMeta && alHawaiMeta && Math.abs(darMeta.bounds.y - alHawaiMeta.bounds.y) <= 1.0,
+    'Dar Al Sahil should match Al Hawai Twin Towers skyline height',
+  );
+  assert.ok(
+    alGurgMeta && alHawaiMeta && Math.abs(alGurgMeta.bounds.y - alHawaiMeta.bounds.y) <= 1.0 && alGurgMeta.bounds.x >= 88,
+    'Al Gurg 212 should match Al Hawai Twin Towers skyline height and widened ~91 m Amman St frontage',
+  );
+});
+

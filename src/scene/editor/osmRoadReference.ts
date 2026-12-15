@@ -296,15 +296,17 @@ export interface RoadEdgeLines2D {
 }
 
 /**
- * Real-world road half-widths (in meters from centerline to each road edge) by OSM tier.
- * Tuned so single-way local streets show realistic ~9.6m curb-to-curb double lines while
- * dual-carriageway arterials (Amman D97, 204th Rd) and collectors (19A St, 12 St) retain
- * a clear central median gap between opposing carriageways.
+ * Real-world Dubai RTA Geometric Design Manual default carriageway half-widths (in meters from
+ * centerline to each driving-lane curb edge) by OSM tier:
+ * - Arterial (a): 3-lane carriageway = 11.0 m (halfWidth 5.5 m)
+ * - Collector (c): 2-lane carriageway = 7.5 m (halfWidth 3.75 m)
+ * - Local / Service (l): 2-lane street = 7.4 m (halfWidth 3.7 m)
+ * - Roundabout (r): 2-lane circulating ring = 9.0 m (halfWidth 4.5 m)
  */
 export const OSM_ROAD_HALF_WIDTH_METERS: Readonly<Record<'a' | 'c' | 'l' | 'r', number>> = {
   a: 5.5,
-  c: 4.5,
-  l: 4.8,
+  c: 3.75,
+  l: 3.7,
   r: 4.5,
 };
 

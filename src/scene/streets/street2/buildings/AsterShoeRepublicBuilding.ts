@@ -2,19 +2,22 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
+
+const ASTER_1TO1_POS = legacyToRealXZ(280.0, 213.5);
+const ASTER_1TO1_ROT = legacyToRealAngleY(280.0, 213.5, 0.085);
 
 /**
  * Pure Node-safe placement & massing specification for the Aster Pharmacy & Shoe Republic Tower
- * located immediately south across 32 St Inner (`z = 192`) from Al Nahda Residence along Amman St (D97).
- *
- * Distinct modern stepped salmon-pink, warm-cream & deep reflective blue-glass tower with:
- * - Twin full-height blue-glass curtain-wall bays framed in salmon-coral concrete
- * - Corner black-and-yellow `SHOE REPUBLIC` ground-floor retail bay facing 32 St Inner (`-Z`) & Amman St (`+X`)
- * - Signature 1-story projecting teal-mint & white `Aster PHARMACY` wing extending south (`+Z`)
+ * located immediately south across 32 St Inner from Al Nahda Residence along Amman St (D97).
  */
 export const ASTER_SHOE_REPUBLIC_SPEC = {
-  position: { x: 280.0, y: 0, z: 213.5 },
-  rotationY: 0.085,
+  position: { x: ASTER_1TO1_POS.x, y: 0, z: ASTER_1TO1_POS.z },
+  rotationY: ASTER_1TO1_ROT,
   depthX: 25.0,
   /** Main upper tower width along Z (`zLocal = -10.0..+4.6`, 14.6m wide). */
   towerWidthZ: 14.6,
@@ -42,29 +45,32 @@ export function getAsterShoeRepublicWorldAABB(): BuildingCollider {
   };
 }
 
+const ASTER_META_1TO1 = transformAssetMetaTo1to1({
+  id: 'aster_shoe_republic_tower',
+  name: 'Aster Pharmacy & Shoe Republic Tower',
+  godotSlug: 'aster_shoe_republic_tower',
+  street: 'street2',
+  category: 'building',
+  summary:
+    '10-story salmon-pink, cream, and reflective blue-glass corner tower across 32 St Inner from Al Nahda Residence on Amman St (D97), featuring twin vertical blue-glass curtain-wall bays, a bold black-and-yellow Shoe Republic corner store, and a projecting 1-story mint-teal & white Aster Pharmacy wing.',
+  position: { x: 280.0, y: 0, z: 213.5 },
+  rotationY: 0.085,
+  bounds: { x: 26.8, y: 40.0, z: 20.8 },
+  focusCamera: { x: 332.0, y: 8.5, z: 208.0 },
+  focusTarget: { x: 280.0, y: 17.0, z: 213.5 },
+});
+
 /**
  * Aster Pharmacy & Shoe Republic Tower (Pink-Coral, Cream & Blue-Glass Corner Tower)
- * Located on the SW corner of 32 St Inner × Amman St (D97) immediately across the cross-street
- * from Al Nahda Residence. Features salmon-coral stepped concrete framing, warm cream infill panels,
- * twin tall reflective blue-glass curtain walls, bold black/yellow Shoe Republic corner retail,
- * and the unmistakable projecting 1-story teal-mint & white Aster Pharmacy annex.
  */
 export class AsterShoeRepublicBuilding extends BaseBuilding {
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'aster_shoe_republic_tower',
-    name: 'Aster Pharmacy & Shoe Republic Tower',
-    godotSlug: 'aster_shoe_republic_tower',
-    street: 'street2',
-    category: 'building',
-    summary:
-      '10-story salmon-pink, cream, and reflective blue-glass corner tower across 32 St Inner from Al Nahda Residence on Amman St (D97), featuring twin vertical blue-glass curtain-wall bays, a bold black-and-yellow Shoe Republic corner store, and a projecting 1-story mint-teal & white Aster Pharmacy wing.',
+    ...ASTER_META_1TO1,
     position: { ...ASTER_SHOE_REPUBLIC_SPEC.position },
     rotationY: ASTER_SHOE_REPUBLIC_SPEC.rotationY,
-    bounds: { x: 26.8, y: 40.0, z: 20.8 },
-    focusCamera: { x: 332.0, y: 8.5, z: 208.0 },
-    focusTarget: { x: 280.0, y: 17.0, z: 213.5 },
   };
 
   override getColliders(): BuildingCollider[] {

@@ -17,8 +17,14 @@ import {
   sampleInnerStreetCenterline,
   sampleWestZoneServiceCurve,
 } from './centerline';
-import { street24LocalToWorld } from '../street24/centerline';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
+import { realToLegacyXZ } from '../../editor/alNahdaScaleTransform';
+import { buildDubaiSetbackForecourts } from '../shared/DubaiSetbackForecourts';
+import {
+  getOsmWayWorldPoints,
+  isPointNearAnyOsmRoad,
+  samplePolyline,
+} from '../shared/OsmAlNahdaRoadSpec';
 import { WhiteSteppedTowerBuilding } from './buildings/WhiteSteppedTowerBuilding';
 import { AlNoorBuilding2 } from './buildings/AlNoorBuilding2';
 import { DarAlSahilTowerBuilding } from './buildings/DarAlSahilTowerBuilding';
@@ -173,8 +179,8 @@ export class Street2Module extends BaseStreetModule {
       shortLabel: 'Dar Al Sahil',
       description:
         'Looking across the wide open space east of Al Noor Building 2 along Street 24 toward Dar Al Sahil golden-ochre facade, Al Gurg 212 curve, and the fenced park sports courts.',
-      position: { x: 88, y: 12.0, z: -10 },
-      target: { x: 118, y: 18.0, z: -54 },
+      position: { x: 68, y: 20.0, z: 12 },
+      target: { x: 122, y: 19.5, z: -54 },
     },
     {
       id: 'east_west_zone',
@@ -249,20 +255,20 @@ export class Street2Module extends BaseStreetModule {
   ];
 
   getWalkerSpawn(): WalkerSpawn {
-    // Center of Street 35 West interlocking-brick sidewalk bordering Al Nahda Park
-    const p = sampleInnerStreetCenterline(0.62);
+    // Center of Street 35 West interlocking-brick sidewalk bordering Al Nahda Park (clear of curb streetlamps)
+    const p = sampleInnerStreetCenterline(0.56);
     const rightX = -p.tangentZ;
     const rightZ = p.tangentX;
     return {
-      x: Number((p.x + rightX * 7.0).toFixed(2)),
+      x: Number((p.x + rightX * 7.35).toFixed(2)),
       y: SURFACE_ELEVATION.SIDEWALK_Y,
-      z: Number((p.z + rightZ * 7.0).toFixed(2)),
+      z: Number((p.z + rightZ * 7.35).toFixed(2)),
       yaw: 0,
     };
   }
 
-  containsWalkPoint(x: number, _z: number): boolean {
-    return x >= 24;
+  containsWalkPoint(x: number, z: number): boolean {
+    return realToLegacyXZ(x, z).x >= 24;
   }
 
   buildModularAssets(ctx: SceneBuildContext, registerAsset: AssetRegistrar): void {
@@ -271,329 +277,220 @@ export class Street2Module extends BaseStreetModule {
   }
 
   buildContextualDecor(ctx: SceneBuildContext, layers: SceneLayerGroups): void {
-    // North Avenue lamps along the south park edge facing north into road
-    const northLampSpecs: [number, number][] = [
-      [40, -53.5],
-      [68, -46.0],
-      [96, -38.5],
-    ];
-    northLampSpecs.forEach(([lx, lz], idx) => {
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_north_${idx + 1}`;
-      lamp.position.set(lx, 0.16, lz);
-      lamp.rotation.y = Math.PI / 2 - 0.26;
-      layers.props.add(lamp);
-    });
+    const s24Pts = getOsmWayWorldPoints(118346170, false);
+    const s26Pts = getOsmWayWorldPoints(118142811, false);
 
-    // East Street lamps curving south past White Blue-Spine & Kallos Studio
-    [0.2, 0.52, 0.82].forEach((t, idx) => {
+    // Helper: ensure every curb prop/lamp/parked car stays strictly off OSM asphalt & clear of cross-streets
+    const isClearOfAllOsmRoads = (x: number, z: number, margin = 0.65): boolean =>
+      !isPointNearAnyOsmRoad(x, z, margin);
+
+    // 1. Real 1:1 OSM Street 24 south curb streetlamps & RTA parking posts (opposite Al Noor 2 & White Stepped Tower)
+    if (s24Pts.length >= 2) {
+      [0.34, 0.46, 0.58, 0.72, 0.86].forEach((t, idx) => {
+        const p = samplePolyline(s24Pts, t);
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        const lx = p.x + rx * 6.4;
+        const lz = p.z + rz * 6.4;
+        if (!isClearOfAllOsmRoads(lx, lz, 0.5)) return;
+        const lamp = ctx.furniture.createDubaiStreetlamp();
+        lamp.name = `dubai_streetlamp_s24_${idx + 1}`;
+        lamp.position.set(lx, 0.16, lz);
+        lamp.rotation.y = Math.atan2(-rx, -rz) - Math.PI / 2;
+        layers.props.add(lamp);
+      });
+
+      // Parked cars neatly aligned inside Street 24 north RTA parallel parking bay (offset 4.75 m = 3.7 m carriageway + 1.05 m half-bay)
+      const s24Cars: [number, 'sedan_white' | 'sedan_silver' | 'sedan_beige' | 'sedan_charcoal'][] = [
+        [0.60, 'sedan_white'],
+        [0.65, 'sedan_silver'],
+        [0.70, 'sedan_beige'],
+        [0.79, 'sedan_charcoal'],
+        [0.84, 'sedan_white'],
+      ];
+      s24Cars.forEach(([t, variant], idx) => {
+        const p = samplePolyline(s24Pts, t);
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        const cx = p.x - rx * 4.75;
+        const cz = p.z - rz * 4.75;
+        if (isPointNearAnyOsmRoad(cx, cz, 1.4, 'osm_118346170')) return;
+        const car = ctx.vehicles.createVehicle(variant);
+        car.name = `street24_alnoor_car_${idx + 1}`;
+        car.position.set(cx, 0.04, cz);
+        car.rotation.y = p.angleY;
+        layers.vehicles.add(car);
+      });
+    }
+
+    // 2. Real 1:1 OSM East Street lamps curving south past Al Gurg 212 & Al Hawai Twin Towers
+    [0.16, 0.38, 0.60, 0.82].forEach((t, idx) => {
       const p = sampleEastStreetCenterline(t);
       const rightX = -p.tangentZ;
       const rightZ = p.tangentX;
+      const lx = p.x - rightX * 6.2;
+      const lz = p.z - rightZ * 6.2;
+      if (!isClearOfAllOsmRoads(lx, lz, 0.45)) return;
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_east_${idx + 1}`;
-      lamp.position.set(p.x - rightX * 6.8, 0.16, p.z - rightZ * 6.8);
+      lamp.position.set(lx, 0.16, lz);
       lamp.rotation.y = Math.atan2(rightX, rightZ) - Math.PI / 2;
       layers.props.add(lamp);
     });
 
-    // South Avenue lamps along south curb
-    [36, 72, 108, 144].forEach((lx, idx) => {
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_south_${idx + 1}`;
-      lamp.position.set(lx, 0.16, 75.0);
-      lamp.rotation.y = Math.PI / 2;
-      layers.props.add(lamp);
-    });
+    // 3. Real 1:1 OSM Street 26 south curb lamps & north RTA parking posts
+    if (s26Pts.length >= 2) {
+      [0.12, 0.24, 0.36, 0.48, 0.62, 0.74, 0.86].forEach((t, idx) => {
+        const p = samplePolyline(s26Pts, t);
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        const lx = p.x + rx * 6.5;
+        const lz = p.z + rz * 6.5;
+        if (!isClearOfAllOsmRoads(lx, lz, 0.45)) return;
+        const lamp = ctx.furniture.createDubaiStreetlamp();
+        lamp.name = `dubai_streetlamp_south_${idx + 1}`;
+        lamp.position.set(lx, 0.16, lz);
+        lamp.rotation.y = Math.atan2(-rx, -rz) - Math.PI / 2;
+        layers.props.add(lamp);
+      });
 
-    // Contextual Signage (Chevron, RTA 241C, Speed Bump)
-    const chevron = ctx.furniture.createChevronSign();
-    chevron.position.set(103, 0.14, -47.5);
-    chevron.rotation.y = -0.32;
-    layers.props.add(chevron);
+      const s26Cars: [number, number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'suv_white'][] = [
+        [0.44, -1, 'sedan_charcoal'],
+        [0.54, -1, 'sedan_white'],
+        [0.72, -1, 'suv_white'],
+        [0.78, 1, 'sedan_silver'],
+      ];
+      s26Cars.forEach(([t, side, variant], idx) => {
+        const p = samplePolyline(s26Pts, t);
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        const cx = p.x + rx * side * 4.75;
+        const cz = p.z + rz * side * 4.75;
+        if (isPointNearAnyOsmRoad(cx, cz, 1.4, 'osm_118142811')) return;
+        const car = ctx.vehicles.createVehicle(variant);
+        car.name = `east_ave_vehicle_${idx + 1}`;
+        car.position.set(cx, 0.04, cz);
+        car.rotation.y = p.angleY + (side > 0 ? 0 : Math.PI);
+        layers.vehicles.add(car);
+      });
+    }
 
-    const darRta = ctx.furniture.createRtaParkingPost();
-    darRta.position.set(123.5, 0.16, -37.2);
-    darRta.rotation.y = -0.58;
-    layers.props.add(darRta);
-
-    const bumpSign = ctx.furniture.createSpeedBumpSign();
-    bumpSign.position.set(145.5, 0.16, -2.5);
-    bumpSign.rotation.y = -Math.PI;
-    layers.props.add(bumpSign);
-
-    // Street 2 Contextual Parked Vehicles
-    const kallosCar = ctx.vehicles.createVehicle('sedan_charcoal');
-    kallosCar.name = 'parked_kallos_lancer';
-    kallosCar.position.set(142.5, 0.02, 31.5);
-    kallosCar.rotation.y = Math.PI;
-    layers.vehicles.add(kallosCar);
-
-    const darCar = ctx.vehicles.createVehicle('sedan_white');
-    darCar.name = 'parked_dar_al_sahil_sedan';
-    darCar.position.set(126.0, 0.02, -31.5);
-    darCar.rotation.y = -0.58;
-    layers.vehicles.add(darCar);
-
-    const mosqueCar = ctx.vehicles.createVehicle('sedan_charcoal');
-    mosqueCar.name = 'parked_mosque_sedan';
-    mosqueCar.position.set(46.5, 0.02, 60.2);
-    mosqueCar.rotation.y = Math.PI / 2;
-    layers.vehicles.add(mosqueCar);
-
-    const schoolCar = ctx.vehicles.createVehicle('sedan_beige');
-    schoolCar.name = 'parked_carmel_sedan';
-    schoolCar.position.set(96.0, 0.02, 62.5);
-    schoolCar.rotation.y = Math.PI / 2;
-    layers.vehicles.add(schoolCar);
-
-    // Parked Dubai Taxis & Sedans along 24 St in front of Al Noor 2 & Park Promenade
-    const s24CurbCars: [number, number, 'sedan_beige' | 'sedan_white' | 'sedan_silver' | 'sedan_charcoal'][] = [
-      [10, -4.4, 'sedan_beige'],
-      [16.5, -4.4, 'sedan_white'],
-      [23.0, -4.4, 'sedan_beige'],
-      [29.5, -4.4, 'sedan_silver'],
-      [36.0, -4.4, 'sedan_white'],
-      [12.5, 4.4, 'sedan_beige'],
-      [19.0, 4.4, 'sedan_beige'],
-      [25.5, 4.4, 'sedan_white'],
-      [32.0, 4.4, 'sedan_charcoal'],
-      [39.0, 4.4, 'sedan_white'],
-    ];
-    s24CurbCars.forEach(([u, v, variant], idx) => {
-      const pt = street24LocalToWorld(u, v);
-      const car = ctx.vehicles.createVehicle(variant);
-      car.name = `street24_alnoor_car_${idx + 1}`;
-      car.position.set(pt.x, 0.02, pt.z);
-      car.rotation.y = Math.PI / 2 - 0.26 + (v < 0 ? 0 : Math.PI);
-      layers.vehicles.add(car);
-    });
-
-    // Parked white HiAce vans along Street 24 curb outside Al Noor 2 & Dar Al Sahil (IMG_155703 & IMG_155706)
-    const s24HiAceVans: [number, number][] = [
-      [42.5, -4.4],
-      [49.5, -4.4],
-      [4.5, 4.4],
-    ];
-    s24HiAceVans.forEach(([u, v], idx) => {
-      const pt = street24LocalToWorld(u, v);
-      const van = ctx.vehicles.createHiAceVan();
-      van.name = `street24_alnoor_hiace_${idx + 1}`;
-      van.position.set(pt.x, 0.02, pt.z);
-      van.rotation.y = Math.PI / 2 - 0.26 + (v < 0 ? 0 : Math.PI);
-      layers.vehicles.add(van);
-    });
-    const innerParkTrees: [number, number, number][] = [
-      [60.5, 53.0, 1.45],
-      [63.5, 56.5, 1.25],
-      [58.5, 57.5, 1.3],
-      [146.5, -41.5, 1.45],
-      [151.0, -37.5, 1.35],
-      [143.0, -37.0, 1.25],
-    ];
-    innerParkTrees.forEach(([tx, tz, sc], idx) => {
-      const tree = ctx.furniture.createParkTree(sc);
-      tree.name = `inner_park_tree_${idx + 1}`;
-      tree.position.set(tx, 0, tz);
-      tree.rotation.y = idx * 0.9;
-      layers.foliage.add(tree);
-    });
-
-    // Street 35 Contextual Props, Perpendicularly Parked Cars & Corner Vehicles
+    // 4. Real 1:1 OSM Street 35 streetlamps, RTA meter & clean roadside parking bay cars
     const midP = sampleInnerStreetCenterline(0.62);
     const midRightX = -midP.tangentZ;
     const midRightZ = midP.tangentX;
-    const s35Meter = ctx.furniture.createRtaSolarMeter();
-    s35Meter.position.set(midP.x - midRightX * 10.2, 0.16, midP.z - midRightZ * 10.2);
-    s35Meter.rotation.y = Math.PI / 2;
-    layers.props.add(s35Meter);
+    const meterX = midP.x - midRightX * 6.8;
+    const meterZ = midP.z - midRightZ * 6.8;
+    if (isClearOfAllOsmRoads(meterX, meterZ, 0.5)) {
+      const s35Meter = ctx.furniture.createRtaSolarMeter();
+      s35Meter.position.set(meterX, 0.16, meterZ);
+      s35Meter.rotation.y = midP.angleY + Math.PI / 2;
+      layers.props.add(s35Meter);
+    }
 
     const bayP = sampleInnerStreetCenterline(0.45);
     const bayRightX = -bayP.tangentZ;
     const bayRightZ = bayP.tangentX;
-    const s35Rta = ctx.furniture.createRtaParkingPost();
-    s35Rta.position.set(bayP.x - bayRightX * 10.0, 0.16, bayP.z - bayRightZ * 10.0);
-    s35Rta.rotation.y = -Math.PI / 2;
-    layers.props.add(s35Rta);
+    const rtaX = bayP.x - bayRightX * 6.8;
+    const rtaZ = bayP.z - bayRightZ * 6.8;
+    if (isClearOfAllOsmRoads(rtaX, rtaZ, 0.5)) {
+      const s35Rta = ctx.furniture.createRtaParkingPost();
+      s35Rta.position.set(rtaX, 0.16, rtaZ);
+      s35Rta.rotation.y = bayP.angleY - Math.PI / 2;
+      layers.props.add(s35Rta);
+    }
 
-    const s35CornerSign = ctx.furniture.createStreet35Signpost();
-    s35CornerSign.position.set(85.5, 0.16, 76.2);
-    s35CornerSign.rotation.y = Math.PI;
-    layers.props.add(s35CornerSign);
-
-    [0.24, 0.56, 0.84].forEach((t, idx) => {
+    [0.18, 0.42, 0.66, 0.84].forEach((t, idx) => {
       const p = sampleInnerStreetCenterline(t);
       const rightX = -p.tangentZ;
       const rightZ = p.tangentX;
+      const lx = p.x + rightX * 6.2;
+      const lz = p.z + rightZ * 6.2;
+      if (!isClearOfAllOsmRoads(lx, lz, 0.45)) return;
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_s35_${idx + 1}`;
-      lamp.position.set(p.x + rightX * 6.2, 0.16, p.z + rightZ * 6.2);
+      lamp.position.set(lx, 0.16, lz);
       lamp.rotation.y = Math.atan2(-rightX, -rightZ) - Math.PI / 2;
       layers.props.add(lamp);
     });
 
     const s35BayCars: [number, 'suv_white' | 'sedan_white' | 'sedan_silver' | 'sedan_beige'][] = [
-      [0.27, 'sedan_silver'],
-      [0.32, 'sedan_white'],
-      [0.37, 'sedan_beige'],
-      [0.42, 'suv_white'],
-      [0.48, 'sedan_silver'],
-      [0.72, 'sedan_white'],
+      [0.32, 'sedan_silver'],
+      [0.42, 'sedan_white'],
+      [0.52, 'sedan_beige'],
+      [0.64, 'suv_white'],
     ];
     s35BayCars.forEach(([t, variant], idx) => {
       const p = sampleInnerStreetCenterline(t);
       const rightX = -p.tangentZ;
       const rightZ = p.tangentX;
+      const cx = p.x - rightX * 4.75;
+      const cz = p.z - rightZ * 4.75;
+      if (isPointNearAnyOsmRoad(cx, cz, 1.4, 'osm_118346174')) return;
       const car = ctx.vehicles.createVehicle(variant);
       car.name = `street35_parked_${idx + 1}`;
-      car.position.set(p.x - rightX * 7.2, 0.03, p.z - rightZ * 7.2);
-      car.rotation.y = p.angleY + Math.PI / 2;
+      car.position.set(cx, 0.04, cz);
+      car.rotation.y = p.angleY;
       layers.vehicles.add(car);
     });
 
-    const maroonSuv = ctx.vehicles.createVehicle('suv_maroon');
-    maroonSuv.name = 'street35_maroon_suv';
-    maroonSuv.position.set(71.5, 0.02, 76.6);
-    maroonSuv.rotation.y = Math.PI / 2;
-    layers.vehicles.add(maroonSuv);
-
-    const pickup = ctx.vehicles.createFlatbedPickup();
-    pickup.position.set(84.5, 0.02, 69.8);
-    pickup.rotation.y = Math.PI / 2;
-    layers.vehicles.add(pickup);
-
-    // Straight Street 26 East lamps (Al Hawai Twin Towers north curb & Family/Salma south curb)
-    const street26EastLamps: [number, number, number][] = [
-      [162.0, 59.2, -Math.PI / 2],
-      [194.0, 59.2, -Math.PI / 2],
-      [213.5, 59.2, -Math.PI / 2],
-      [178.0, 75.0, Math.PI / 2],
-      [210.0, 75.0, Math.PI / 2],
-    ];
-    street26EastLamps.forEach(([lx, lz, rotY], idx) => {
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_26east_${idx + 1}`;
-      lamp.position.set(lx, 0.16, lz);
-      lamp.rotation.y = rotY;
-      layers.props.add(lamp);
-    });
-
-    // Curved Amman St (D97) East median lamps
-    [0.2, 0.48, 0.74].forEach((t, idx) => {
+    // 5. Real 1:1 OSM Amman St (D97) East & Amman Service Rd streetlamps + roadside parking bay cars
+    [0.15, 0.38, 0.62, 0.84].forEach((t, idx) => {
       const p = sampleAmmanEastCurve(t);
-      const lamp = ctx.furniture.createDubaiStreetlamp();
-      lamp.name = `dubai_streetlamp_amman_east_${idx + 1}`;
-      lamp.position.set(p.x, 0.18, p.z);
-      lamp.rotation.y = p.angleY;
-      layers.props.add(lamp);
-    });
-
-    const carmelRta = ctx.furniture.createRtaParkingPost();
-    carmelRta.position.set(129.6, 0.16, 46.5);
-    carmelRta.rotation.y = Math.PI / 2;
-    layers.props.add(carmelRta);
-
-    // RTA Zone 241C post directly outside the arched Al Hawai Twin Towers portico
-    const hawaiRta = ctx.furniture.createRtaParkingPost();
-    hawaiRta.position.set(181.0, 0.16, 58.6);
-    hawaiRta.rotation.y = 0;
-    layers.props.add(hawaiRta);
-
-    // Parked vehicles along straight Street 26 East (Kallos, Al Zahed, Fit GYM, Family Building, Salma Tower)
-    const eastAveVehicles: [number, number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'suv_white' | 'suv_maroon', number][] = [
-      [156.5, 64.2, 'sedan_charcoal', Math.PI / 2],
-      [170.5, 64.2, 'sedan_white', Math.PI / 2],
-      [168.0, 71.8, 'suv_white', -Math.PI / 2],
-      [194.0, 71.8, 'sedan_silver', -Math.PI / 2],
-      [130.0, 72.2, 'sedan_white', Math.PI / 2],
-      [148.0, 72.2, 'suv_maroon', -Math.PI / 2],
-    ];
-    eastAveVehicles.forEach(([vx, vz, variant, rotY], idx) => {
-      const car = ctx.vehicles.createVehicle(variant);
-      car.name = `east_ave_vehicle_${idx + 1}`;
-      car.position.set(vx, 0.02, vz);
-      car.rotation.y = rotY;
-      layers.vehicles.add(car);
-    });
-
-    // White refrigerated delivery truck outside New West Zone Supermarket on the red SCHOOL zone
-    const wzTruck = ctx.vehicles.createFlatbedPickup();
-    wzTruck.name = 'west_zone_delivery_truck';
-    wzTruck.position.set(198.0, 0.02, 64.4);
-    wzTruck.rotation.y = Math.PI / 2;
-    layers.vehicles.add(wzTruck);
-
-    // White HiAce van parked beside Salma Tower & open sandy lot near 28 St East Loop
-    const salmaVan = ctx.vehicles.createHiAceVan();
-    salmaVan.name = 'salma_tower_hiace_van';
-    salmaVan.position.set(217.5, 0.02, 74.0);
-    salmaVan.rotation.y = -Math.PI / 2;
-    layers.vehicles.add(salmaVan);
-
-    // Continuous East-side Amman St Service Road roadside parking bay vehicles & divider streetlamps (matching Street View!)
-    const serviceRoadNorthCars: [number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'sedan_beige' | 'suv_white' | 'suv_maroon'][] = [
-      [0.64, 'sedan_white'],
-      [0.72, 'sedan_silver'],
-      [0.78, 'suv_white'],
-      [0.83, 'sedan_charcoal'],
-      [0.88, 'sedan_silver'],
-      [0.92, 'sedan_white'],
-      [0.96, 'sedan_beige'],
-    ];
-    serviceRoadNorthCars.forEach(([t, variant], idx) => {
-      const p = sampleWestZoneServiceCurve(t);
       const rx = -p.tangentZ;
       const rz = p.tangentX;
-      const car = ctx.vehicles.createVehicle(variant);
-      car.name = `amman_service_parked_n_${idx + 1}`;
-      car.position.set(p.x + rx * -8.1, 0.03, p.z + rz * -8.1);
-      car.rotation.y = p.angleY - Math.PI / 2 + 0.18;
-      layers.vehicles.add(car);
+      const lx = p.x + rx * 7.2;
+      const lz = p.z + rz * 7.2;
+      if (!isClearOfAllOsmRoads(lx, lz, 0.45)) return;
+      const lamp = ctx.furniture.createDubaiStreetlamp();
+      lamp.name = `dubai_streetlamp_amman_east_${idx + 1}`;
+      lamp.position.set(lx, 0.18, lz);
+      lamp.rotation.y = Math.atan2(-rx, -rz) - Math.PI / 2;
+      layers.props.add(lamp);
     });
 
     const serviceRoadSouthCars: [number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'suv_white' | 'suv_maroon'][] = [
-      [0.08, 'sedan_white'],
-      [0.18, 'sedan_charcoal'],
-      [0.32, 'suv_white'],
-      [0.44, 'sedan_silver'],
-      [0.60, 'suv_maroon'],
+      [0.12, 'sedan_white'],
+      [0.24, 'sedan_charcoal'],
+      [0.36, 'suv_white'],
+      [0.48, 'sedan_silver'],
+      [0.62, 'suv_maroon'],
       [0.74, 'sedan_white'],
     ];
     serviceRoadSouthCars.forEach(([t, variant], idx) => {
       const p = sampleAmmanServiceSouthCurve(t);
       const rx = -p.tangentZ;
       const rz = p.tangentX;
+      const cx = p.x - rx * 4.8;
+      const cz = p.z - rz * 4.8;
+      if (isPointNearAnyOsmRoad(cx, cz, 1.4, 'osm_118142826')) return;
       const car = ctx.vehicles.createVehicle(variant);
       car.name = `amman_service_parked_s_${idx + 1}`;
-      car.position.set(p.x + rx * -8.1, 0.03, p.z + rz * -8.1);
-      car.rotation.y = p.angleY - Math.PI / 2 + 0.18;
+      car.position.set(cx, 0.04, cz);
+      car.rotation.y = p.angleY;
       layers.vehicles.add(car);
     });
 
-    // White sedan driving straight south down the Amman St Service Road past Al Reem Building (matching image_71fc22b7.png!)
-    const drivingSedanP = sampleWestZoneServiceCurve(0.92);
-    const drivingRx = -drivingSedanP.tangentZ;
-    const drivingRz = drivingSedanP.tangentX;
-    const drivingCar = ctx.vehicles.createVehicle('sedan_white');
-    drivingCar.name = 'amman_service_driving_sedan';
-    drivingCar.position.set(drivingSedanP.x + drivingRx * 2.5, 0.03, drivingSedanP.z + drivingRz * 2.5);
-    drivingCar.rotation.y = drivingSedanP.angleY;
-    layers.vehicles.add(drivingCar);
-
-    // Streetlamps along the raised divider strip between Amman St Service Road parking bay and Main Amman St (D97)
     for (const [idx, p] of [
-      sampleWestZoneServiceCurve(0.62),
+      sampleWestZoneServiceCurve(0.25),
+      sampleWestZoneServiceCurve(0.55),
       sampleWestZoneServiceCurve(0.84),
-      sampleAmmanServiceSouthCurve(0.18),
-      sampleAmmanServiceSouthCurve(0.64),
+      sampleAmmanServiceSouthCurve(0.20),
+      sampleAmmanServiceSouthCurve(0.58),
     ].entries()) {
       const rx = -p.tangentZ;
       const rz = p.tangentX;
+      const lx = p.x - rx * 6.5;
+      const lz = p.z - rz * 6.5;
+      if (!isClearOfAllOsmRoads(lx, lz, 0.45)) continue;
       const lamp = ctx.furniture.createDubaiStreetlamp();
       lamp.name = `dubai_streetlamp_amman_service_${idx + 1}`;
-      lamp.position.set(p.x + rx * -12.2, 0.16, p.z + rz * -12.2);
-      lamp.rotation.y = p.angleY - Math.PI / 2;
+      lamp.position.set(lx, 0.16, lz);
+      lamp.rotation.y = Math.atan2(rx, rz) - Math.PI / 2;
       layers.props.add(lamp);
     }
+
+    // Paved Dubai interlocking-brick setback forecourts & parking bays around all true-meter buildings
+    buildDubaiSetbackForecourts(ctx, layers);
   }
 }

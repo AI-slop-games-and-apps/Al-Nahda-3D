@@ -3,46 +3,53 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, SceneLayerName, StreetAssetMeta } from '../../../core/types';
 import { addRoundedRectIsland } from '../../shared/JunctionFilletGeometry';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
 
 /**
  * RTA Paid Parking Oval Plaza & Stepped DEWA Electrical Substation
  * Located directly across the West Zone – Al Noor Service Road from New West Zone Supermarket & Al Gurg 212,
  * immediately NW of Al Reem Building (Oxygen Fitness Center · Lucky SPA · Grand Ustad Restaurant).
- *
- * Architectural layout details:
- * - World coordinates (248, 0, 2) -> ~25.2902°N, 55.3800°E in Dubai WGS84 projection.
- * - Hollow-ring outer interlocking brick sidewalk & curbstone framing a dark asphalt oval loop roadway.
- * - Central raised oval parking island with brick end noses, dark asphalt bay strip, crisp white angled
- *   stall markings, Dubai RTA Zone 241C Paid Parking signposts, green solar RTA parking meter, and parked cars.
- * - Cleanly curbed paved access lane & raised brick island hosting the stepped two-block beige concrete
- *   DEWA electrical substation (louvered vent panels, red warning plaques, bronze trash bin, shade pergola,
- *   and mature shade trees) directly in front of Al Reem Building.
  */
+const LEGACY_DEWA_X = 263.5;
+const LEGACY_DEWA_Z = 88.0;
+const DEWA_1TO1 = legacyToRealXZ(LEGACY_DEWA_X, LEGACY_DEWA_Z);
 export const DEWA_AL_REEM_WORLD = {
-  x: 263.5,
-  z: 88.0,
+  x: DEWA_1TO1.x,
+  z: DEWA_1TO1.z,
 } as const;
 
-const OVAL_ORIGIN_X = 255.0;
-const OVAL_ORIGIN_Z = 41.0;
+const OVAL_ORIGIN_1TO1 = legacyToRealXZ(255.0, 41.0);
+const OVAL_ORIGIN_X = OVAL_ORIGIN_1TO1.x;
+const OVAL_ORIGIN_Z = OVAL_ORIGIN_1TO1.z;
+
+const RTA_BASE_META = transformAssetMetaTo1to1({
+  id: 'rta_paid_parking_plaza',
+  name: 'RTA Paid Parking Oval & Al Reem DEWA Forecourt',
+  godotSlug: 'rta_paid_parking_plaza',
+  street: 'street2',
+  category: 'infrastructure',
+  summary:
+    'Compact oval Dubai RTA Paid Parking loop inside the Amman St Service Road / West Zone pocket, plus the paved Al Reem Building front parking forecourt, stepped two-block DEWA electrical substation, shade trees, and curbed delivery-bike bay outside Lucky SPA, Oxygen Fitness, and Ustad Hotel.',
+  position: { x: 255.0, y: 0, z: 41.0 },
+  rotationY: 0,
+  bounds: { x: 20, y: 4.5, z: 24 },
+  focusCamera: { x: 292.5, y: 3.4, z: 42.0 },
+  focusTarget: { x: 263.5, y: 2.2, z: 88.0 },
+});
 
 export class RtaPaidParkingPlazaAsset extends BaseBuilding {
   readonly layer: SceneLayerName = 'infrastructure';
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'rta_paid_parking_plaza',
-    name: 'RTA Paid Parking Oval & Al Reem DEWA Forecourt',
-    godotSlug: 'rta_paid_parking_plaza',
-    street: 'street2',
-    category: 'infrastructure',
-    summary:
-      'Compact oval Dubai RTA Paid Parking loop inside the Amman St Service Road / West Zone pocket, plus the paved Al Reem Building front parking forecourt, stepped two-block DEWA electrical substation, shade trees, and curbed delivery-bike bay outside Lucky SPA, Oxygen Fitness, and Ustad Hotel.',
+    ...RTA_BASE_META,
     position: { x: OVAL_ORIGIN_X, y: 0, z: OVAL_ORIGIN_Z },
     rotationY: 0,
-    bounds: { x: 20, y: 4.5, z: 24 },
-    focusCamera: { x: 292.5, y: 3.4, z: 42.0 },
-    focusTarget: { x: 263.5, y: 2.2, z: 88.0 },
   };
 
   /**
@@ -318,32 +325,44 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     });
 
     // ==================== PART B: AL REEM BUILDING FRONT PARKING FORECOURT & DEWA SUBSTATION ====================
-    // Directly north of Al Reem Building's Lucky SPA / Oxygen Fitness / Ustad facade (world x = 239..286, z = 74.3..95.0),
-    // preserved at exact world coordinates relative to OVAL_ORIGIN_X/Z.
+    // Anchored directly to the true 1:1 DEWA / Al Reem forecourt coordinate so the parking lot,
+    // interlocking brick sidewalk, DEWA substation, cars, and trees stay glued to Al Reem Building.
     const ox = OVAL_ORIGIN_X;
     const oz = OVAL_ORIGIN_Z;
-    const forecourtCenterX = 262.5 - ox;
-    const forecourtCenterZ = 84.8 - oz;
-    this.addBox(ctx, group, 47.0, 0.036, 20.6, mats.asphalt, forecourtCenterX, 0.014, forecourtCenterZ, false);
+    const dx = LEGACY_DEWA_X;
+    const dz = LEGACY_DEWA_Z;
 
-    // Interlocking brick pedestrian promenade directly along Al Reem's Lucky SPA / Oxygen Fitness / Ustad storefronts (world z = 92.2..95.0)
-    this.addBox(ctx, group, 38.0, 0.16, 2.8, mats.brickSidewalk, 259.0 - ox, 0.08, 93.6 - oz, false);
-    this.addBox(ctx, group, 38.0, 0.18, 0.24, mats.curbstone, 259.0 - ox, 0.09, 92.2 - oz, false);
+    const alReemForecourt = new THREE.Group();
+    alReemForecourt.position.set(DEWA_AL_REEM_WORLD.x - ox, 0, DEWA_AL_REEM_WORLD.z - oz);
+    alReemForecourt.rotation.y = legacyToRealAngleY(LEGACY_DEWA_X, LEGACY_DEWA_Z, 0);
+    group.add(alReemForecourt);
+
+    this.addBox(ctx, alReemForecourt, 47.0, 0.036, 20.6, mats.asphalt, 262.5 - dx, 0.014, 84.8 - dz, false);
+
+    // Interlocking brick pedestrian promenade directly along Al Reem's Lucky SPA / Oxygen Fitness / Ustad storefronts
+    this.addBox(ctx, alReemForecourt, 38.0, 0.16, 2.8, mats.brickSidewalk, 259.0 - dx, 0.08, 93.6 - dz, false);
+    this.addBox(ctx, alReemForecourt, 38.0, 0.18, 0.24, mats.curbstone, 259.0 - dx, 0.09, 92.2 - dz, false);
 
     // White parking stall lines along the Al Reem front parking forecourt
     for (let wx = 244.0; wx <= 278.0; wx += 3.1) {
       if (wx >= 258.5 && wx <= 268.5) continue; // Keep DEWA substation island clear
-      this.addBox(ctx, group, 0.15, 0.015, 4.4, mats.roadMarkingWhite, wx - ox, 0.036, 89.2 - oz, false);
-    }
-    // Foreground angled white stalls along the right-hand curb approaching Al Reem from the Service Road
-    for (let wz = 50.0; wz <= 60.0; wz += 2.8) {
-      this.addBox(ctx, group, 3.8, 0.015, 0.15, mats.roadMarkingWhite, 280.0 - ox, 0.038, wz - oz, false, -0.32);
+      this.addBox(ctx, alReemForecourt, 0.15, 0.015, 4.4, mats.roadMarkingWhite, wx - dx, 0.036, 89.2 - dz, false);
     }
 
-    // Curbed Interlocking-Brick Angled Forecourt Nose on the foreground right edge of the Service Road
-    addRoundedRectIsland(group, ownedGeos, {
-      cx: 277.8 - ox,
-      cz: 58.6 - oz,
+    // Foreground angled white stalls & curbed interlocking-brick nose along the Service Road approach
+    const noseWorld = legacyToRealXZ(277.8, 58.6);
+    const noseGroup = new THREE.Group();
+    noseGroup.position.set(noseWorld.x - ox, 0, noseWorld.z - oz);
+    noseGroup.rotation.y = legacyToRealAngleY(277.8, 58.6, 0);
+    group.add(noseGroup);
+
+    for (let wz = 50.0; wz <= 60.0; wz += 2.8) {
+      this.addBox(ctx, noseGroup, 3.8, 0.015, 0.15, mats.roadMarkingWhite, 280.0 - 277.8, 0.038, wz - 58.6, false, -0.32);
+    }
+
+    addRoundedRectIsland(noseGroup, ownedGeos, {
+      cx: 0,
+      cz: 0,
       width: 4.8,
       depth: 10.2,
       cornerRadius: 1.4,
@@ -356,14 +375,14 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     trackOwned();
 
     // 3 Parked Delivery Motorcycles with signature yellow Noon delivery boxes + RTA sign right beside the brick nose!
-    this.addDeliveryBike(ctx, group, 279.8 - ox, 55.2 - oz, -1.15);
-    this.addDeliveryBike(ctx, group, 280.2 - ox, 56.9 - oz, -1.05);
-    this.addDeliveryBike(ctx, group, 280.5 - ox, 58.6 - oz, -0.95);
+    this.addDeliveryBike(ctx, noseGroup, 279.8 - 277.8, 55.2 - 58.6, -1.15);
+    this.addDeliveryBike(ctx, noseGroup, 280.2 - 277.8, 56.9 - 58.6, -1.05);
+    this.addDeliveryBike(ctx, noseGroup, 280.5 - 277.8, 58.6 - 58.6, -0.95);
 
     const noseRta = ctx.furniture.createRtaParkingPost();
-    noseRta.position.set(278.6 - ox, 0.16, 61.5 - oz);
+    noseRta.position.set(278.6 - 277.8, 0.16, 61.5 - 58.6);
     noseRta.rotation.y = Math.PI;
-    group.add(noseRta);
+    noseGroup.add(noseRta);
 
     // Parked cars in the Al Reem front parking forecourt (white & dark sedans near DEWA + outside Ustad Hotel)
     const forecourtCars: [
@@ -381,14 +400,14 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     forecourtCars.forEach(([wx, wz, rotY, variant], idx) => {
       const car = ctx.vehicles.createVehicle(variant);
       car.name = `al_reem_forecourt_car_${idx + 1}`;
-      car.position.set(wx - ox, 0.036, wz - oz);
+      car.position.set(wx - dx, 0.036, wz - dz);
       car.rotation.y = rotY;
-      group.add(car);
+      alReemForecourt.add(car);
     });
 
-    // Stepped Two-Block Cream/Beige Concrete DEWA Electrical Substation directly outside Lucky SPA (world 263.5, 88.0)
+    // Stepped Two-Block Cream/Beige Concrete DEWA Electrical Substation directly outside Lucky SPA
     const subGroup = new THREE.Group();
-    subGroup.position.set(DEWA_AL_REEM_WORLD.x - ox, 0, DEWA_AL_REEM_WORLD.z - oz);
+    subGroup.position.set(0, 0, 0);
     subGroup.rotation.y = 0;
 
     this.addBox(ctx, subGroup, 9.4, 0.2, 5.2, mats.curbstone, 0, 0.1, 0, false);
@@ -412,15 +431,15 @@ export class RtaPaidParkingPlazaAsset extends BaseBuilding {
     this.addCylinder(ctx, subGroup, 0.24, 0.22, 0.96, mats.p531BrownStone, -4.1, 0.7, -1.75, 12);
     this.addCylinder(ctx, subGroup, 0.26, 0.26, 0.1, mats.darkSteel, -4.1, 1.2, -1.75, 12, false);
 
-    group.add(subGroup);
+    alReemForecourt.add(subGroup);
 
     // Mature Green Shade Trees framing the Pak Darbar / Lucky SPA corner right beside DEWA
     const tree1 = ctx.furniture.createParkTree(1.65);
-    tree1.position.set(275.5 - ox, 0.08, 91.5 - oz);
-    group.add(tree1);
+    tree1.position.set(275.5 - dx, 0.08, 91.5 - dz);
+    alReemForecourt.add(tree1);
 
     const tree2 = ctx.furniture.createParkTree(1.45);
-    tree2.position.set(279.8 - ox, 0.08, 94.0 - oz);
-    group.add(tree2);
+    tree2.position.set(279.8 - dx, 0.08, 94.0 - dz);
+    alReemForecourt.add(tree2);
   }
 }

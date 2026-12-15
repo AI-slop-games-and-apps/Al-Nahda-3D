@@ -2,18 +2,22 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
+
+const AHLI_1TO1_POS = legacyToRealXZ(272.2, 141.4);
+const AHLI_1TO1_ROT = legacyToRealAngleY(272.2, 141.4, 0.085);
 
 /**
  * Pure Node-safe placement & massing specification for Ahli House C — Twin Spire Blue-Glass Towers
  * (SAVA Supermarket · Chicking) directly south of Shadab Tower along Amman St Service Road (D97).
- *
- * Mirror-symmetric twin 12-story alabaster-white towers separated by a clean 2.4m vertical sky slot
- * above a continuous shared ground-floor SAVA / Chicking retail podium. Each twin features an inner
- * curved cobalt-blue glass cylinder bay crowned with a pointed faceted blue-glass conical spire & finial.
  */
 export const AHLI_HOUSE_C_SPEC = {
-  position: { x: 272.2, y: 0, z: 141.4 },
-  rotationY: 0.085,
+  position: { x: AHLI_1TO1_POS.x, y: 0, z: AHLI_1TO1_POS.z },
+  rotationY: AHLI_1TO1_ROT,
   depthX: 25.0,
   widthZ: 20.8,
   podiumH: 5.4,
@@ -40,28 +44,32 @@ export function getAhliHouseCWorldAABB(): BuildingCollider {
   };
 }
 
+const AHLI_META_1TO1 = transformAssetMetaTo1to1({
+  id: 'ahli_house_c_sava',
+  name: 'Ahli House C Twin Spire Towers (SAVA · Chicking)',
+  godotSlug: 'ahli_house_c_sava',
+  street: 'street2',
+  category: 'building',
+  summary:
+    'Mirror-symmetric pair of 12-story alabaster-white and cobalt-blue glass towers on Amman St (D97) featuring curved blue-glass spire bays topped with pointed conical glass domes & needle finials, cobalt-blue balcony balustrades, and a shared SAVA Supermarket & Chicking podium.',
+  position: { x: 272.2, y: 0, z: 141.4 },
+  rotationY: 0.085,
+  bounds: { x: 27.5, y: 50.5, z: 21.4 },
+  focusCamera: { x: 325.0, y: 10.0, z: 141.0 },
+  focusTarget: { x: 274.0, y: 22.0, z: 141.4 },
+});
+
 /**
  * Ahli House C — Twin Spire Blue-Glass Towers (SAVA Hypermarket · Chicking)
- * Iconic mirror-symmetric pair of 12-story alabaster-white and cobalt-blue glass towers
- * on Amman St (D97), crowned by twin pointed conical glass spires with metallic ribs and finials
- * above a continuous tan/yellow/blue SAVA supermarket and red Chicking retail podium.
  */
 export class AhliHouseCTwinTowersBuilding extends BaseBuilding {
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'ahli_house_c_sava',
-    name: 'Ahli House C Twin Spire Towers (SAVA · Chicking)',
-    godotSlug: 'ahli_house_c_sava',
-    street: 'street2',
-    category: 'building',
-    summary:
-      'Mirror-symmetric pair of 12-story alabaster-white and cobalt-blue glass towers on Amman St (D97) featuring curved blue-glass spire bays topped with pointed conical glass domes & needle finials, cobalt-blue balcony balustrades, and a shared SAVA Supermarket & Chicking podium.',
+    ...AHLI_META_1TO1,
     position: { ...AHLI_HOUSE_C_SPEC.position },
     rotationY: AHLI_HOUSE_C_SPEC.rotationY,
-    bounds: { x: 27.5, y: 50.5, z: 21.4 },
-    focusCamera: { x: 325.0, y: 10.0, z: 141.0 },
-    focusTarget: { x: 274.0, y: 22.0, z: 141.4 },
   };
 
   override getColliders(): BuildingCollider[] {

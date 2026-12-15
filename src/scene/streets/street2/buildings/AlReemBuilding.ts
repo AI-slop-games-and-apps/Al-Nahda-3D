@@ -2,22 +2,22 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
+
+const AL_REEM_1TO1_POS = legacyToRealXZ(257.0, 105.0);
+const AL_REEM_1TO1_ROT = legacyToRealAngleY(257.0, 105.0, -Math.PI / 2);
 
 /**
  * Pure Node-safe placement & architectural geometry specification for Al Reem Building
  * (Pak Darbar Restaurant · Sangeetha Restaurant · Lucky SPA · Oxygen Fitness · Ustad Hotel).
- *
- * Local coordinate convention (before world `rotationY = -Math.PI / 2`, which maps
- * local `-Z` -> world `+X` facing Amman St Service Road, local `-X` -> world `-Z` facing Street 26 & DEWA parking forecourt,
- * local `+Z` -> world `-X` facing 28 St East Loop / Salma Tower, and local `+X` -> world `+Z` facing 32 St Inner):
- * - `-X`: Street 26 & DEWA Substation parking forecourt frontage (Lucky SPA · courtyard notch · Oxygen Fitness · Ustad Hotel)
- * - `+X`: Straight Sangeetha Restaurant side wall facing south toward 32 St Inner
- * - `-Z`: 12-story semicircular cylindrical drum sweeping around Pak Darbar Restaurant overlooking Amman St Service Road & D97
- * - `+Z`: Long flat sunlit cream-ivory Ustad Hotel end wall facing 28 St East Loop & Salma Tower
  */
 export const AL_REEM_WORLD = {
-  position: { x: 257.0, y: 0, z: 105.0 },
-  rotationY: -Math.PI / 2,
+  position: { x: AL_REEM_1TO1_POS.x, y: 0, z: AL_REEM_1TO1_POS.z },
+  rotationY: AL_REEM_1TO1_ROT,
 } as const;
 
 export const AL_REEM_PLAN = {
@@ -108,22 +108,29 @@ export function buildAlReemFootprintPolygon(arcSegments = 24): { x: number; z: n
  *   Ustad Hotel wing (single plum vertical strip, dark rooftop pergola, pointy corner flare, and sunlit flat cream-ivory end wall).
  * - Stepped 7-story Sangeetha Restaurant side balcony block along the straight south elevation.
  */
+const AL_REEM_META_1TO1 = transformAssetMetaTo1to1({
+  id: 'al_reem_building',
+  name: 'Al Reem Building (Pak Darbar · Lucky SPA · Oxygen Fitness · Ustad)',
+  godotSlug: 'al_reem_building',
+  street: 'street2',
+  category: 'building',
+  summary:
+    '12-story warm sand-beige and plum-burgundy landmark on the Amman St Service Road & Street 26 corner, featuring a sweeping semicircular cylindrical drum over Pak Darbar Restaurant, curved emerald-teal glass ribbon, terracotta tile eaves, recessed courtyard notch, shorter 9-story Oxygen Fitness / Ustad Hotel wing, Sangeetha Restaurant, and open front parking forecourt.',
+  position: { x: 257.0, y: 0, z: 105.0 },
+  rotationY: -Math.PI / 2,
+  bounds: { x: 38, y: 46, z: 26 },
+  focusCamera: { x: 285.8, y: 3.1, z: 39.5 },
+  focusTarget: { x: 274.5, y: 14.5, z: 102.0 },
+});
+
 export class AlReemBuilding extends BaseBuilding {
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'al_reem_building',
-    name: 'Al Reem Building (Pak Darbar · Lucky SPA · Oxygen Fitness · Ustad)',
-    godotSlug: 'al_reem_building',
-    street: 'street2',
-    category: 'building',
-    summary:
-      '12-story warm sand-beige and plum-burgundy landmark on the Amman St Service Road & Street 26 corner, featuring a sweeping semicircular cylindrical drum over Pak Darbar Restaurant, curved emerald-teal glass ribbon, terracotta tile eaves, recessed courtyard notch, shorter 9-story Oxygen Fitness / Ustad Hotel wing, Sangeetha Restaurant, and open front parking forecourt.',
+    ...AL_REEM_META_1TO1,
     position: { ...AL_REEM_WORLD.position },
     rotationY: AL_REEM_WORLD.rotationY,
-    bounds: { x: 38, y: 46, z: 26 },
-    focusCamera: { x: 285.8, y: 3.1, z: 39.5 },
-    focusTarget: { x: 274.5, y: 14.5, z: 102.0 },
   };
 
   override getColliders(): BuildingCollider[] {

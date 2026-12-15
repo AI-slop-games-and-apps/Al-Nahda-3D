@@ -13,6 +13,11 @@ import type {
 import type { VehicleVariant } from '../../kits/VehicleFactory';
 import { sampleStreet19ACenterline } from './centerline';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  realToLegacyXZ,
+} from '../../editor/alNahdaScaleTransform';
 import { AlMadinaSupermarketBuilding } from './buildings/AlMadinaSupermarketBuilding';
 import { AlManaraResidenceBuilding } from './buildings/AlManaraResidenceBuilding';
 import { ParkViewRestaurantBuilding } from './buildings/ParkViewRestaurantBuilding';
@@ -193,7 +198,7 @@ export class Street19AModule extends BaseStreetModule {
 
   getWalkerSpawn(): WalkerSpawn {
     // Center of 19A St East interlocking-brick promenade sidewalk (roadHalfWidth=10.0, sidewalk=4.6)
-    const p = sampleStreet19ACenterline(0.32);
+    const p = sampleStreet19ACenterline(0.38);
     const rx = -p.tangentZ;
     const rz = p.tangentX;
     return {
@@ -204,8 +209,9 @@ export class Street19AModule extends BaseStreetModule {
     };
   }
 
-  containsWalkPoint(x: number, _z: number): boolean {
-    return x < -90;
+  containsWalkPoint(x: number, z: number): boolean {
+    const p = realToLegacyXZ(x, z);
+    return p.x < -90;
   }
 
   buildModularAssets(ctx: SceneBuildContext, registerAsset: AssetRegistrar): void {
@@ -336,10 +342,11 @@ export class Street19AModule extends BaseStreetModule {
       [-69.0, -22.6, 'suv_white'],
     ];
     lotCars.forEach(([lx, lz, variant], idx) => {
+      const p = legacyToRealXZ(lx, lz);
       const car = ctx.vehicles.createVehicle(variant);
       car.name = `street19a_gravel_lot_car_${idx + 1}`;
-      car.position.set(lx, 0.11, lz);
-      car.rotation.y = Math.PI / 2 - 0.12;
+      car.position.set(p.x, 0.11, p.z);
+      car.rotation.y = legacyToRealAngleY(lx, lz, Math.PI / 2 - 0.12);
       group.add(car);
     });
 
@@ -380,10 +387,11 @@ export class Street19AModule extends BaseStreetModule {
       [-107.8, 281.0, 'sedan_white', -0.45],
     ];
     southVehicles.forEach(([vx, vz, variant, rotY], idx) => {
+      const p = legacyToRealXZ(vx, vz);
       const car = ctx.vehicles.createVehicle(variant);
       car.name = `street19a_south_vehicle_${idx + 1}`;
-      car.position.set(vx, 0.025, vz);
-      car.rotation.y = rotY;
+      car.position.set(p.x, 0.025, p.z);
+      car.rotation.y = legacyToRealAngleY(vx, vz, rotY);
       group.add(car);
     });
 
@@ -394,9 +402,11 @@ export class Street19AModule extends BaseStreetModule {
       [265, 18, 22, 28, mats.p531TaupeStucco],
     ];
     westSouthBlocks.forEach(([bz, bw, bd, bh, bodyMat], idx) => {
+      const p = legacyToRealXZ(-140.5, bz);
       const blk = new THREE.Group();
       blk.name = `street19a_west_south_block_${idx + 1}`;
-      blk.position.set(-140.5, 0, bz);
+      blk.position.set(p.x, 0, p.z);
+      blk.rotation.y = legacyToRealAngleY(-140.5, bz, 0);
       blk.add(makePooledBox(ctx, bw, bh, bd, bodyMat, 0, bh / 2, 0));
       blk.add(makePooledBox(ctx, bw + 0.4, 0.75, bd + 0.4, mats.alNoorWhiteCladding, 0, bh + 0.38, 0));
       const floors = Math.floor((bh - 4) / 3.1);

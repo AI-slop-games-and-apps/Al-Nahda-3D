@@ -5,6 +5,11 @@ import { street24LocalToWorld } from '../streets/street24/centerline';
 import { sampleNestoFrontWestPerimeter } from '../streets/street24/buildings/NestoHypermarketBuilding';
 import { SURFACE_ELEVATION, SURFACE_Y_INDEX } from '../streets/shared/SurfaceLayering';
 import { clusterLampLuminaires } from './NightLightingConfig';
+import {
+  STREET24_1TO1_FRAME,
+  legacyS24UToRealU,
+  legacyToRealXZ,
+} from '../editor/alNahdaScaleTransform';
 
 export interface NightscapeAtmosphereHandle {
   group: THREE.Group;
@@ -172,16 +177,17 @@ export function buildNightscapeAtmosphere(
     });
   }
 
-  // Extra warm orange-sodium Amman St highway wash directly in front of Nesto & Tiger Tower (Photo 1 bottom right!)
+  // Extra warm orange-sodium Amman St highway wash directly in front of Nesto & Tiger Tower
+  const sodiumV = STREET24_1TO1_FRAME.serviceRoadV - 14.0;
   for (const sx of [-268, -238, -206, -172, -135, -90, -40, 20, 85, 150]) {
-    const pt = street24LocalToWorld(sx, -54);
+    const pt = street24LocalToWorld(legacyS24UToRealU(sx, -54), sodiumV);
     poolPlacements.push({
       x: pt.x,
       y: poolBaseY,
       z: pt.z,
-      radiusX: 24,
-      radiusZ: 17,
-      rotY: -0.26,
+      radiusX: 34,
+      radiusZ: 24,
+      rotY: STREET24_1TO1_FRAME.angleRad,
       color: 0xff9b3d,
     });
   }
@@ -417,8 +423,18 @@ export function buildNightscapeAtmosphere(
 
   // 7. Strategic Non-Shadow Hero PointLights for Genuine 3D Night Specular & Warm Podium Wash
   // Kept to 6 lightweight lights so fragment shader cost stays fast on both GPU & SwiftShader.
-  const s24NestoLightPos = street24LocalToWorld(-224, -46);
-  const s24TigerLightPos = street24LocalToWorld(-170, -40);
+  const s24NestoLightPos = street24LocalToWorld(
+    legacyS24UToRealU(-224, -46),
+    STREET24_1TO1_FRAME.serviceRoadV,
+  );
+  const s24TigerLightPos = street24LocalToWorld(
+    legacyS24UToRealU(-170, -40),
+    STREET24_1TO1_FRAME.serviceRoadV + 6.0,
+  );
+  const s33LightPos = legacyToRealXZ(0, -8);
+  const s35LightPos = legacyToRealXZ(76, 12);
+  const s26LightPos = legacyToRealXZ(170, 54);
+  const s19aLightPos = legacyToRealXZ(-115, 32);
   const heroLights: readonly {
     x: number;
     y: number;
@@ -427,18 +443,18 @@ export function buildNightscapeAtmosphere(
     intensity: number;
     distance: number;
   }[] = [
-    // Warm orange-amber Amman St & Nesto Hypermarket frontage wash (Photo 1 bottom right)
-    { x: s24NestoLightPos.x, y: 12, z: s24NestoLightPos.z, color: 0xff9f40, intensity: 680, distance: 135 },
-    // Tiger Tower / 19A St Roundabout crisp retail + streetlamp wash (Photo 2 center)
-    { x: s24TigerLightPos.x, y: 12, z: s24TigerLightPos.z, color: 0xffe4b8, intensity: 560, distance: 125 },
+    // Warm orange-amber Amman St & Nesto Hypermarket frontage wash
+    { x: s24NestoLightPos.x, y: 12, z: s24NestoLightPos.z, color: 0xff9f40, intensity: 760, distance: 210 },
+    // Tiger Tower / 19A St Roundabout crisp retail + streetlamp wash
+    { x: s24TigerLightPos.x, y: 12, z: s24TigerLightPos.z, color: 0xffe4b8, intensity: 640, distance: 195 },
     // Street 33 Al Gurg / Damas / Trio retail corridor
-    { x: 0, y: 11, z: -8, color: 0xffe6bd, intensity: 520, distance: 120 },
+    { x: s33LightPos.x, y: 11, z: s33LightPos.z, color: 0xffe6bd, intensity: 600, distance: 190 },
     // Street 35 / Al Noor 2 / Carmel School corridor
-    { x: 76, y: 11, z: 12, color: 0xffdfa8, intensity: 480, distance: 120 },
+    { x: s35LightPos.x, y: 11, z: s35LightPos.z, color: 0xffdfa8, intensity: 560, distance: 190 },
     // Street 26 / Al Hawai / West Zone retail strip
-    { x: 170, y: 11, z: 54, color: 0xffe2b0, intensity: 520, distance: 125 },
+    { x: s26LightPos.x, y: 11, z: s26LightPos.z, color: 0xffe2b0, intensity: 600, distance: 195 },
     // 19A St Mid Landscaped Roundabout & Community Park
-    { x: -115, y: 11, z: 32, color: 0xffbc6e, intensity: 520, distance: 125 },
+    { x: s19aLightPos.x, y: 11, z: s19aLightPos.z, color: 0xffbc6e, intensity: 600, distance: 195 },
   ];
 
   for (const cfg of heroLights) {

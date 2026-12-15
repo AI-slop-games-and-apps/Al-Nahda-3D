@@ -1,44 +1,24 @@
 import type { RoadSample } from '../../core/types';
+import { getOsmWayWorldPoints, samplePolyline } from '../shared/OsmAlNahdaRoadSpec';
+
+/** Exact 1:1 GPS OpenStreetMap Street 31 centerline (way 118346167, North->South from Street 24 to Street 26). */
+const OSM_STREET31_POINTS = getOsmWayWorldPoints(118346167, false);
+
+const s0 = samplePolyline(OSM_STREET31_POINTS, 0);
+const s1 = samplePolyline(OSM_STREET31_POINTS, 0.33);
+const s2 = samplePolyline(OSM_STREET31_POINTS, 0.67);
+const s3 = samplePolyline(OSM_STREET31_POINTS, 1);
+
+export const STREET31_BEZIER_1TO1 = {
+  p0: { x: s0.x, z: s0.z },
+  p1: { x: s1.x, z: s1.z },
+  p2: { x: s2.x, z: s2.z },
+  p3: { x: s3.x, z: s3.z },
+};
 
 /**
- * Samples Street 31 (Behind Hilly Tower, Jawaher & Trio 2):
- * Runs continuously South from Street 24 mouth (-45.5, -84.2) between Mashrabiya (P527) & C-Corner,
- * curving smoothly past Al Wasl P526, Al Nahda P531, Hassani 16, Al Wasl P557 & Ahmad Building N2
- * down to the Street 26 T-junction (-68.5, 68.0) dead-ahead of Star Residence.
+ * Samples Street 31 (Behind Hilly Tower, Jawaher & Trio 2) directly along real 1:1 GPS OSM way 118346167.
  */
 export function sampleStreet31Centerline(t: number): RoadSample {
-  const u = Math.max(0, Math.min(1, t));
-  const p0 = { x: -45.5, z: -84.2 };
-  const p1 = { x: -56.0, z: -45.0 };
-  const p2 = { x: -68.5, z: 10.0 };
-  const p3 = { x: -68.5, z: 68.0 };
-
-  const evalPt = (s: number) => {
-    const inv = 1 - s;
-    const x =
-      inv * inv * inv * p0.x +
-      3 * inv * inv * s * p1.x +
-      3 * inv * s * s * p2.x +
-      s * s * s * p3.x;
-    const z =
-      inv * inv * inv * p0.z +
-      3 * inv * inv * s * p1.z +
-      3 * inv * s * s * p2.z +
-      s * s * s * p3.z;
-    return { x, z };
-  };
-
-  const cur = evalPt(u);
-  const prev = evalPt(Math.max(0, u - 0.002));
-  const next = evalPt(Math.min(1, u + 0.002));
-  const dx = next.x - prev.x;
-  const dz = next.z - prev.z;
-  const len = Math.hypot(dx, dz) || 1;
-  return {
-    x: cur.x,
-    z: cur.z,
-    tangentX: dx / len,
-    tangentZ: dz / len,
-    angleY: Math.atan2(dx / len, dz / len),
-  };
+  return samplePolyline(OSM_STREET31_POINTS, t);
 }

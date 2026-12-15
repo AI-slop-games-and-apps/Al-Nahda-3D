@@ -1,11 +1,30 @@
 import type { RoadSample, StreetAssetMeta } from '../core/types';
 import { DEFAULT_GEO_ORIGIN, type GeoOrigin } from './geoProjection';
+import { OSM_AL_NAHDA_ROUNDABOUTS } from '../streets/shared/OsmAlNahdaRoadSpec';
+import {
+  STREET24_1TO1_FRAME,
+  legacyS24UToRealU,
+  legacyToRealBezier,
+  legacyToRealXZ,
+} from './alNahdaScaleTransform';
 import { sampleStreetCenterline } from '../streets/street1/centerline';
+import {
+  AMMAN_EAST_BEZIER_1TO1,
+  AMMAN_SERVICE_SOUTH_BEZIER_1TO1,
+  EAST_STREET_BEZIER_1TO1,
+  INNER_STREET_BEZIER_1TO1,
+  STREET26_1TO1_Z,
+  WESTZONE_BRANCH_BEZIER_1TO1,
+  WESTZONE_SERVICE_BEZIER_1TO1,
+} from '../streets/street2/centerline';
+import { STREET31_BEZIER_1TO1 } from '../streets/street31/centerline';
+import { STREET19A_BEZIER_1TO1 } from '../streets/street19a/centerline';
 import { street24LocalToWorld, worldToStreet24Local } from '../streets/street24/centerline';
 import {
   DISTRICT_ROUNDABOUTS,
   NEIGHBORHOOD_GRID_CORRIDORS,
   OSM_CURVED_CONNECTORS,
+  ROUNDABOUT_19A_25ST,
   S115_INTERCHANGE_WORLD,
   STREET24_ASPHALT_SPAN,
   STREET24_NW_LOOP_CORRIDORS,
@@ -218,7 +237,7 @@ export type SelectedRoadTarget =
   | { kind: 'roundabout'; id: string };
 
 export const EDITOR_STORAGE_KEY_PREFIX = 'al_nahda_3d_editor_state';
-export const EDITOR_STORAGE_KEY = `${EDITOR_STORAGE_KEY_PREFIX}_v9`;
+export const EDITOR_STORAGE_KEY = `${EDITOR_STORAGE_KEY_PREFIX}_v11`;
 
 /**
  * Deletes every Al Nahda 3D editor state key saved in browser storage (current & legacy versions)
@@ -260,14 +279,20 @@ export const STRAIGHT_STRIP_IDS: readonly EditableSidewalkStripId[] = [
 ];
 
 export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, EditableCurvedRoadSpec> {
+  const s33 = legacyToRealBezier(
+    { x: 0.0, z: 71.5 },
+    { x: -5.2, z: 16.0 },
+    { x: 2.5, z: -26.0 },
+    { x: 16.4, z: -70.5 },
+  );
   return {
     amman_east: {
       id: 'amman_east',
       label: 'Amman St (D97) East Curve',
-      p0: { x: 158.5, z: -108.8 },
-      p1: { x: 218.0, z: -93.0 },
-      p2: { x: 298.0, z: -14.0 },
-      p3: { x: 324.0, z: 98.0 },
+      p0: { ...AMMAN_EAST_BEZIER_1TO1.p0 },
+      p1: { ...AMMAN_EAST_BEZIER_1TO1.p1 },
+      p2: { ...AMMAN_EAST_BEZIER_1TO1.p2 },
+      p3: { ...AMMAN_EAST_BEZIER_1TO1.p3 },
       elevationY: 0,
       roadHalfWidth: 10.0,
       leftSidewalkWidth: 0,
@@ -276,10 +301,10 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     westzone_service: {
       id: 'westzone_service',
       label: 'Amman St Service Road (Curve)',
-      p0: { x: 150.8, z: -79.82 },
-      p1: { x: 201.5, z: -66.3 },
-      p2: { x: 271.0, z: 4.0 },
-      p3: { x: 296.0, z: 98.0 },
+      p0: { ...WESTZONE_SERVICE_BEZIER_1TO1.p0 },
+      p1: { ...WESTZONE_SERVICE_BEZIER_1TO1.p1 },
+      p2: { ...WESTZONE_SERVICE_BEZIER_1TO1.p2 },
+      p3: { ...WESTZONE_SERVICE_BEZIER_1TO1.p3 },
       elevationY: 0,
       roadHalfWidth: 5.2,
       leftSidewalkWidth: 0,
@@ -288,10 +313,10 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     east_street: {
       id: 'east_street',
       label: 'East Street Curve (Carmel)',
-      p0: { x: 112.0, z: -41.0 },
-      p1: { x: 136.0, z: -34.0 },
-      p2: { x: 138.0, z: 8.0 },
-      p3: { x: 138.0, z: 68.0 },
+      p0: { ...EAST_STREET_BEZIER_1TO1.p0 },
+      p1: { ...EAST_STREET_BEZIER_1TO1.p1 },
+      p2: { ...EAST_STREET_BEZIER_1TO1.p2 },
+      p3: { ...EAST_STREET_BEZIER_1TO1.p3 },
       elevationY: 0,
       roadHalfWidth: 6.0,
       leftSidewalkWidth: 4.4,
@@ -300,10 +325,10 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     street_35: {
       id: 'street_35',
       label: 'Street 35 Connector',
-      p0: { x: 89.0, z: -47.0 },
-      p1: { x: 75.0, z: -18.0 },
-      p2: { x: 71.0, z: 18.0 },
-      p3: { x: 72.0, z: 68.0 },
+      p0: { ...INNER_STREET_BEZIER_1TO1.p0 },
+      p1: { ...INNER_STREET_BEZIER_1TO1.p1 },
+      p2: { ...INNER_STREET_BEZIER_1TO1.p2 },
+      p3: { ...INNER_STREET_BEZIER_1TO1.p3 },
       elevationY: 0,
       roadHalfWidth: 5.2,
       leftSidewalkWidth: 2.8,
@@ -312,10 +337,10 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     street_31: {
       id: 'street_31',
       label: 'Street 31 Curve (Hilly Back)',
-      p0: { x: -45.5, z: -84.2 },
-      p1: { x: -56.0, z: -45.0 },
-      p2: { x: -68.5, z: 10.0 },
-      p3: { x: -68.5, z: 68.0 },
+      p0: { ...STREET31_BEZIER_1TO1.p0 },
+      p1: { ...STREET31_BEZIER_1TO1.p1 },
+      p2: { ...STREET31_BEZIER_1TO1.p2 },
+      p3: { ...STREET31_BEZIER_1TO1.p3 },
       elevationY: 0,
       roadHalfWidth: 4.8,
       leftSidewalkWidth: 3.6,
@@ -324,10 +349,10 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     street_19a: {
       id: 'street_19a',
       label: '19A St Divided Boulevard',
-      p0: { x: -87.2, z: -95.5 },
-      p1: { x: -135.5, z: 18.0 },
-      p2: { x: -125.0, z: 24.0 },
-      p3: { x: -114.5, z: 152.0 },
+      p0: { ...STREET19A_BEZIER_1TO1.p0 },
+      p1: { ...STREET19A_BEZIER_1TO1.p1 },
+      p2: { ...STREET19A_BEZIER_1TO1.p2 },
+      p3: { ...STREET19A_BEZIER_1TO1.p3 },
       elevationY: 0,
       roadHalfWidth: 10.0,
       leftSidewalkWidth: 4.6,
@@ -336,10 +361,10 @@ export function createDefaultCurvedRoads(): Record<EditableCurvedRoadId, Editabl
     street_33: {
       id: 'street_33',
       label: 'Street 33 S-Curve (Main)',
-      p0: { x: 0.0, z: 64.0 },
-      p1: { x: -5.2, z: 16.0 },
-      p2: { x: 2.5, z: -26.0 },
-      p3: { x: 16.4, z: -66.0 },
+      p0: { ...s33.p0 },
+      p1: { ...s33.p1 },
+      p2: { ...s33.p2 },
+      p3: { ...s33.p3 },
       elevationY: 0,
       roadHalfWidth: 5.8,
       leftSidewalkWidth: 4.6,
@@ -353,15 +378,25 @@ export function createDefaultStraightStrips(): Record<
   EditableSidewalkStripId,
   EditableSidewalkStripSpec
 > {
+  const s26WestX = legacyToRealXZ(-118.0, 68.0).x;
+  const s26EastX = legacyToRealXZ(293.0, 68.0).x;
+  const s26Len = Number((s26EastX - s26WestX).toFixed(2));
+  const s26MidX = Number(((s26WestX + s26EastX) * 0.5).toFixed(2));
+  const hawaiX = legacyToRealXZ(183.4, 68.0).x;
+  const carmelX = legacyToRealXZ(107.0, 68.0).x;
+  const mosqueX = legacyToRealXZ(37.75, 68.0).x;
+  const zNorth = Number((STREET26_1TO1_Z - 8.5).toFixed(2));
+  const zSouth = Number((STREET26_1TO1_Z + 8.5).toFixed(2));
+
   return {
     s26_road_main: {
       id: 's26_road_main',
       label: 'Street 26 Asphalt (Straight)',
       kind: 'road',
-      x: 84.15,
-      z: 68.0,
+      x: s26MidX,
+      z: STREET26_1TO1_Z,
       elevationY: 0,
-      length: 404.3,
+      length: s26Len,
       width: 12.6,
       rotationY: 0,
     },
@@ -369,10 +404,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_north_hawai',
       label: '26 St North Sidewalk (Al Hawai)',
       kind: 'sidewalk',
-      x: 183.4,
-      z: 59.5,
+      x: hawaiX,
+      z: zNorth,
       elevationY: 0,
-      length: 70.0,
+      length: 120.0,
       width: 4.4,
       rotationY: 0,
     },
@@ -380,10 +415,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_north_carmel',
       label: '26 St North Sidewalk (Carmel)',
       kind: 'sidewalk',
-      x: 107.0,
-      z: 59.5,
+      x: carmelX,
+      z: zNorth,
       elevationY: 0,
-      length: 50.0,
+      length: 86.0,
       width: 4.4,
       rotationY: 0,
     },
@@ -391,10 +426,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_north_mosque',
       label: '26 St North Sidewalk (Mosque)',
       kind: 'sidewalk',
-      x: 37.75,
-      z: 59.5,
+      x: mosqueX,
+      z: zNorth,
       elevationY: 0,
-      length: 51.5,
+      length: 88.0,
       width: 4.4,
       rotationY: 0,
     },
@@ -402,10 +437,10 @@ export function createDefaultStraightStrips(): Record<
       id: 's26_south_main',
       label: '26 St South Sidewalk (Main)',
       kind: 'sidewalk',
-      x: 84.0,
-      z: 76.5,
+      x: s26MidX,
+      z: zSouth,
       elevationY: 0,
-      length: 370.0,
+      length: Number((s26Len - 30.0).toFixed(2)),
       width: 4.4,
       rotationY: 0,
     },
@@ -413,53 +448,17 @@ export function createDefaultStraightStrips(): Record<
 }
 
 export function createDefaultRoundabouts(): EditableRoundaboutSpec[] {
-  const serviceRbWorld = street24LocalToWorld(-144.0, -46.0);
-  return [
-    {
-      id: 'rb_service_19a',
-      label: '19A Service Rd Roundabout',
-      x: Number(serviceRbWorld.x.toFixed(2)),
-      z: Number(serviceRbWorld.z.toFixed(2)),
-      elevationY: 0,
-      outerRadius: 13.8,
-      islandRadius: 6.4,
-      approachFlareRadius: 5.2,
-      style: 'service',
-    },
-    {
-      id: 'rb_19a_mid',
-      label: '19A St × 12 St (6A St) Roundabout',
-      x: -122.7,
-      z: 20.0,
-      elevationY: 0,
-      outerRadius: 12.4,
-      islandRadius: 6.2,
-      approachFlareRadius: 3.2,
-      style: 'landscaped',
-    },
-    ...DISTRICT_ROUNDABOUTS.map((r) => ({
-      id: r.id,
-      label: r.label,
-      x: r.x,
-      z: r.z,
-      elevationY: 0,
-      outerRadius: r.outerRadius,
-      islandRadius: r.islandRadius,
-      approachFlareRadius: r.approachFlareRadius,
-      style: r.style,
-    })),
-    {
-      id: 'rb_s115_sharjah',
-      label: 'Sharjah S 115 Green Roundabout',
-      x: S115_INTERCHANGE_WORLD.x,
-      z: S115_INTERCHANGE_WORLD.z,
-      elevationY: 0,
-      outerRadius: S115_INTERCHANGE_WORLD.outerRadius,
-      islandRadius: S115_INTERCHANGE_WORLD.islandRadius,
-      approachFlareRadius: 4.0,
-      style: 'landscaped',
-    },
-  ];
+  return OSM_AL_NAHDA_ROUNDABOUTS.map((r) => ({
+    id: r.id === 'rb_sharjah_s115' ? 'rb_s115_sharjah' : r.id,
+    label: r.label,
+    x: r.x,
+    z: r.z,
+    elevationY: 0,
+    outerRadius: r.outerRadius,
+    islandRadius: r.islandRadius,
+    approachFlareRadius: r.approachFlareRadius,
+    style: r.style,
+  }));
 }
 
 export function createDefaultGridCorridors(): Record<string, EditableGridCorridorSpec> {
@@ -505,17 +504,52 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
     };
   }
 
-  // Additional arterial & branch curved roads previously hardcoded in NeighborhoodRoadGridBuilder
+  // Additional arterial & branch curved roads mapped cleanly to true 1:1 OSM meters
   const s115 = S115_INTERCHANGE_WORLD;
+  const svcTo204 = legacyToRealBezier(
+    { x: 304.6, z: 202.0 },
+    { x: 308.2, z: 298.0 },
+    { x: 312.2, z: 392.0 },
+    { x: 315.8, z: 484.0 },
+  );
+  const ammanD97South = legacyToRealBezier(
+    { x: 324.0, z: 98.0 },
+    { x: 335.8, z: 242.5 },
+    { x: 341.0, z: 395.0 },
+    { x: 345.0, z: 565.0 },
+  );
+  const sharjahNorth = legacyToRealBezier(
+    { x: -95.0, z: -290.0 },
+    { x: 95.0, z: -238.0 },
+    { x: 268.0, z: -182.0 },
+    { x: 378.0 - 14.0, z: -48.0 - 18.0 },
+  );
+  const sharjahSouth = legacyToRealBezier(
+    { x: 378.0 + 8.0, z: -48.0 + 20.0 },
+    { x: 378.0 + 36.0, z: -48.0 + 150.0 },
+    { x: 378.0 + 58.0, z: 360.0 },
+    { x: 378.0 + 76.0, z: 560.0 },
+  );
+  const sharjahSpur = legacyToRealBezier(
+    { x: 378.0 + 20.0, z: -48.0 - 4.0 },
+    { x: 378.0 + 62.0, z: -48.0 - 22.0 },
+    { x: 378.0 + 98.0, z: -48.0 - 52.0 },
+    { x: 378.0 + 128.0, z: -48.0 - 86.0 },
+  );
+  // Anchor Sharjah legs cleanly to S115 roundabout outer ring
+  sharjahNorth.p3 = { x: Number((s115.x - 18).toFixed(2)), z: Number((s115.z - 22).toFixed(2)) };
+  sharjahSouth.p0 = { x: Number((s115.x + 10).toFixed(2)), z: Number((s115.z + 25).toFixed(2)) };
+  sharjahSpur.p0 = { x: Number((s115.x + 25).toFixed(2)), z: Number((s115.z - 6).toFixed(2)) };
+
   const extraCurves: EditableOsmCurvedRoadSpec[] = [
     {
       id: 'wz_branch_road',
       label: 'West Zone Branch Road (Al Hawai → 26 St)',
       group: 'arterial_continuation',
-      p0: { x: 248.7, z: -1.3 },
-      p1: { x: 236.0, z: 20.0 },
-      p2: { x: 234.5, z: 44.0 },
-      p3: { x: 238.0, z: 68.0 },
+      p0: { ...WESTZONE_BRANCH_BEZIER_1TO1.p0 },
+      p1: { ...WESTZONE_BRANCH_BEZIER_1TO1.p1 },
+      p2: { ...WESTZONE_BRANCH_BEZIER_1TO1.p2 },
+      p3: { ...WESTZONE_BRANCH_BEZIER_1TO1.p3 },
       width: 9.2,
       leftSidewalkWidth: 3.2,
       rightSidewalkWidth: 3.4,
@@ -527,10 +561,10 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'amman_service_south',
       label: 'Amman St Service Rd South (Al Reem → 32 St)',
       group: 'arterial_continuation',
-      p0: { x: 296.0, z: 98.0 },
-      p1: { x: 298.7, z: 129.0 },
-      p2: { x: 301.8, z: 161.0 },
-      p3: { x: 304.2, z: 192.0 },
+      p0: { ...AMMAN_SERVICE_SOUTH_BEZIER_1TO1.p0 },
+      p1: { ...AMMAN_SERVICE_SOUTH_BEZIER_1TO1.p1 },
+      p2: { ...AMMAN_SERVICE_SOUTH_BEZIER_1TO1.p2 },
+      p3: { ...AMMAN_SERVICE_SOUTH_BEZIER_1TO1.p3 },
       width: 10.4,
       leftSidewalkWidth: 0,
       rightSidewalkWidth: 3.6,
@@ -542,10 +576,7 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'amman_service_to_204',
       label: 'Amman St Service Rd SE (32 St → Doha Rd)',
       group: 'arterial_continuation',
-      p0: { x: 304.6, z: 202.0 },
-      p1: { x: 308.2, z: 298.0 },
-      p2: { x: 312.2, z: 392.0 },
-      p3: { x: 315.8, z: 484.0 },
+      ...svcTo204,
       width: 10.4,
       leftSidewalkWidth: 0,
       rightSidewalkWidth: 3.6,
@@ -557,10 +588,7 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'amman_d97_south',
       label: 'Main Amman St (D97) South Continuation',
       group: 'arterial_continuation',
-      p0: { x: 324.0, z: 98.0 },
-      p1: { x: 335.8, z: 242.5 },
-      p2: { x: 341.0, z: 395.0 },
-      p3: { x: 345.0, z: 565.0 },
+      ...ammanD97South,
       width: 20.0,
       leftSidewalkWidth: 0,
       rightSidewalkWidth: 3.6,
@@ -572,10 +600,7 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'sharjah_al_nahda_north',
       label: 'Sharjah Al Nahda St (North Leg)',
       group: 'sharjah',
-      p0: { x: -95.0, z: -290.0 },
-      p1: { x: 95.0, z: -238.0 },
-      p2: { x: 268.0, z: -182.0 },
-      p3: { x: s115.x - 14, z: s115.z - 18 },
+      ...sharjahNorth,
       width: 19.2,
       leftSidewalkWidth: 0,
       rightSidewalkWidth: 0,
@@ -587,10 +612,7 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'sharjah_al_nahda_south',
       label: 'Sharjah Al Nahda St (South-East Leg)',
       group: 'sharjah',
-      p0: { x: s115.x + 8, z: s115.z + 20 },
-      p1: { x: s115.x + 36, z: s115.z + 150 },
-      p2: { x: s115.x + 58, z: 360.0 },
-      p3: { x: s115.x + 76, z: 560.0 },
+      ...sharjahSouth,
       width: 19.2,
       leftSidewalkWidth: 0,
       rightSidewalkWidth: 0,
@@ -602,10 +624,7 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
       id: 'sharjah_s115_spur',
       label: 'Sharjah S 115 Eastbound Spur',
       group: 'sharjah',
-      p0: { x: s115.x + 20, z: s115.z - 4 },
-      p1: { x: s115.x + 62, z: s115.z - 22 },
-      p2: { x: s115.x + 98, z: s115.z - 52 },
-      p3: { x: s115.x + 128, z: s115.z - 86 },
+      ...sharjahSpur,
       width: 14.4,
       leftSidewalkWidth: 0,
       rightSidewalkWidth: 0,
@@ -623,6 +642,11 @@ export function createDefaultOsmCurvedRoads(): Record<string, EditableOsmCurvedR
 }
 
 export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadSpec> {
+  const srStartU = legacyS24UToRealU(-840.0, -46.0);
+  const d97StartU = legacyS24UToRealU(-840.0, -76.0);
+  const s7aStubU = legacyS24UToRealU(-511.2, 0.0);
+  const s19aSouthEndZ = legacyToRealXZ(-114.5, 540.0).z;
+
   const map: Record<string, EditableAlignedRoadSpec> = {
     s24_main: {
       id: 's24_main',
@@ -643,9 +667,9 @@ export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadS
       label: 'Amman St Service Road West (NMC → Dar Al Sahil)',
       frame: 'street24',
       axis: 'u',
-      fixedCoord: -46.0,
-      start: -840.0,
-      end: 90.0,
+      fixedCoord: STREET24_1TO1_FRAME.serviceRoadV,
+      start: srStartU,
+      end: 132.0,
       width: 13.0,
       sidewalkNeg: 0,
       sidewalkPos: 4.0,
@@ -657,9 +681,9 @@ export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadS
       label: 'Main Amman St (D97) West Dual Carriageway',
       frame: 'street24',
       axis: 'u',
-      fixedCoord: -76.0,
-      start: -840.0,
-      end: 90.0,
+      fixedCoord: STREET24_1TO1_FRAME.ammanD97V,
+      start: d97StartU,
+      end: 132.8,
       width: 20.0,
       sidewalkNeg: 0,
       sidewalkPos: 0,
@@ -671,8 +695,8 @@ export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadS
       label: '19A St North Crossing (Amman D97 → St 24)',
       frame: 'street24',
       axis: 'v',
-      fixedCoord: -144.0,
-      start: -82.0,
+      fixedCoord: STREET24_1TO1_FRAME.stub19aU,
+      start: -136.0,
       end: 0.0,
       width: 22.0,
       sidewalkNeg: 3.8,
@@ -685,9 +709,9 @@ export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadS
       label: '9 St / 7A St North Crossing (Amman D97 → St 24)',
       frame: 'street24',
       axis: 'v',
-      fixedCoord: -511.2,
-      start: -109.0,
-      end: 5.0,
+      fixedCoord: s7aStubU,
+      start: -180.0,
+      end: 8.0,
       width: 18.0,
       sidewalkNeg: 3.0,
       sidewalkPos: 3.0,
@@ -699,9 +723,9 @@ export function createDefaultAlignedRoads(): Record<string, EditableAlignedRoadS
       label: '19A St South Boulevard (Pond Park → Doha Rd)',
       frame: 'world',
       axis: 'z',
-      fixedCoord: -114.5,
-      start: 151.5,
-      end: 540.0,
+      fixedCoord: STREET19A_BEZIER_1TO1.p3.x,
+      start: Number((STREET19A_BEZIER_1TO1.p3.z - 1.0).toFixed(2)),
+      end: s19aSouthEndZ,
       width: 20.0,
       sidewalkNeg: 5.2,
       sidewalkPos: 5.2,
@@ -1288,17 +1312,17 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
         validRoundabouts.push({
           id: item.id,
           label: isLegacyMisplacedMidRb
-            ? '19A St × 12 St (6A St) Roundabout'
+            ? ROUNDABOUT_19A_25ST.label ?? '19A St × 12 St (6A St) Roundabout'
             : typeof item.label === 'string' && item.label.trim()
               ? item.label
               : item.id,
-          x: isLegacyMisplacedMidRb ? -122.7 : item.x,
-          z: isLegacyMisplacedMidRb ? 20.0 : item.z,
+          x: isLegacyMisplacedMidRb ? ROUNDABOUT_19A_25ST.x : item.x,
+          z: isLegacyMisplacedMidRb ? ROUNDABOUT_19A_25ST.z : item.z,
           elevationY: isFiniteNum(item.elevationY) ? item.elevationY : 0,
-          outerRadius: isLegacyMisplacedMidRb ? 12.4 : outerRadius,
-          islandRadius: isLegacyMisplacedMidRb ? 6.2 : islandRadius,
+          outerRadius: isLegacyMisplacedMidRb ? ROUNDABOUT_19A_25ST.outerRadius : outerRadius,
+          islandRadius: isLegacyMisplacedMidRb ? ROUNDABOUT_19A_25ST.islandRadius : islandRadius,
           approachFlareRadius: isLegacyMisplacedMidRb
-            ? 3.2
+            ? ROUNDABOUT_19A_25ST.approachFlareRadius
             : isFiniteNum(item.approachFlareRadius)
               ? Math.max(1.5, Math.min(8, item.approachFlareRadius))
               : 4.2,

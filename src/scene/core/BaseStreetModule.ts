@@ -10,6 +10,7 @@ import type {
 } from './types';
 import type { BaseBuilding } from './BaseBuilding';
 import type { SceneBuildContext } from './SceneBuildContext';
+import { transformAssetMetaTo1to1 } from '../editor/alNahdaScaleTransform';
 
 /**
  * Abstract OOP Street Plugin Module.
@@ -37,9 +38,12 @@ export abstract class BaseStreetModule {
   /** Checks whether a walker at (x, z) is already standing within this street's zone */
   abstract containsWalkPoint(x: number, z: number): boolean;
 
-  /** Returns all StreetAssetMeta entries owned by this street (buildings + extra modular assets) */
+  /** Returns all StreetAssetMeta entries owned by this street in true 1:1 world meters */
   getAssets(): StreetAssetMeta[] {
-    return [...this.buildings.map((b) => b.meta), ...this.extraAssets];
+    return [
+      ...this.buildings.map((b) => b.getWorldMeta()),
+      ...this.extraAssets.map((a) => transformAssetMetaTo1to1(a)),
+    ];
   }
 
   /** Returns all walk-mode building colliders owned by this street */

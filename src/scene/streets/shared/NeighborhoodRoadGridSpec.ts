@@ -22,6 +22,14 @@
  * verify zero building-footprint collisions and full intersection connectivity.
  */
 
+import {
+  legacyS24UToRealU,
+  legacyS24VToRealV,
+  legacyToRealBezier,
+  legacyToRealPolygon,
+  legacyToRealXZ,
+} from '../../editor/alNahdaScaleTransform';
+
 export interface StraightGridCorridorSpec {
   id: string;
   label: string;
@@ -89,35 +97,36 @@ export interface RoundaboutPlacementSpec {
   style?: 'service' | 'landscaped';
 }
 
-/** Exact world coordinates for the 19A St × 12 St (6A St) landscaped roundabout (rb_19a_mid, OSM way 118163953). */
+/** Exact 1:1 world coordinates for the 19A St × 12 St (6A St) landscaped roundabout (rb_19a_mid, OSM way 118163953). */
+const RB_19A_MID_1TO1 = legacyToRealXZ(-122.7, 20.0);
 export const ROUNDABOUT_19A_25ST: RoundaboutPlacementSpec = {
   id: 'rb_19a_mid',
   label: '19A St × 12 St (6A St) Roundabout',
-  x: -122.7,
-  z: 20.0,
-  outerRadius: 12.4,
-  islandRadius: 6.2,
-  approachFlareRadius: 3.2,
+  x: RB_19A_MID_1TO1.x,
+  z: RB_19A_MID_1TO1.z,
+  outerRadius: 15.2,
+  islandRadius: 7.8,
+  approachFlareRadius: 4.0,
   style: 'landscaped',
 };
 
 /**
- * Real Al Nahda 2 district roundabouts matching OpenStreetMap:
+ * Real Al Nahda 2 district roundabouts matching OpenStreetMap at true 1:1 real-world meters:
  * 1. 12 St (6A St) × 15 St Roundabout (OSM way 118142842 — Central School / Pristine School)
  * 2. 9 St (7A St) × 12 St Roundabout (OSM way 118142803 — NW West Al Nahda junction)
  * 3. 9 St (7A St) × 15 St Pond Park Roundabout (OSM way 48967410 — NW corner of Pond Park SW wing)
  * 4. 19A St × 38 St Roundabout (OSM way 48967411 — East side of Al Nahda Pond Park / Zulekha Hospital)
  * 5. 32 St × Amman St Service Road Roundabout (OSM way 118142818 — between Al Nahda Residence and Aster Pharmacy)
  */
-export const DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] = [
+const LEGACY_DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] = [
   {
     id: 'rb_6a_central_school',
     label: '12 St (6A St) × 15 St Roundabout',
     x: -282.0,
     z: -18.0,
-    outerRadius: 12.4,
-    islandRadius: 6.2,
-    approachFlareRadius: 3.4,
+    outerRadius: 15.0,
+    islandRadius: 7.6,
+    approachFlareRadius: 4.0,
     style: 'landscaped',
   },
   {
@@ -125,9 +134,9 @@ export const DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] 
     label: '9 St (7A St) × 12 St Roundabout',
     x: -442.0,
     z: -34.0,
-    outerRadius: 13.0,
-    islandRadius: 6.6,
-    approachFlareRadius: 3.6,
+    outerRadius: 15.6,
+    islandRadius: 8.0,
+    approachFlareRadius: 4.2,
     style: 'landscaped',
   },
   {
@@ -135,9 +144,9 @@ export const DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] 
     label: '9 St (7A St) × 15 St Pond Park Roundabout',
     x: -442.0,
     z: 342.0,
-    outerRadius: 12.2,
-    islandRadius: 6.0,
-    approachFlareRadius: 3.4,
+    outerRadius: 14.8,
+    islandRadius: 7.4,
+    approachFlareRadius: 4.0,
     style: 'landscaped',
   },
   {
@@ -145,9 +154,9 @@ export const DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] 
     label: '19A St × 38 St Roundabout (Pond Park East)',
     x: -114.5,
     z: 416.0,
-    outerRadius: 13.2,
-    islandRadius: 6.8,
-    approachFlareRadius: 3.6,
+    outerRadius: 15.8,
+    islandRadius: 8.2,
+    approachFlareRadius: 4.2,
     style: 'landscaped',
   },
   {
@@ -155,17 +164,23 @@ export const DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] 
     label: '32 St × Amman Service Rd Roundabout',
     x: 304.2,
     z: 192.0,
-    outerRadius: 10.2,
-    islandRadius: 4.8,
-    approachFlareRadius: 3.0,
+    outerRadius: 12.6,
+    islandRadius: 6.0,
+    approachFlareRadius: 3.6,
     style: 'service',
   },
 ];
 
-/** Exact Street 24 local U span connecting 9 St / 7A St (u=-511.2) past 15 St (u=-345.5) and 21 St (u=-270) cleanly to East St. */
+export const DISTRICT_ROUNDABOUTS: readonly Required<RoundaboutPlacementSpec>[] =
+  LEGACY_DISTRICT_ROUNDABOUTS.map((rb) => {
+    const p = legacyToRealXZ(rb.x, rb.z);
+    return { ...rb, x: p.x, z: p.z };
+  });
+
+/** Exact true 1:1 Street 24 local U span connecting 9 St / 7A St past 15 St and 21 St cleanly to East St. */
 export const STREET24_ASPHALT_SPAN = {
-  uMin: -520.0,
-  uMax: 63.5,
+  uMin: legacyS24UToRealU(-520.0, 0),
+  uMax: legacyS24UToRealU(63.5, 0),
   width: 13.0,
 } as const;
 
@@ -180,7 +195,7 @@ export const STREET24_ASPHALT_SPAN = {
  * - Rounded SW corner sweeping along 9 St / 7A St's curve into Doha Road / 204th Rd
  * - Asymmetric lagoon with wide eastern basin bulging into the NE wing, pinched central waist, south-shore viewing pier, and rounded western basin
  */
-export const AL_NAHDA_POND_PARK_SPEC = {
+const LEGACY_AL_NAHDA_POND_PARK_SPEC = {
   minX: -428.0,
   maxX: -130.0,
   minZ: 302.0,
@@ -364,6 +379,72 @@ export const AL_NAHDA_POND_PARK_SPEC = {
   ] as readonly [number, number][],
 } as const;
 
+export const AL_NAHDA_POND_PARK_SPEC = (() => {
+  const rawPerimeter = legacyToRealPolygon(LEGACY_AL_NAHDA_POND_PARK_SPEC.perimeterPolygon);
+  // Keep Pond Park's north, NW bend, and SW boundaries cleanly inside the real 1:1 GPS
+  // OpenStreetMap roads (22 St way 119028923, 15 St bend ways 1089087129/1089087130, 15 St west way 119028927).
+  const perimeterPolygon: [number, number][] = rawPerimeter.map(([x, z], idx) => {
+    let nx = x;
+    let nz = z;
+    // South of 15 St West leg (way 119028927 at z ~ 625.7..633.9)
+    if (nx < -498 && nz < 647.5) {
+      nz = 647.5;
+    }
+    // South of 22 St (way 119028923 from (-467.3, 513.7) to (-194.4, 502.8))
+    if (nx >= -465 && nx <= -320 && nz < 530) {
+      const t22 = Math.max(0, Math.min(1, (nx - -467.3) / (-194.4 - -467.3)));
+      const minSafeZ = 513.7 + (502.8 - 513.7) * t22 + 9.2;
+      if (nz < minSafeZ) nz = Number(minSafeZ.toFixed(2));
+    }
+    // Inside 15 St NW bend curve (ways 1089087129 / 1089087130)
+    if (idx >= 12 && idx <= 16) {
+      nx = Number((nx + 9.0).toFixed(2));
+      nz = Number((nz + 9.5).toFixed(2));
+    }
+    return [nx, nz];
+  });
+  const pondWaterPolygon = legacyToRealPolygon(LEGACY_AL_NAHDA_POND_PARK_SPEC.pondWaterPolygon);
+  const outerJoggingTrack = legacyToRealPolygon(LEGACY_AL_NAHDA_POND_PARK_SPEC.outerJoggingTrack);
+  const innerJoggingTrack = legacyToRealPolygon(LEGACY_AL_NAHDA_POND_PARK_SPEC.innerJoggingTrack);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [x, z] of perimeterPolygon) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+
+  let wMinX = Infinity;
+  let wMaxX = -Infinity;
+  let wMinZ = Infinity;
+  let wMaxZ = -Infinity;
+  for (const [x, z] of pondWaterPolygon) {
+    if (x < wMinX) wMinX = x;
+    if (x > wMaxX) wMaxX = x;
+    if (z < wMinZ) wMinZ = z;
+    if (z > wMaxZ) wMaxZ = z;
+  }
+
+  return {
+    minX: Number(minX.toFixed(2)),
+    maxX: Number(maxX.toFixed(2)),
+    minZ: Number(minZ.toFixed(2)),
+    maxZ: Number(maxZ.toFixed(2)),
+    pondCenterX: Number(((wMinX + wMaxX) * 0.5).toFixed(2)),
+    pondCenterZ: Number(((wMinZ + wMaxZ) * 0.5).toFixed(2)),
+    pondHalfLenX: Number(((wMaxX - wMinX) * 0.5).toFixed(2)),
+    pondHalfWidthZ: Number(((wMaxZ - wMinZ) * 0.5).toFixed(2)),
+    perimeterPolygon: perimeterPolygon as readonly [number, number][],
+    pondWaterPolygon: pondWaterPolygon as readonly [number, number][],
+    outerJoggingTrack: outerJoggingTrack as readonly [number, number][],
+    innerJoggingTrack: innerJoggingTrack as readonly [number, number][],
+  } as const;
+})();
+
 /**
  * On OpenStreetMap, ZERO cross-streets cut south out of Street 26 between 19A St and Amman Service Rd;
  * the entire front residential row between 26 St and 28 St is one continuous unbroken block.
@@ -377,10 +458,9 @@ export const STREET26_SOUTH_JUNCTIONS: readonly {
 }[] = [];
 
 /**
- * Straight grid corridors of the real OpenStreetMap Al Nahda 2 road network (world coordinates).
- * Combined seamlessly with `OSM_CURVED_CONNECTORS` for smooth L-bends, J-loops, and angled avenues.
+ * Straight grid corridors of the real OpenStreetMap Al Nahda 2 road network (legacy coords mapped cleanly to 1:1 meters).
  */
-export const NEIGHBORHOOD_GRID_CORRIDORS: readonly StraightGridCorridorSpec[] = [
+const LEGACY_NEIGHBORHOOD_GRID_CORRIDORS: readonly StraightGridCorridorSpec[] = [
   // ==================== WEST & SOUTH-WEST ARTERIAL & COLLECTORS (BEHIND 19A ST) ====================
   // 9 St / 7A St Divided SW Arterial (Amman St D97 near NMC Hospital -> 9 St × 12 St RB -> 9 St × 15 St Pond Park RB -> SW)
   {
@@ -890,11 +970,60 @@ export const NEIGHBORHOOD_GRID_CORRIDORS: readonly StraightGridCorridorSpec[] = 
   },
 ];
 
+const RB_6A_1TO1 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_6a_central_school')!;
+const RB_7A_POND_1TO1 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_7a_pond_sw')!;
+const RB_19A_38_1TO1 = DISTRICT_ROUNDABOUTS.find((r) => r.id === 'rb_19a_38st')!;
+const S19A_SOUTH_X_1TO1 = RB_19A_38_1TO1.x;
+const S19A_SOUTH_WEST_CURB_1TO1 = Number((S19A_SOUTH_X_1TO1 - 10.0).toFixed(2));
+const S19A_SOUTH_EAST_CURB_1TO1 = Number((S19A_SOUTH_X_1TO1 + 10.0).toFixed(2));
+
+function transformCorridorTo1to1(c: StraightGridCorridorSpec): StraightGridCorridorSpec {
+  const mid = (c.start + c.end) * 0.5;
+  const p0 = c.axis === 'x' ? legacyToRealXZ(c.start, c.fixedCoord) : legacyToRealXZ(c.fixedCoord, c.start);
+  const pM = c.axis === 'x' ? legacyToRealXZ(mid, c.fixedCoord) : legacyToRealXZ(c.fixedCoord, mid);
+  const p1 = c.axis === 'x' ? legacyToRealXZ(c.end, c.fixedCoord) : legacyToRealXZ(c.fixedCoord, c.end);
+
+  let fixedCoord = Number(
+    (c.axis === 'x' ? (p0.z + pM.z + p1.z) / 3 : (p0.x + pM.x + p1.x) / 3).toFixed(2),
+  );
+  let start = Number((c.axis === 'x' ? Math.min(p0.x, p1.x) : Math.min(p0.z, p1.z)).toFixed(2));
+  let end = Number((c.axis === 'x' ? Math.max(p0.x, p1.x) : Math.max(p0.z, p1.z)).toFixed(2));
+
+  // Snap roundabout-anchored straight corridors dead-center onto their exact 1:1 OSM roundabouts
+  if (c.id === 's15_main') {
+    fixedCoord = RB_6A_1TO1.x;
+    start = RB_6A_1TO1.z;
+  } else if (c.id === 's15_pond_west') {
+    fixedCoord = RB_7A_POND_1TO1.z;
+    start = RB_7A_POND_1TO1.x;
+  } else if (c.id === 's38_ew') {
+    fixedCoord = RB_19A_38_1TO1.z;
+  }
+
+  // Weld corridors terminating at 19A St South's East or West curb so zero seam gap appears
+  if (c.axis === 'x') {
+    if (Math.abs(c.end - -124.5) <= 0.5) end = S19A_SOUTH_WEST_CURB_1TO1;
+    if (Math.abs(c.start - -104.5) <= 0.5) start = S19A_SOUTH_EAST_CURB_1TO1;
+  }
+
+  return {
+    ...c,
+    fixedCoord,
+    start,
+    end,
+  };
+}
+
+export const NEIGHBORHOOD_GRID_CORRIDORS: readonly StraightGridCorridorSpec[] =
+  LEGACY_NEIGHBORHOOD_GRID_CORRIDORS.map(transformCorridorTo1to1);
+
+const CORRIDOR_1TO1_BY_ID = new Map(NEIGHBORHOOD_GRID_CORRIDORS.map((c) => [c.id, c]));
+
 /**
  * Smooth C1-continuous cubic Bezier road connectors for all curved bends, J-loops, and angled divided avenues
- * in the OpenStreetMap Al Nahda 2 road network.
+ * in the OpenStreetMap Al Nahda 2 road network (legacy specs warped & endpoint-welded to 1:1 meters).
  */
-export const OSM_CURVED_CONNECTORS: readonly OsmCurvedRoadSpec[] = [
+const LEGACY_OSM_CURVED_CONNECTORS: readonly OsmCurvedRoadSpec[] = [
   // 1. 12 Street / 6A Street Divided Arterial (East span: 19A St × 12 St RB -> 12 St × 15 St RB, parallel to Amman St D97)
   {
     id: 's12_east_divided',
@@ -1085,11 +1214,54 @@ export const OSM_CURVED_CONNECTORS: readonly OsmCurvedRoadSpec[] = [
   },
 ];
 
+function snapEndpointToCorridor(
+  legacyPt: { x: number; z: number },
+  warpedPt: { x: number; z: number },
+): { x: number; z: number } {
+  // Check if legacyPt sat precisely on any legacy corridor endpoint (start or end along its axis)
+  for (const lc of LEGACY_NEIGHBORHOOD_GRID_CORRIDORS) {
+    const rc = CORRIDOR_1TO1_BY_ID.get(lc.id);
+    if (!rc) continue;
+    if (lc.axis === 'x' && Math.abs(legacyPt.z - lc.fixedCoord) <= 1.2) {
+      if (Math.abs(legacyPt.x - lc.start) <= 1.5) return { x: rc.start, z: rc.fixedCoord };
+      if (Math.abs(legacyPt.x - lc.end) <= 1.5) return { x: rc.end, z: rc.fixedCoord };
+      if (legacyPt.x >= lc.start - 1.5 && legacyPt.x <= lc.end + 1.5) {
+        return { x: warpedPt.x, z: rc.fixedCoord };
+      }
+    } else if (lc.axis === 'z' && Math.abs(legacyPt.x - lc.fixedCoord) <= 1.2) {
+      if (Math.abs(legacyPt.z - lc.start) <= 1.5) return { x: rc.fixedCoord, z: rc.start };
+      if (Math.abs(legacyPt.z - lc.end) <= 1.5) return { x: rc.fixedCoord, z: rc.end };
+      if (legacyPt.z >= lc.start - 1.5 && legacyPt.z <= lc.end + 1.5) {
+        return { x: rc.fixedCoord, z: warpedPt.z };
+      }
+    }
+  }
+  return warpedPt;
+}
+
+export const OSM_CURVED_CONNECTORS: readonly OsmCurvedRoadSpec[] =
+  LEGACY_OSM_CURVED_CONNECTORS.map((c) => {
+    const w = legacyToRealBezier(c.p0, c.p1, c.p2, c.p3);
+    const s0 = snapEndpointToCorridor(c.p0, w.p0);
+    const s3 = snapEndpointToCorridor(c.p3, w.p3);
+    const d0x = s0.x - w.p0.x;
+    const d0z = s0.z - w.p0.z;
+    const d3x = s3.x - w.p3.x;
+    const d3z = s3.z - w.p3.z;
+    return {
+      ...c,
+      p0: s0,
+      p1: { x: Number((w.p1.x + d0x * 0.65).toFixed(2)), z: Number((w.p1.z + d0z * 0.65).toFixed(2)) },
+      p2: { x: Number((w.p2.x + d3x * 0.65).toFixed(2)), z: Number((w.p2.z + d3z * 0.65).toFixed(2)) },
+      p3: s3,
+    };
+  });
+
 /**
- * Northwest local streets in Street 24 (u, v) frame behind Nesto Hypermarket & The Trio 3
+ * Northwest local streets in true 1:1 Street 24 (u, v) frame behind Nesto Hypermarket & The Trio 3
  * (matching 21 St and 18 St / 23 St in OpenStreetMap).
  */
-export const STREET24_NW_LOOP_CORRIDORS: readonly LocalS24CorridorSpec[] = [
+const LEGACY_STREET24_NW_LOOP_CORRIDORS: readonly LocalS24CorridorSpec[] = [
   {
     id: 's21_nesto_west',
     label: '21 St (West of Nesto)',
@@ -1136,17 +1308,34 @@ export const STREET24_NW_LOOP_CORRIDORS: readonly LocalS24CorridorSpec[] = [
   },
 ];
 
+export const STREET24_NW_LOOP_CORRIDORS: readonly LocalS24CorridorSpec[] =
+  LEGACY_STREET24_NW_LOOP_CORRIDORS.map((c) => {
+    if (c.axis === 'v') {
+      return {
+        ...c,
+        fixedCoord: legacyS24UToRealU(c.fixedCoord, (c.start + c.end) * 0.5),
+        start: legacyS24VToRealV(c.start),
+        end: legacyS24VToRealV(c.end),
+      };
+    }
+    return {
+      ...c,
+      fixedCoord: legacyS24VToRealV(c.fixedCoord),
+      start: legacyS24UToRealU(c.start, c.fixedCoord),
+      end: legacyS24UToRealU(c.end, c.fixedCoord),
+    };
+  });
+
 /**
- * Sharjah-side S 115 green landscaped roundabout (across the Sharjah-Dubai border buffer
- * opposite Health Hub / West Zone / Al Reem Building — completely separated from Amman St D97,
- * connecting only to Sharjah's Al Nahda St / S 115 corridor as on OpenStreetMap).
+ * Sharjah-side S 115 green landscaped roundabout at true 1:1 meters.
  */
+const S115_1TO1 = legacyToRealXZ(378.0, -48.0);
 export const S115_INTERCHANGE_WORLD = {
-  x: 378.0,
-  z: -48.0,
-  outerRadius: 23.0,
-  islandRadius: 15.0,
-  ringWidth: 8.0,
+  x: S115_1TO1.x,
+  z: S115_1TO1.z,
+  outerRadius: 28.0,
+  islandRadius: 18.0,
+  ringWidth: 10.0,
 } as const;
 
 /** Pure Node-safe cubic Bezier sampler for `OsmCurvedRoadSpec`. */

@@ -34,6 +34,12 @@ import {
   sampleOsmCurvedRoad,
 } from './NeighborhoodRoadGridSpec';
 import {
+  STREET24_1TO1_FRAME,
+  legacyS24VToRealV,
+  legacyToRealXZ,
+} from '../../editor/alNahdaScaleTransform';
+import {
+  STREET26_1TO1_Z,
   sampleAmmanServiceSouthCurve,
   sampleWestZoneBranchCurve,
 } from '../street2/centerline';
@@ -242,6 +248,11 @@ export function buildNeighborhoodGrid(
   const ewCorridors = activeCorridors.filter((c) => c.axis === 'x');
   const nsCorridors = activeCorridors.filter((c) => c.axis === 'z');
 
+  const s19aSouthX = s19aSouthOverride?.fixedCoord ?? legacyToRealXZ(-114.5, 416.0).x;
+  const s19aSouthHalfW = (s19aSouthOverride?.width ?? 20.0) * 0.5;
+  const s26EastBound = legacyToRealXZ(292.0, 68.0).x;
+  const s19aSouthEndBound = s19aSouthOverride?.end ?? legacyToRealXZ(-114.5, 540.0).z;
+
   // Include Street 26 (East of 19A St only, matching OpenStreetMap) as a virtual E-W boundary for N-S road clipping
   const allEwRef: readonly {
     id: string;
@@ -252,7 +263,7 @@ export function buildNeighborhoodGrid(
     walkNeg: number;
     walkPos: number;
   }[] = [
-    { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: -108, end: 292, walkNeg: 4.4, walkPos: 4.4 },
+    { id: 's26', z: s26CenterZ, halfW: s26HalfW, start: s19aSouthX - 40, end: s26EastBound, walkNeg: 4.4, walkPos: 4.4 },
     ...ewCorridors
       .filter((c) => !(c.customPath && c.customPath.length >= 2))
       .map((c) => ({
@@ -266,8 +277,6 @@ export function buildNeighborhoodGrid(
       })),
   ];
 
-  const s19aSouthX = s19aSouthOverride?.fixedCoord ?? -114.5;
-  const s19aSouthHalfW = (s19aSouthOverride?.width ?? 20.0) * 0.5;
   const allNsRef: readonly {
     id: string;
     x: number;
@@ -277,7 +286,7 @@ export function buildNeighborhoodGrid(
     walkNeg: number;
     walkPos: number;
   }[] = [
-    { id: 's19a_south', x: s19aSouthX, halfW: s19aSouthHalfW, start: 68, end: s19aSouthOverride?.end ?? 540, walkNeg: 4.8, walkPos: 4.8 },
+    { id: 's19a_south', x: s19aSouthX, halfW: s19aSouthHalfW, start: s26CenterZ, end: s19aSouthEndBound, walkNeg: 4.8, walkPos: 4.8 },
     ...nsCorridors
       .filter((c) => !(c.customPath && c.customPath.length >= 2))
       .map((c) => ({
@@ -318,8 +327,8 @@ export function buildNeighborhoodGrid(
       const cut = findCircleCutoutsOnStraightLine(0, ew.fixedCoord, 1, 0, ew.start, ew.end, rb.x, rb.z, cutR);
       if (cut) asphaltCutouts.push(cut);
     }
-    if (ew.start < -104.5 && ew.end > -124.5) {
-      asphaltCutouts.push([-124.5, -104.5]);
+    if (ew.start < s19aSouthX + s19aSouthHalfW && ew.end > s19aSouthX - s19aSouthHalfW) {
+      asphaltCutouts.push([s19aSouthX - s19aSouthHalfW, s19aSouthX + s19aSouthHalfW]);
     }
     const asphaltSpans = subtractIntervals([[ew.start, ew.end]], asphaltCutouts, 0.8);
 
@@ -383,18 +392,28 @@ export function buildNeighborhoodGrid(
       if (cutS) southWalkCuts.push(cutS);
     }
 
-    // Cut 42 St, Doha Rd / 204th Rd, and 10 St NW sidewalks cleanly where cross-corridors join
+    // Cut 42 St, Doha Rd / 204th Rd, and 10 St NW sidewalks cleanly where cross-corridors join (true 1:1 coords)
+    const s42CutA = legacyToRealXZ(306.0, 452.0).x;
+    const s42CutB = legacyToRealXZ(322.0, 452.0).x;
+    const s204SvcA = legacyToRealXZ(305.0, 484.0).x;
+    const s204AmmanA = legacyToRealXZ(328.0, 484.0).x;
+    const s204AmmanB = legacyToRealXZ(362.0, 484.0).x;
+    const s204SwA = legacyToRealXZ(-432.0, 484.0).x;
+    const s204SwB = legacyToRealXZ(-382.0, 484.0).x;
+    const s10UnionA = legacyToRealXZ(-432.5, -104.0).x;
+    const s10UnionB = legacyToRealXZ(-415.0, -104.0).x;
+
     if (ew.id === 's42_ew') {
-      northWalkCuts.push([306.0, 322.0]);
-      southWalkCuts.push([306.0, 322.0]);
+      northWalkCuts.push([s42CutA, s42CutB]);
+      southWalkCuts.push([s42CutA, s42CutB]);
     } else if (ew.id === 's204_rd') {
-      northWalkCuts.push([305.0, 362.0]);
-      southWalkCuts.push([328.0, 362.0]);
+      northWalkCuts.push([s204SvcA, s204AmmanB]);
+      southWalkCuts.push([s204AmmanA, s204AmmanB]);
       // Also clear north sidewalk where 9 St / 7A St SW curve merges into Doha Rd
-      northWalkCuts.push([-432.0, -382.0]);
+      northWalkCuts.push([s204SwA, s204SwB]);
     } else if (ew.id === 's10_nw') {
-      // Clear north sidewalk where Union Coop West Street (u=-471.5) joins 10 St NW at (-423.8, -104)
-      northWalkCuts.push([-432.5, -415.0]);
+      // Clear north sidewalk where Union Coop West Street joins 10 St NW
+      northWalkCuts.push([s10UnionA, s10UnionB]);
     }
 
     for (const ns of allNsRef) {
@@ -473,7 +492,7 @@ export function buildNeighborhoodGrid(
       }
     }
 
-    const eastWalkCap = ew.id === 's42_ew' ? 308.5 : ew.end;
+    const eastWalkCap = ew.id === 's42_ew' ? legacyToRealXZ(308.5, 452.0).x : ew.end;
 
     for (const [sx0, sx1] of subtractIntervals([[ew.start, eastWalkCap]], northWalkCuts, 0.8)) {
       const len = sx1 - sx0;
@@ -502,8 +521,8 @@ export function buildNeighborhoodGrid(
         medCuts.push([ns.x - ns.halfW - 3.6, ns.x + ns.halfW + 3.6]);
       }
       if (ew.id === 's204_rd') {
-        medCuts.push([308.0, 364.0]); // Amman St Service Rd & Main Amman St D97 interchange
-        medCuts.push([-426.0, -392.0]); // 9 St / 7A St SW curve merge opening
+        medCuts.push([s204SvcA, s204AmmanB]); // Amman St Service Rd & Main Amman St D97 interchange
+        medCuts.push([s204SwA, s204SwB]); // 9 St / 7A St SW curve merge opening
       }
       for (const [mx0, mx1] of subtractIntervals([[ew.start + 6, ew.end - 4]], medCuts, 8.0)) {
         addRoundedRectIsland(group, ownedGeometries, {
@@ -528,7 +547,7 @@ export function buildNeighborhoodGrid(
       for (let x = ew.start + 8; x <= ew.end - 6; x += 9.5) {
         if (isInsideRoundabout(x, ew.fixedCoord, 2.2)) continue;
         const hitsJunction =
-          (ew.id === 's204_rd' && x > 306 && x < 362) ||
+          (ew.id === 's204_rd' && x > s204SvcA && x < s204AmmanB) ||
           allNsRef.some(
             (ns) => ns.start <= ew.fixedCoord + hw && ns.end >= ew.fixedCoord - hw && Math.abs(x - ns.x) < ns.halfW + 3.0,
           );
@@ -694,7 +713,10 @@ export function buildNeighborhoodGrid(
 
     // Clear east sidewalk on 9 St / 7A St where s7a_sw_pond_curve peels off toward Doha Rd
     if (ns.id === 's7a_main') {
-      eastWalkCuts.push([418.0, 444.0]);
+      eastWalkCuts.push([
+        legacyToRealXZ(-442.0, 418.0).z,
+        legacyToRealXZ(-442.0, 444.0).z,
+      ]);
     }
 
     // West & East sidewalks cleanly trimmed between rounded fillets
@@ -920,11 +942,12 @@ export function buildStreet24NWLoop(
     const hw = corr.width * 0.5;
     const corrY = corr.elevationY ?? 0;
     if (corr.axis === 'v') {
+      const srV = STREET24_1TO1_FRAME.serviceRoadV;
       const asphaltEnd = corr.id === 's_union_coop_west' ? corr.end - 1.4 : corr.end;
       const asphaltSpans = subtractIntervals(
         [[corr.start, asphaltEnd]],
         [
-          [-52.5, -39.5], // Amman Service Rd
+          [srV - 6.5, srV + 6.5], // Amman Service Rd
           [-6.5, 6.5], // Street 24
         ],
         0.5,
@@ -935,22 +958,22 @@ export function buildStreet24NWLoop(
           mats.asphalt,
         );
         quad.rotation.y = Math.PI / 2;
-        const yOff = corr.id === 's_union_coop_west' && v1 > 65 ? -0.004 : 0;
+        const yOff = corr.id === 's_union_coop_west' && v1 > 90 ? -0.004 : 0;
         quad.position.set(corr.fixedCoord, corrY + SURFACE_ELEVATION.ROAD_BASE_Y + yOff, (v0 + v1) * 0.5);
         quad.receiveShadow = true;
         street24Group.add(quad);
-        const dashEnd = corr.id === 's_union_coop_west' && v1 > 65 ? v1 - 7.5 : v1 - 4.5;
+        const dashEnd = corr.id === 's_union_coop_west' && v1 > 90 ? v1 - 7.5 : v1 - 4.5;
         for (let v = v0 + 4.5; v <= dashEnd; v += 8.5) {
           street24Group.add(makeBox(0.16, 0.015, 3.0, mats.roadMarkingWhite, corr.fixedCoord, corrY + SURFACE_ELEVATION.MARKING_Y, v, false));
         }
       }
 
       const walkCuts: ParamInterval[] = [
-        [-52.5, -35.5],
+        [srV - 6.5, srV + 10.5],
         [-10.8, 10.9],
       ];
       if (corr.id === 's21_nesto_west') {
-        walkCuts.push([16.0, 30.0]);
+        walkCuts.push([legacyS24VToRealV(16.0), legacyS24VToRealV(30.0)]);
       } else if (corr.id === 's_union_coop_west') {
         walkCuts.push([corr.end - 9.0, corr.end + 2.0]);
       }
@@ -1279,6 +1302,7 @@ export function buildAmmanServiceRoadExtensionAndParking(
   wzSpec: EditableCurvedRoadSpec,
   serviceSouthOverride?: EditableOsmCurvedRoadSpec,
   serviceTo204Override?: EditableOsmCurvedRoadSpec,
+  s26CenterZ = STREET26_1TO1_Z,
 ): void {
   const mats = ctx.materials;
   const geo = ctx.geometries;
@@ -1444,20 +1468,20 @@ export function buildAmmanServiceRoadExtensionAndParking(
     }
   };
 
-  // North curved service road parking bay (from t=0.04 seamlessly past Al Gurg, Parking Oval, Street 26 & Pak Darbar!)
-  addParkingAndDividerAlong(sampleWz, 0.04, 1.0, 44, 48, 0.34);
-  // South continuation parking bay (from z=98 down to z=175 cleanly before 32 St × Amman Service Rd Roundabout!)
-  addParkingAndDividerAlong(sampleSouth, 0.0, 0.82, 22, 22, 0.02);
+  // North curved service road parking bay (1:1 stall count ~2.8m spacing)
+  addParkingAndDividerAlong(sampleWz, 0.04, 1.0, 56, 76, 0.34);
+  // South continuation parking bay (stops cleanly before 32 St × Amman Service Rd Roundabout)
+  addParkingAndDividerAlong(sampleSouth, 0.0, 0.82, 28, 36, 0.02);
 
   // 3. Dashed YELLOW Center Divider along BOTH curved & south continuation service road (matching Street View!)
-  for (let i = 2; i <= 32; i++) {
-    const t = i / 33;
+  for (let i = 2; i <= 52; i++) {
+    const t = i / 53;
     const p = sampleWz(t);
-    if (p.z > 60.5 && p.z < 75.5) continue; // Keep Street 26 T-junction box clean
+    if (p.z > s26CenterZ - 8.5 && p.z < s26CenterZ + 8.5) continue; // Keep Street 26 T-junction box clean
     addBox(0.22, 0.015, 3.2, mats.roadMarkingYellow, p.x, wzY + SURFACE_ELEVATION.MARKING_Y, p.z, p.angleY);
   }
-  for (let i = 1; i <= 11; i++) {
-    const t = (i / 12) * 0.82;
+  for (let i = 1; i <= 18; i++) {
+    const t = (i / 19) * 0.82;
     const p = sampleSouth(t);
     addBox(0.22, 0.015, 3.2, mats.roadMarkingYellow, p.x, wzY + SURFACE_ELEVATION.MARKING_Y, p.z, p.angleY);
   }
@@ -1514,11 +1538,11 @@ export function buildAmmanServiceRoadExtensionAndParking(
     }
   }
 
-  // East-side parking & divider along the Aster / Day to Day / HQ Store Service Road
-  addParkingAndDividerAlong(sampleServiceTo204, 0.01, 0.95, 32, 34, 0.02);
+  // East-side parking & divider along the Aster / Day to Day / HQ Store Service Road (1:1 stall density)
+  addParkingAndDividerAlong(sampleServiceTo204, 0.01, 0.95, 42, 56, 0.02);
 
-  for (let i = 1; i <= 26; i++) {
-    const t = i / 27;
+  for (let i = 1; i <= 42; i++) {
+    const t = i / 43;
     if ((t > 0.858 && t < 0.918) || t > 0.955) continue;
     const p = sampleServiceTo204(t);
     addBox(0.22, 0.015, 3.2, mats.roadMarkingYellow, p.x, svc204Y + SURFACE_ELEVATION.MARKING_Y, p.z, p.angleY);
@@ -1736,32 +1760,38 @@ export function buildAlNahdaPondPark(
     group.add(m);
   };
 
-  // Multi-sport basketball / tennis court pad in NE park wing (south of 22 St)
-  addPlazaSlab(26.0, 15.5, -172.0, 323.5, mats.parkGreyPaver, 0.034);
-  addPlazaSlab(22.5, 12.2, -172.0, 323.5, mats.parkTurquoiseTrack, 0.046);
+  // Multi-sport basketball / tennis court pad in NE park wing (true 1:1 Dubai court dimensions)
+  const courtPos = legacyToRealXZ(-172.0, 323.5);
+  addPlazaSlab(32.0, 19.0, courtPos.x, courtPos.z, mats.parkGreyPaver, 0.034);
+  addPlazaSlab(28.0, 15.0, courtPos.x, courtPos.z, mats.parkTurquoiseTrack, 0.046);
   // Shaded children's playground island in NW corner of NE park wing
-  addPlazaSlab(20.0, 14.0, -244.0, 323.0, mats.parkGreyPaver, 0.034);
-  addPlazaSlab(16.4, 10.6, -244.0, 323.0, mats.gravelYard, 0.044);
+  const playPos = legacyToRealXZ(-244.0, 323.0);
+  addPlazaSlab(26.0, 18.0, playPos.x, playPos.z, mats.parkGreyPaver, 0.034);
+  addPlazaSlab(21.6, 14.0, playPos.x, playPos.z, mats.gravelYard, 0.044);
 
-  // Gate walkways linking perimeter avenues to the outer tartan track
-  addPlazaSlab(5.2, 18.0, -206.0, 312.5, mats.parkGreyPaver, 0.04); // 22 St North gate
-  addPlazaSlab(14.0, 5.0, -137.0, 388.0, mats.parkGreyPaver, 0.04); // 19A St East gate
-  addPlazaSlab(5.2, 12.0, -294.0, 461.0, mats.parkGreyPaver, 0.04); // Doha Rd South Pier gate
-  addPlazaSlab(12.0, 4.8, -421.0, 412.0, mats.parkGreyPaver, 0.04); // 9 St / 7A St West gate
+  // Gate walkways linking perimeter avenues to the outer tartan track (true 1:1 coords)
+  const northGate = legacyToRealXZ(-206.0, 312.5);
+  const eastGate = legacyToRealXZ(-137.0, 388.0);
+  const southGate = legacyToRealXZ(-294.0, 461.0);
+  const westGate = legacyToRealXZ(-421.0, 412.0);
+  addPlazaSlab(6.0, 28.0, northGate.x, northGate.z, mats.parkGreyPaver, 0.04); // 22 St North gate
+  addPlazaSlab(22.0, 5.6, eastGate.x, eastGate.z, mats.parkGreyPaver, 0.04); // 19A St East gate
+  addPlazaSlab(6.0, 18.0, southGate.x, southGate.z, mats.parkGreyPaver, 0.04); // Doha Rd South Pier gate
+  addPlazaSlab(18.0, 5.4, westGate.x, westGate.z, mats.parkGreyPaver, 0.04); // 9 St / 7A St West gate
 
-  // 5. Lush Park Shade Trees distributed along the real outer tartan track & NE park wing
-  for (let i = 0; i < spec.outerJoggingTrack.length; i += 2) {
+  // 5. Lush Park Shade Trees distributed along the 1:1 outer tartan track & NE park wing
+  for (let i = 0; i < spec.outerJoggingTrack.length; i += 1) {
     const prev = spec.outerJoggingTrack[(i - 1 + spec.outerJoggingTrack.length) % spec.outerJoggingTrack.length];
     const curr = spec.outerJoggingTrack[i];
     const dx = curr[0] - prev[0];
     const dz = curr[1] - prev[1];
     const len = Math.hypot(dx, dz) || 1;
     // Offset outward from track onto the surrounding green lawn
-    const tx = curr[0] + (dz / len) * 4.6;
-    const tz = curr[1] - (dx / len) * 4.6;
+    const tx = curr[0] + (dz / len) * 6.0;
+    const tz = curr[1] - (dx / len) * 6.0;
     if (!isPointInPolygon2D(tx, tz, lawnPolygon)) continue;
     if (isPointInPolygon2D(tx, tz, pondEmbankmentPoly)) continue;
-    const tree = ctx.furniture.createParkTree(1.2 + (i % 3) * 0.18);
+    const tree = ctx.furniture.createParkTree(1.25 + (i % 3) * 0.2);
     tree.position.set(tx, SURFACE_ELEVATION.SIDEWALK_Y + 0.02, tz);
     tree.rotation.y = i * 1.15;
     group.add(tree);

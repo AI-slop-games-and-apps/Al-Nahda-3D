@@ -2,14 +2,22 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
+import {
+  legacyToRealAngleY,
+  legacyToRealXZ,
+  transformAssetMetaTo1to1,
+} from '../../../editor/alNahdaScaleTransform';
+
+const PANOOR_1TO1_POS = legacyToRealXZ(274.2, 159.8);
+const PANOOR_1TO1_ROT = legacyToRealAngleY(274.2, 159.8, 0.085);
 
 /**
  * Pure Node-safe placement & massing specification for Panoor & Ahl Al Mandi Terracotta Wave Tower,
  * located immediately south of Ahli House C Twin Spire Towers (SAVA) along Amman St Service Road (D97).
  */
 export const PANOOR_TOWER_SPEC = {
-  position: { x: 274.2, y: 0, z: 159.8 },
-  rotationY: 0.085,
+  position: { x: PANOOR_1TO1_POS.x, y: 0, z: PANOOR_1TO1_POS.z },
+  rotationY: PANOOR_1TO1_ROT,
   depthX: 24.6,
   widthZ: 13.4,
   podiumH: 5.4,
@@ -34,29 +42,32 @@ export function getPanoorTowerWorldAABB(): BuildingCollider {
   };
 }
 
+const PANOOR_META_1TO1 = transformAssetMetaTo1to1({
+  id: 'panoor_terracotta_tower',
+  name: 'Panoor & Ahl Al Mandi Terracotta Wave Tower',
+  godotSlug: 'panoor_terracotta_tower',
+  street: 'street2',
+  category: 'building',
+  summary:
+    '11-story terracotta and dark-bronze banded residential tower on Amman St (D97) between Ahli House C (SAVA) and Al Nahda Residence, featuring stacked curved salmon-terracotta balconies, dark-espresso horizontal striped side walls, flared terracotta rooftop crown, and Ahl Al Mandi & Panoor Restaurant.',
+  position: { x: 274.2, y: 0, z: 159.8 },
+  rotationY: 0.085,
+  bounds: { x: 27.5, y: 45.0, z: 14.2 },
+  focusCamera: { x: 322.0, y: 9.5, z: 160.0 },
+  focusTarget: { x: 274.2, y: 20.0, z: 159.8 },
+});
+
 /**
  * Panoor & Ahl Al Mandi Terracotta Wave Tower
- * Distinctive 11-story salmon-terracotta and dark-bronze horizontal banded tower on Amman St (D97),
- * featuring twin stacked bowed terracotta balcony columns flanking a recessed ochre central bay,
- * bold dark-chocolate/cream striped side elevations, flared sculpted terracotta rooftop crown,
- * and Ahl Al Mandi Restaurant & Panoor Restaurant ground-floor storefronts.
  */
 export class PanoorTerracottaTowerBuilding extends BaseBuilding {
   readonly autoCollider = false;
+  readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    id: 'panoor_terracotta_tower',
-    name: 'Panoor & Ahl Al Mandi Terracotta Wave Tower',
-    godotSlug: 'panoor_terracotta_tower',
-    street: 'street2',
-    category: 'building',
-    summary:
-      '11-story terracotta and dark-bronze banded residential tower on Amman St (D97) between Ahli House C (SAVA) and Al Nahda Residence, featuring stacked curved salmon-terracotta balconies, dark-espresso horizontal striped side walls, flared terracotta rooftop crown, and Ahl Al Mandi & Panoor Restaurant.',
+    ...PANOOR_META_1TO1,
     position: { ...PANOOR_TOWER_SPEC.position },
     rotationY: PANOOR_TOWER_SPEC.rotationY,
-    bounds: { x: 27.5, y: 45.0, z: 14.2 },
-    focusCamera: { x: 322.0, y: 9.5, z: 160.0 },
-    focusTarget: { x: 274.2, y: 20.0, z: 159.8 },
   };
 
   override getColliders(): BuildingCollider[] {

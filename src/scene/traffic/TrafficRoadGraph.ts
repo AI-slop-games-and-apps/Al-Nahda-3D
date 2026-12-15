@@ -22,6 +22,7 @@ import {
   type SceneEditorState,
 } from '../editor/editorTypes';
 import { SURFACE_ELEVATION } from '../streets/shared/SurfaceLayering';
+import { OSM_AL_NAHDA_WORLD_ROADS } from '../streets/shared/OsmAlNahdaRoadSpec';
 
 export type TrafficRoadClass = 'arterial' | 'collector' | 'local' | 'roundabout' | 'turn';
 
@@ -158,6 +159,15 @@ const ARTERIAL_ALIGNED_IDS = new Set([
 const COLLECTOR_ALIGNED_IDS = new Set(['s24_main', 'amman_service_west']);
 
 const BUS_STOP_ROAD_IDS = new Set([
+  'osm_118142826',
+  'osm_118142829',
+  'osm_118163962',
+  'osm_118163963',
+  'osm_118142811',
+  'osm_118142814',
+  'osm_501826023',
+  'osm_501842432',
+  'osm_118142832',
   'amman_service_west',
   'westzone_service',
   'street_19a',
@@ -241,142 +251,78 @@ function sampleStraightToPolyline(a: Point2D, b: Point2D, approxStepMeters = 10.
   return pts;
 }
 
-/** Extracts all drivable road centerlines from SceneEditorState (respecting live customPath & coordinate edits). */
+/** Extracts all drivable 1:1 GPS OpenStreetMap road centerlines (+ optional editor customPaths). */
 function extractRawCenterlines(state: SceneEditorState): RawRoadCenterline[] {
   const roads: RawRoadCenterline[] = [];
 
-  // 1. Core curved roads
-  for (const id of CURVED_ROAD_IDS) {
-    const spec = state.curvedRoads[id];
-    const roadClass: 'arterial' | 'collector' | 'local' = ARTERIAL_CURVED_IDS.has(id)
-      ? 'arterial'
-      : COLLECTOR_CURVED_IDS.has(id)
-        ? 'collector'
-        : 'local';
-    const divided = ARTERIAL_CURVED_IDS.has(id);
-    const pts = sampleSamplerToPolyline((t) => sampleEditableRoad(spec, t), 5.5);
-    if (pts.length >= 2) {
-      roads.push({
-        roadId: id,
-        roadClass,
-        width: spec.roadHalfWidth * 2,
-        divided,
-        elevationY:
-          spec.elevationY +
-          (divided || id === 'westzone_service'
-            ? SURFACE_ELEVATION.ROAD_THROUGH_Y
-            : SURFACE_ELEVATION.ROAD_CURVED_Y),
-        busAllowed: roadClass !== 'local',
-        points: pts,
-      });
+  for (const osmRoad of OSM_AL_NAHDA_WORLD_ROADS) {
+    // Skip very short connector stubs so traffic spawns and flows cleanly across real corridors
+    if (osmRoad.length < 18.0) continue;
+
+    // Resample each segment at ~12m intervals for smooth lane curvature & roundabout intersection tests
+    const resampled: Point2D[] = [];
+    for (let i = 0; i < osmRoad.points.length - 1; i++) {
+      const segPts = sampleStraightToPolyline(osmRoad.points[i], osmRoad.points[i + 1], 12.0);
+      for (const p of segPts) {
+        if (resampled.length === 0 || dist2D(resampled[resampled.length - 1], p) >= 0.35) {
+          resampled.push(p);
+        }
+      }
     }
+    if (resampled.length < 2) continue;
+
+    const roadClass: 'arterial' | 'collector' | 'local' =
+      osmRoad.tier === 'a' ? 'arterial' : osmRoad.tier === 'c' ? 'collector' : 'local';
+
+    roads.push({
+      roadId: osmRoad.id,
+      roadClass,
+      width: osmRoad.halfWidth * 2,
+      divided: false,
+      elevationY: osmRoad.elevationY,
+      busAllowed: roadClass !== 'local' || BUS_STOP_ROAD_IDS.has(osmRoad.id),
+      points: resampled,
+    });
   }
 
-  // 2. OSM curved connectors & arterial continuations
-  for (const spec of Object.values(state.osmCurvedRoads)) {
-    // Keep Sharjah S115 disconnected spur lighter, still drivable for visual richness
-    const roadClass: 'arterial' | 'collector' | 'local' = ARTERIAL_OSM_IDS.has(spec.id)
-      ? 'arterial'
-      : COLLECTOR_OSM_IDS.has(spec.id)
-        ? 'collector'
-        : 'local';
-    const pts = sampleSamplerToPolyline((t) => sampleEditableRoad(spec, t), 5.5);
-    if (pts.length >= 2) {
-      roads.push({
-        roadId: spec.id,
-        roadClass,
-        width: spec.width,
-        divided: Boolean(spec.divided),
-        elevationY:
-          spec.elevationY +
-          (spec.divided ? SURFACE_ELEVATION.ROAD_THROUGH_Y : SURFACE_ELEVATION.ROAD_CURVED_Y),
-        busAllowed: roadClass !== 'local' && spec.group !== 'sharjah',
-        points: pts,
-      });
+  // Also include any user-edited custom multi-point editor roads if present
+  const pushCustomRoad = (
+    roadId: string,
+    nodes: readonly { x: number; z: number }[] | undefined,
+    width: number,
+    elevationY: number,
+    divided = false,
+  ) => {
+    if (!nodes || nodes.length < 2) return;
+    const pts = sampleSamplerToPolyline((t) => sampleRoadControlPath(nodes as never, t), 8.0);
+    if (pts.length < 2) return;
+    roads.push({
+      roadId,
+      roadClass: divided ? 'collector' : 'local',
+      width,
+      divided,
+      elevationY: elevationY + SURFACE_ELEVATION.ROAD_BASE_Y,
+      busAllowed: divided,
+      points: pts,
+    });
+  };
+
+  for (const spec of Object.values(state.curvedRoads)) {
+    pushCustomRoad(spec.id, spec.customPath, spec.roadHalfWidth * 2, spec.elevationY);
+  }
+  for (const spec of Object.values(state.straightStrips)) {
+    if (spec.kind === 'road') {
+      pushCustomRoad(spec.id, spec.customPath, spec.width, spec.elevationY);
     }
   }
-
-  // 3. Straight neighborhood grid corridors
   for (const spec of Object.values(state.gridCorridors)) {
-    const roadClass: 'arterial' | 'collector' | 'local' = ARTERIAL_GRID_IDS.has(spec.id)
-      ? 'arterial'
-      : COLLECTOR_GRID_IDS.has(spec.id)
-        ? 'collector'
-        : 'local';
-    const pts =
-      spec.customPath && spec.customPath.length >= 2
-        ? sampleSamplerToPolyline((t) => sampleRoadControlPath(spec.customPath!, t), 5.5)
-        : sampleStraightToPolyline(
-            getGridCorridorWorldPoint(spec, 'start'),
-            getGridCorridorWorldPoint(spec, 'end'),
-            10.0,
-          );
-    if (pts.length >= 2) {
-      roads.push({
-        roadId: spec.id,
-        roadClass,
-        width: spec.width,
-        divided: Boolean(spec.divided),
-        elevationY:
-          spec.elevationY +
-          (spec.divided ? SURFACE_ELEVATION.ROAD_THROUGH_Y : SURFACE_ELEVATION.ROAD_BASE_Y),
-        busAllowed: roadClass !== 'local',
-        points: pts,
-      });
-    }
+    pushCustomRoad(spec.id, spec.customPath, spec.width, spec.elevationY, spec.divided);
   }
-
-  // 4. Aligned roads (Street 24, Amman D97 West, Service Rd West, 19A South, NW Loops)
+  for (const spec of Object.values(state.osmCurvedRoads)) {
+    pushCustomRoad(spec.id, spec.customPath, spec.width, spec.elevationY, spec.divided);
+  }
   for (const spec of Object.values(state.alignedRoads)) {
-    const roadClass: 'arterial' | 'collector' | 'local' = ARTERIAL_ALIGNED_IDS.has(spec.id)
-      ? 'arterial'
-      : COLLECTOR_ALIGNED_IDS.has(spec.id)
-        ? 'collector'
-        : 'local';
-    const pts =
-      spec.customPath && spec.customPath.length >= 2
-        ? sampleSamplerToPolyline((t) => sampleRoadControlPath(spec.customPath!, t), 5.5)
-        : sampleStraightToPolyline(
-            getAlignedRoadWorldPoint(spec, 'start'),
-            getAlignedRoadWorldPoint(spec, 'end'),
-            10.0,
-          );
-    if (pts.length >= 2) {
-      roads.push({
-        roadId: spec.id,
-        roadClass,
-        width: spec.width,
-        divided: Boolean(spec.divided),
-        elevationY:
-          spec.elevationY +
-          (spec.divided ? SURFACE_ELEVATION.ROAD_THROUGH_Y : SURFACE_ELEVATION.ROAD_BASE_Y),
-        busAllowed: roadClass !== 'local',
-        points: pts,
-      });
-    }
-  }
-
-  // 5. Straight strips — ONLY actual road strips (`s26_road_main`), skip sidewalks
-  const s26 = state.straightStrips.s26_road_main;
-  if (s26 && s26.kind === 'road') {
-    const pts =
-      s26.customPath && s26.customPath.length >= 2
-        ? sampleSamplerToPolyline((t) => sampleRoadControlPath(s26.customPath!, t), 5.5)
-        : (() => {
-            const [a, b] = getStraightStripEndpoints(s26);
-            return sampleStraightToPolyline(a, b, 10.0);
-          })();
-    if (pts.length >= 2) {
-      roads.push({
-        roadId: s26.id,
-        roadClass: 'collector',
-        width: s26.width,
-        divided: false,
-        elevationY: s26.elevationY + SURFACE_ELEVATION.ROAD_BASE_Y,
-        busAllowed: true,
-        points: pts,
-      });
-    }
+    pushCustomRoad(spec.id, spec.customPath, spec.width, spec.elevationY, spec.divided);
   }
 
   return roads;

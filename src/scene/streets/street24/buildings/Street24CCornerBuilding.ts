@@ -3,7 +3,7 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
-import { street24LocalToWorld } from '../centerline';
+import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../centerline';
 
 const C_CORNER_POS = street24LocalToWorld(-122.0, 22.8);
 

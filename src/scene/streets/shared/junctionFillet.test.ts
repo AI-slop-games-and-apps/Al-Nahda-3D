@@ -75,10 +75,11 @@ test('solveCornerFillet rejects degenerate parallel or zero-radius corners', () 
 });
 
 test('findCurvedEdgeLineIntersection finds exact Street 26 north curb crossing for Street 31 and East Street', () => {
+  const s31CutZ = sampleStreet31Centerline(1).z - 6.3;
   const s31Hit = findCurvedEdgeLineIntersection(
     sampleStreet31Centerline,
     -5.4,
-    { x: 0, z: 61.7 },
+    { x: 0, z: s31CutZ },
     { x: 1, z: 0 },
     0.72,
     1.0,
@@ -86,21 +87,22 @@ test('findCurvedEdgeLineIntersection finds exact Street 26 north curb crossing f
     4.8,
   );
   assert.ok(s31Hit, 'Street 31 should intersect Street 26 north curb');
-  assert.ok(Math.abs(s31Hit.vertex.z - 61.7) < 1e-3, `Expected z≈61.7, got ${s31Hit.vertex.z}`);
+  assert.ok(Math.abs(s31Hit.vertex.z - s31CutZ) < 1e-3, `Expected z≈${s31CutZ}, got ${s31Hit.vertex.z}`);
   assert.ok(s31Hit.tTrimmed < s31Hit.t, 'Trimmed parameter should step back into Street 31');
 
+  const eastCutZ = sampleEastStreetCenterline(1).z - 6.3;
   const eastHit = findCurvedEdgeLineIntersection(
     sampleEastStreetCenterline,
     5.6,
-    { x: 0, z: 61.7 },
+    { x: 0, z: eastCutZ },
     { x: 1, z: 0 },
-    0.78,
+    0.72,
     1.0,
     -1,
     4.6,
   );
   assert.ok(eastHit, 'East Street should intersect Street 26 north curb');
-  assert.ok(Math.abs(eastHit.vertex.z - 61.7) < 1e-3, `Expected z≈61.7, got ${eastHit.vertex.z}`);
+  assert.ok(Math.abs(eastHit.vertex.z - eastCutZ) < 1e-3, `Expected z≈${eastCutZ}, got ${eastHit.vertex.z}`);
   assert.ok(eastHit.tTrimmed < eastHit.t, 'Trimmed parameter should step back north into East Street');
 });
 

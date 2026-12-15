@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
-import { street24LocalToWorld } from '../centerline';
+import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../centerline';
 
 const ENSEMBLE_POS = street24LocalToWorld(-136, 0);
 
@@ -30,17 +30,21 @@ export class Street24BoulevardEnsembleBuilding extends BaseBuilding {
   };
 
   override getColliders(): BuildingCollider[] {
-    const blocks: { id: string; u: number; v: number; w: number; d: number }[] = [
-      { id: 'street24_19a_west_block', u: -177, v: 22, w: 26, d: 18 },
+    const worldMeta = this.getWorldMeta();
+    const cos = Math.cos(worldMeta.rotationY);
+    const sin = Math.sin(worldMeta.rotationY);
+    const blocks: { id: string; lx: number; lz: number; w: number; d: number }[] = [
+      { id: 'street24_19a_west_block', lx: -41, lz: 22, w: 26, d: 18 },
     ];
     return blocks.map((blk) => {
-      const pt = street24LocalToWorld(blk.u, blk.v);
+      const wx = worldMeta.position.x + blk.lx * cos + blk.lz * sin;
+      const wz = worldMeta.position.z - blk.lx * sin + blk.lz * cos;
       return {
         id: blk.id,
-        minX: pt.x - blk.w * 0.48,
-        maxX: pt.x + blk.w * 0.48,
-        minZ: pt.z - blk.d * 0.48,
-        maxZ: pt.z + blk.d * 0.48,
+        minX: wx - blk.w * 0.48,
+        maxX: wx + blk.w * 0.48,
+        minZ: wz - blk.d * 0.48,
+        maxZ: wz + blk.d * 0.48,
       };
     });
   }

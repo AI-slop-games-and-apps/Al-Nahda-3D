@@ -345,7 +345,7 @@ export function createProgressiveAlNahdaStreetScene(
     streets.flatMap((street) =>
       street.buildings.map((building) => ({
         building,
-        position: building.meta.position,
+        position: building.getWorldMeta().position,
       })),
     ),
     focusPoint,

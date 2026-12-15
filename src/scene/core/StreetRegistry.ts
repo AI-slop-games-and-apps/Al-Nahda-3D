@@ -13,6 +13,8 @@ import { Street31Module } from '../streets/street31/Street31Module';
 import { Street24Module } from '../streets/street24/Street24Module';
 import { Street2Module } from '../streets/street2/Street2Module';
 import { Street1Module } from '../streets/street1/Street1Module';
+import { transformCameraPresetTo1to1 } from '../editor/alNahdaScaleTransform';
+import { applyOsmCameraPresetOverride } from '../streets/shared/OsmBuildingPlots';
 
 /**
  * Central OOP Plugin Registry for all Al Nahda 2 street corridors.
@@ -30,6 +32,7 @@ export class StreetRegistryClass {
   private readonly allAssets: readonly StreetAssetMeta[];
   private readonly assetById: ReadonlyMap<string, StreetAssetMeta>;
   private readonly allPresets: readonly CameraPreset[];
+  private readonly presetsByStreet: ReadonlyMap<StreetGroupId, readonly CameraPreset[]>;
   private readonly presetById: ReadonlyMap<CameraPresetId, CameraPreset>;
   private readonly allBuildings: readonly BaseBuilding[];
 
@@ -40,6 +43,7 @@ export class StreetRegistryClass {
     const assets: StreetAssetMeta[] = [];
     const assetMap = new Map<string, StreetAssetMeta>();
     const presets: CameraPreset[] = [];
+    const presetsByStreet = new Map<StreetGroupId, readonly CameraPreset[]>();
     const presetMap = new Map<CameraPresetId, CameraPreset>();
     const buildings: BaseBuilding[] = [];
 
@@ -52,7 +56,11 @@ export class StreetRegistryClass {
         assets.push(asset);
         assetMap.set(asset.id, asset);
       }
-      for (const preset of street.cameraPresets) {
+      const mappedPresets = street.cameraPresets.map((p) =>
+        applyOsmCameraPresetOverride(transformCameraPresetTo1to1(p)),
+      );
+      presetsByStreet.set(street.id, mappedPresets);
+      for (const preset of mappedPresets) {
         presets.push(preset);
         presetMap.set(preset.id, preset);
       }
@@ -62,6 +70,7 @@ export class StreetRegistryClass {
     this.allAssets = assets;
     this.assetById = assetMap;
     this.allPresets = presets;
+    this.presetsByStreet = presetsByStreet;
     this.presetById = presetMap;
     this.allBuildings = buildings;
   }
@@ -100,7 +109,11 @@ export class StreetRegistryClass {
   }
 
   getPresetsForStreet(streetId: StreetGroupId): readonly CameraPreset[] {
-    return this.getStreet(streetId).cameraPresets;
+    const found = this.presetsByStreet.get(streetId);
+    if (!found) {
+      throw new Error(`Unknown street module id: ${streetId}`);
+    }
+    return found;
   }
 
   getPreset(id: CameraPresetId): CameraPreset {

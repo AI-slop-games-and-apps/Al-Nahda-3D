@@ -3,7 +3,7 @@ import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { StreetAssetMeta } from '../../../core/types';
 
-import { street24LocalToWorld } from '../../street24/centerline';
+import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../../street24/centerline';
 
 const PEACH_ARCHED_POS = street24LocalToWorld(-45.7, -21.5);
 
