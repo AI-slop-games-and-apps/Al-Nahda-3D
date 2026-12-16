@@ -3,6 +3,7 @@ import { GeometryPool } from './GeometryPool';
 import { SignageFactory } from './SignageFactory';
 import { VehicleFactory } from '../kits/VehicleFactory';
 import { StreetFurnitureFactory } from '../kits/StreetFurnitureFactory';
+import type { CarGlbLibrary } from '../kits/CarGlbLibrary';
 
 /**
  * Dependency-injected context passed into every BaseBuilding and BaseStreetModule
@@ -17,11 +18,12 @@ export class SceneBuildContext {
   constructor(
     readonly materials: BaseMaterialPalette,
     maxAnisotropy: number,
+    readonly carGlbLibrary?: CarGlbLibrary,
   ) {
     this.geometries = new GeometryPool();
     this.signage = new SignageFactory(maxAnisotropy);
     this.materials.attachSignageFactory(this.signage);
-    this.vehicles = new VehicleFactory(this.materials, this.geometries);
+    this.vehicles = new VehicleFactory(this.materials, this.geometries, carGlbLibrary);
     this.furniture = new StreetFurnitureFactory(this.materials, this.geometries, this.vehicles);
   }
 

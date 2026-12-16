@@ -18,6 +18,7 @@ import type {
   EditableObjectDescriptor,
   RoadNetworkOverrides,
 } from '../editor/editorTypes';
+import type { CarGlbLibrary, VehicleModelMode } from '../kits/CarGlbLibrary';
 
 export type { AssetStats };
 
@@ -48,6 +49,10 @@ export interface BuiltStreetScene {
   rebuildRoadNetwork: (overrides: RoadNetworkOverrides) => void;
   /** Switches both shared materials and building-owned illuminated signs between day and night */
   setNightMode: (isNight: boolean) => void;
+  /** Switches all scene vehicles between Procedural Three.js geometry and loaded GLB models */
+  setVehicleModelMode: (mode: VehicleModelMode) => void;
+  /** Refreshes GLB vehicle instances after async GLB preloading completes */
+  refreshVehicleGlbModels: () => void;
   disposeGeometries: () => void;
 }
 
@@ -104,9 +109,9 @@ function humanizeObjectName(raw: string, fallbackPrefix: string, idx: number): s
 export function createProgressiveAlNahdaStreetScene(
   mats: BaseMaterialPalette,
   maxAnisotropy = 4,
-  options?: { focusPoint?: FocusPointXZ },
+  options?: { focusPoint?: FocusPointXZ; carGlbLibrary?: CarGlbLibrary },
 ): ProgressiveBuiltStreetScene {
-  const ctx = new SceneBuildContext(mats, maxAnisotropy);
+  const ctx = new SceneBuildContext(mats, maxAnisotropy, options?.carGlbLibrary);
 
   const root = new THREE.Group();
   root.name = 'AlNahda2Street_Dubai';
@@ -312,6 +317,12 @@ export function createProgressiveAlNahdaStreetScene(
     totalMeshes: 0,
     rebuildRoadNetwork,
     setNightMode,
+    setVehicleModelMode: (mode: VehicleModelMode) => {
+      ctx.vehicles.setModelMode(mode);
+    },
+    refreshVehicleGlbModels: () => {
+      ctx.vehicles.refreshGlbInstances();
+    },
     disposeGeometries,
     startStreaming: () => {
       throw new Error('startStreaming not initialized');
@@ -623,6 +634,12 @@ export function buildAlNahdaStreetScene(
     setNightMode: (isNight: boolean) => {
       mats.setNightMode(isNight);
       ctx.signage.setNightMode(isNight);
+    },
+    setVehicleModelMode: (mode: VehicleModelMode) => {
+      ctx.vehicles.setModelMode(mode);
+    },
+    refreshVehicleGlbModels: () => {
+      ctx.vehicles.refreshGlbInstances();
     },
     disposeGeometries: () => {
       const seen = new Set<THREE.BufferGeometry>();

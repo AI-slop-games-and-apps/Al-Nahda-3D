@@ -13,6 +13,8 @@ import type {
 } from './scene/core/types';
 import { StreetViewport, type StreetViewportHandle } from './components/StreetViewport';
 import { ControlDock } from './components/ControlDock';
+import type { VehicleGlbStatus, VehicleModelMode } from './scene/kits/CarGlbLibrary';
+import type { CharacterGlbStatus, CharacterModelMode } from './scene/character/CharacterGlbLoader';
 import { GodotAssetsDrawer } from './components/GodotAssetsDrawer';
 import { SceneEditorPanel, type SelectedRoadTarget } from './components/SceneEditorPanel';
 import { EditorViewportToolbar } from './components/EditorViewportToolbar';
@@ -147,6 +149,10 @@ export default function App() {
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('noon');
   const [walkMode, setWalkMode] = useState(false);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [vehicleModelMode, setVehicleModelMode] = useState<VehicleModelMode>('procedural');
+  const [vehicleGlbStatus, setVehicleGlbStatus] = useState<VehicleGlbStatus | undefined>(undefined);
+  const [characterModelMode, setCharacterModelMode] = useState<CharacterModelMode>('procedural');
+  const [characterGlbStatus, setCharacterGlbStatus] = useState<CharacterGlbStatus | undefined>(undefined);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
 
@@ -1251,6 +1257,10 @@ export default function App() {
             selectedAssetId={selectedAssetId}
             walkMode={walkMode}
             trafficEnabled={trafficEnabled}
+            vehicleModelMode={vehicleModelMode}
+            onVehicleGlbStatusChange={setVehicleGlbStatus}
+            characterModelMode={characterModelMode}
+            onCharacterGlbStatusChange={setCharacterGlbStatus}
             editMode={editMode}
             editorTab={editorTab}
             gizmoMode={gizmoMode}
@@ -1426,6 +1436,10 @@ export default function App() {
           lightingPreset={lightingPreset}
           walkMode={walkMode}
           trafficEnabled={trafficEnabled}
+          vehicleModelMode={vehicleModelMode}
+          vehicleGlbStatus={vehicleGlbStatus}
+          characterModelMode={characterModelMode}
+          characterGlbStatus={characterGlbStatus}
           collapsed={dockCollapsed}
           drawerOpen={activePanel !== 'none' || editMode}
           onSelectStreet={handleSelectStreet}
@@ -1433,6 +1447,14 @@ export default function App() {
           onSelectLighting={setLightingPreset}
           onToggleWalkMode={handleToggleWalkMode}
           onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
+          onToggleVehicleModelMode={() =>
+            setVehicleModelMode((prev) =>
+              prev === 'procedural' ? 'glb' : prev === 'glb' ? 'glb_hd' : 'procedural',
+            )
+          }
+          onToggleCharacterModelMode={() =>
+            setCharacterModelMode((prev) => (prev === 'procedural' ? 'glb' : 'procedural'))
+          }
           onToggleCollapsed={() => setDockCollapsed((c) => !c)}
         />
       ) : (

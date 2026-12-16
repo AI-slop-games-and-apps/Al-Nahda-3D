@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BaseMaterialPalette } from '../materials/BaseMaterialPalette';
 import { SURFACE_Y_INDEX } from '../streets/shared/SurfaceLayering';
 import { CHARACTER_LEG_METRICS, type CharacterPose } from './CharacterController';
+import type { CharacterGlbRig } from './CharacterGlbLoader';
 
 export interface CharacterRig {
   root: THREE.Group;
@@ -19,6 +20,8 @@ export interface CharacterRig {
   rightShoulder: THREE.Group;
   rightElbow: THREE.Group;
   shadowDisc: THREE.Mesh;
+  activeGlbRig: CharacterGlbRig | null;
+  setGlbRig: (glbRig: CharacterGlbRig | null, visible: boolean) => void;
   disposeOwnedResources: () => void;
 }
 
@@ -1132,7 +1135,7 @@ export function buildStreetWalkerCharacter(mats: BaseMaterialPalette): Character
     ownedMaterials.forEach((m) => m.dispose());
   };
 
-  return {
+  const rig: CharacterRig = {
     root,
     hips,
     spine,
@@ -1148,14 +1151,37 @@ export function buildStreetWalkerCharacter(mats: BaseMaterialPalette): Character
     rightShoulder: rightArm.shoulder,
     rightElbow: rightArm.elbow,
     shadowDisc,
+    activeGlbRig: null,
+    setGlbRig: (glbRig: CharacterGlbRig | null, visible: boolean) => {
+      if (rig.activeGlbRig && rig.activeGlbRig !== glbRig) {
+        rig.root.remove(rig.activeGlbRig.root);
+      }
+      rig.activeGlbRig = glbRig;
+      if (glbRig) {
+        if (glbRig.root.parent !== rig.root) {
+          rig.root.add(glbRig.root);
+        }
+        glbRig.root.visible = visible;
+        hips.visible = !visible;
+      } else {
+        hips.visible = true;
+      }
+    },
     disposeOwnedResources,
   };
+
+  return rig;
 }
 
 /**
  * Applies a pure CharacterPose to the articulated CharacterRig with zero allocations.
  */
 export function applyCharacterPose(rig: CharacterRig, pose: CharacterPose): void {
+  if (rig.activeGlbRig && rig.activeGlbRig.root.visible) {
+    rig.activeGlbRig.applyPose(pose);
+    return;
+  }
+
   rig.hips.position.y = pose.pelvisY;
   rig.hips.rotation.set(0, pose.pelvisYaw, pose.pelvisRoll);
 

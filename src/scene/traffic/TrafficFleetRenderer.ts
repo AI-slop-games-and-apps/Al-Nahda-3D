@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { GeometryPool } from '../core/GeometryPool';
 import type { BaseMaterialPalette } from '../materials/BaseMaterialPalette';
 import { VehicleFactory, type VehicleVariant } from '../kits/VehicleFactory';
+import type { CarGlbLibrary, VehicleModelMode } from '../kits/CarGlbLibrary';
 import type { TrafficAgentState, TrafficSimulator, TrafficVehicleKind } from './TrafficSimulator';
 
 interface RenderedTrafficVehicle {
   readonly id: number;
   readonly kind: TrafficVehicleKind;
   readonly root: THREE.Group;
-  readonly wheels: THREE.Object3D[];
+  wheels: THREE.Object3D[];
   readonly brakeGlow: THREE.Mesh;
   readonly headlightBeams: THREE.Group;
 }
@@ -45,10 +46,10 @@ export class TrafficFleetRenderer {
   private vehicles: RenderedTrafficVehicle[] = [];
   private isNight = false;
 
-  constructor(mats: BaseMaterialPalette) {
+  constructor(mats: BaseMaterialPalette, carGlbLibrary?: CarGlbLibrary) {
     this.group.name = 'AutonomousTrafficFleet';
     this.group.visible = false;
-    this.factory = new VehicleFactory(mats, this.pool);
+    this.factory = new VehicleFactory(mats, this.pool, carGlbLibrary);
 
     this.brakeGlowMat = new THREE.MeshBasicMaterial({
       color: 0xff2424,
@@ -77,28 +78,51 @@ export class TrafficFleetRenderer {
     return this.factory.createVehicle(kind as VehicleVariant);
   }
 
-  private createRenderedVehicle(agent: TrafficAgentState): RenderedTrafficVehicle {
-    const root = this.buildVehicleMesh(agent.kind);
+  private collectWheels(root: THREE.Group): THREE.Object3D[] {
     const wheels: THREE.Object3D[] = [];
     root.traverse((obj) => {
       if (obj.userData.isTrafficWheel) {
         wheels.push(obj);
       }
     });
+    return wheels;
+  }
 
-    // Dynamic bright-red brake light bar (toggled cleanly when decelerating/stopped)
+  /** Switches all traffic vehicles between Procedural and GLB representations live. */
+  setVehicleModelMode(mode: VehicleModelMode): void {
+    this.factory.setModelMode(mode);
+    for (let i = 0; i < this.vehicles.length; i++) {
+      this.vehicles[i].wheels = this.collectWheels(this.vehicles[i].root);
+    }
+  }
+
+  /** Refreshes GLB traffic meshes once preloading completes. */
+  refreshVehicleGlbModels(): void {
+    this.factory.refreshGlbInstances();
+    for (let i = 0; i < this.vehicles.length; i++) {
+      this.vehicles[i].wheels = this.collectWheels(this.vehicles[i].root);
+    }
+  }
+
+  private createRenderedVehicle(agent: TrafficAgentState): RenderedTrafficVehicle {
+    const root = this.buildVehicleMesh(agent.kind);
+    const wheels = this.collectWheels(root);
+
+    // Dynamic bright-red brake light bar (skipped on buses where a flat bar floats behind the rear fascia)
     const isBus = agent.kind === 'rta_bus';
-    const brakeY = isBus ? 1.24 : agent.kind === 'hiace_van' ? 1.05 : 0.86;
-    const brakeZ = isBus ? -5.64 : agent.kind === 'hiace_van' ? -2.59 : -(agent.length * 0.5 + 0.04);
-    const brakeW = isBus ? 2.24 : agent.width * 0.84;
-    const brakeH = isBus ? 0.52 : 0.14;
+    const brakeY = agent.kind === 'hiace_van' ? 1.05 : 0.86;
+    const brakeZ = agent.kind === 'hiace_van' ? -2.59 : -(agent.length * 0.5 + 0.04);
+    const brakeW = agent.width * 0.84;
+    const brakeH = 0.14;
     const brakeGlow = new THREE.Mesh(
       this.pool.box(brakeW, brakeH, 0.04),
       this.brakeGlowMat,
     );
     brakeGlow.position.set(0, brakeY, brakeZ);
     brakeGlow.visible = false;
-    root.add(brakeGlow);
+    if (!isBus) {
+      root.add(brakeGlow);
+    }
 
     // Night-only projected headlight beams on the asphalt ahead of each moving vehicle
     const headlightBeams = new THREE.Group();
@@ -163,7 +187,7 @@ export class TrafficFleetRenderer {
       const rv = this.vehicles[i];
       rv.root.position.set(a.x, a.y, a.z);
       rv.root.rotation.y = a.yaw;
-      rv.brakeGlow.visible = a.braking;
+      rv.brakeGlow.visible = a.braking && rv.kind !== 'rta_bus';
       const wheels = rv.wheels;
       for (let w = 0; w < wheels.length; w++) {
         wheels[w].rotation.x = a.wheelAngle;

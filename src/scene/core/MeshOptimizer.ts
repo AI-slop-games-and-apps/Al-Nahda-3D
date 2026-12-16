@@ -88,9 +88,19 @@ function prepareGeometryForMerge(
   return nonIndexed;
 }
 
+function hasSkipStaticMerge(obj: THREE.Object3D, stopAt: THREE.Object3D): boolean {
+  let curr: THREE.Object3D | null = obj;
+  while (curr && curr !== stopAt) {
+    if (curr.userData?.skipStaticMerge) return true;
+    curr = curr.parent;
+  }
+  return Boolean(stopAt.userData?.skipStaticMerge);
+}
+
 function pruneEmptyAncestorGroups(root: THREE.Object3D): void {
   for (let i = root.children.length - 1; i >= 0; i--) {
     const child = root.children[i];
+    if (child.userData?.skipStaticMerge) continue;
     if (child.children.length > 0) {
       pruneEmptyAncestorGroups(child);
     }
@@ -137,6 +147,7 @@ export function mergeStaticMeshesByMaterial(
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
+    if (hasSkipStaticMerge(mesh, root)) return;
     if ((mesh as THREE.InstancedMesh).isInstancedMesh) return;
     if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
     if (!mesh.visible) return;

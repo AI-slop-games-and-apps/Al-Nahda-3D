@@ -74,6 +74,8 @@ export interface BaseTextureSet {
   acCondenserFrontMap: THREE.CanvasTexture;
   rooftopPoolMosaicMap: THREE.CanvasTexture;
   greenBarrelRoofTileMap: THREE.CanvasTexture;
+  dubaiLicensePlateMap: THREE.CanvasTexture;
+  carGrilleMeshMap: THREE.CanvasTexture;
 
   dispose: () => void;
 }
@@ -1668,6 +1670,59 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   gbrCtx.fillRect(0, 122, 256, 6);
   const greenBarrelRoofTileMap = track(finalizeTexture(gbrC, true, aniso, 6, 1));
 
+  // 59. Authentic UAE Dubai License Plate (crisp white reflective plate with DUBAI emblem & code)
+  const [lpC, lpCtx] = makeCanvas(256, 64);
+  lpCtx.fillStyle = '#181c22';
+  lpCtx.fillRect(0, 0, 256, 64);
+  lpCtx.fillStyle = '#f4f6f8';
+  lpCtx.fillRect(4, 4, 248, 56);
+  lpCtx.strokeStyle = '#cbd2da';
+  lpCtx.lineWidth = 2;
+  lpCtx.strokeRect(7, 7, 242, 50);
+  // Left DUBAI header + plate code letter
+  lpCtx.fillStyle = '#11161f';
+  lpCtx.font = '800 15px sans-serif';
+  lpCtx.textAlign = 'center';
+  lpCtx.textBaseline = 'middle';
+  lpCtx.fillText('DUBAI', 44, 21);
+  lpCtx.font = '800 22px sans-serif';
+  lpCtx.fillText('H', 44, 43);
+  // Subtle vertical divider
+  lpCtx.fillStyle = '#d1d7de';
+  lpCtx.fillRect(82, 12, 2, 40);
+  // Crisp registration digits
+  lpCtx.fillStyle = '#0f141c';
+  lpCtx.font = '800 34px monospace';
+  lpCtx.fillText('48291', 168, 34);
+  const dubaiLicensePlateMap = track(finalizeTexture(lpC, true, aniso, 1, 1, true));
+
+  // 60. Automotive Hexagonal Honeycomb Intake Grille Mesh
+  const [gmC, gmCtx] = makeCanvas(128, 128);
+  gmCtx.fillStyle = '#07090c';
+  gmCtx.fillRect(0, 0, 128, 128);
+  gmCtx.strokeStyle = '#252a32';
+  gmCtx.lineWidth = 2.4;
+  const hexR = 9;
+  const dx = hexR * 1.5;
+  const dy = hexR * Math.sqrt(3);
+  for (let row = -1; row < 10; row++) {
+    for (let col = -1; col < 11; col++) {
+      const cx = col * dx;
+      const cy = row * dy + (col % 2 === 0 ? 0 : dy * 0.5);
+      gmCtx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const ang = (k * Math.PI) / 3;
+        const px = cx + Math.cos(ang) * (hexR - 1);
+        const py = cy + Math.sin(ang) * (hexR - 1);
+        if (k === 0) gmCtx.moveTo(px, py);
+        else gmCtx.lineTo(px, py);
+      }
+      gmCtx.closePath();
+      gmCtx.stroke();
+    }
+  }
+  const carGrilleMeshMap = track(finalizeTexture(gmC, true, aniso, 4, 2));
+
   return {
     asphaltMap,
     asphaltBump,
@@ -1730,6 +1785,8 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
     acCondenserFrontMap,
     rooftopPoolMosaicMap,
     greenBarrelRoofTileMap,
+    dubaiLicensePlateMap,
+    carGrilleMeshMap,
     dispose: () => {
       created.forEach((t) => t.dispose());
     },
