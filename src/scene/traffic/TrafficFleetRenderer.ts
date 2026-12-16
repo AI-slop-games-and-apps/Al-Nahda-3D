@@ -88,10 +88,22 @@ export class TrafficFleetRenderer {
     return wheels;
   }
 
+  private disableVehicleShadows(root: THREE.Object3D): void {
+    // Renderer uses static shadow maps (autoUpdate = false); moving traffic vehicles
+    // rely on their grounded contactShadow planes instead of casting frozen spawn shadows.
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = false;
+      }
+    });
+  }
+
   /** Switches all traffic vehicles between Procedural and GLB representations live. */
   setVehicleModelMode(mode: VehicleModelMode): void {
     this.factory.setModelMode(mode);
     for (let i = 0; i < this.vehicles.length; i++) {
+      this.disableVehicleShadows(this.vehicles[i].root);
       this.vehicles[i].wheels = this.collectWheels(this.vehicles[i].root);
     }
   }
@@ -100,12 +112,14 @@ export class TrafficFleetRenderer {
   refreshVehicleGlbModels(): void {
     this.factory.refreshGlbInstances();
     for (let i = 0; i < this.vehicles.length; i++) {
+      this.disableVehicleShadows(this.vehicles[i].root);
       this.vehicles[i].wheels = this.collectWheels(this.vehicles[i].root);
     }
   }
 
   private createRenderedVehicle(agent: TrafficAgentState): RenderedTrafficVehicle {
     const root = this.buildVehicleMesh(agent.kind);
+    this.disableVehicleShadows(root);
     const wheels = this.collectWheels(root);
 
     // Dynamic bright-red brake light bar (skipped on buses where a flat bar floats behind the rear fascia)
@@ -155,6 +169,7 @@ export class TrafficFleetRenderer {
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }
+    this.factory.clearBindings();
     this.vehicles = [];
 
     for (const agent of sim.agents) {
@@ -199,6 +214,7 @@ export class TrafficFleetRenderer {
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }
+    this.factory.clearBindings();
     this.vehicles = [];
     this.brakeGlowMat.dispose();
     this.headlightBeamMat.dispose();

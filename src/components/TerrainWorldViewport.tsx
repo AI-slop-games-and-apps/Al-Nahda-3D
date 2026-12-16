@@ -135,6 +135,8 @@ export const TerrainWorldViewport = forwardRef<
   });
   const onSelectRoadRef = useRef(onSelectRoad);
   onSelectRoadRef.current = onSelectRoad;
+  const onVehicleGlbStatusChangeRef = useRef(onVehicleGlbStatusChange);
+  onVehicleGlbStatusChangeRef.current = onVehicleGlbStatusChange;
   const driveModeRef = useRef(driveMode);
   driveModeRef.current = driveMode;
   const trafficEnabledRef = useRef(trafficEnabled);
@@ -788,6 +790,20 @@ export const TerrainWorldViewport = forwardRef<
             scale,
           );
         }
+        const prevCarY = driveState.y;
+        const nextCarY = sampleRoadY(driveState.x, driveState.z);
+        driveState = { ...driveState, y: nextCarY };
+        syncPlayerCar();
+        if (driveModeRef.current) {
+          const dy = nextCarY - prevCarY;
+          camera.position.y += dy;
+          controls.target.y += dy;
+          controls.update();
+        }
+        if (trafficSim) {
+          trafficSim.step(0, worldModule.terrain, scale);
+          syncTrafficMeshes();
+        }
         requestRender();
       },
       setRadiusRingVisible: (visible: boolean) => {
@@ -838,11 +854,11 @@ export const TerrainWorldViewport = forwardRef<
           renderedTraffic[i].wheels = collectWheels(renderedTraffic[i].root);
         }
         const tier = modeToGlbTier(mode);
-        onVehicleGlbStatusChange?.(carGlbLibrary.getStatus(tier ?? undefined));
+        onVehicleGlbStatusChangeRef.current?.(carGlbLibrary.getStatus(tier ?? undefined));
         requestRender();
 
         if (tier) {
-          onVehicleGlbStatusChange?.({ ...carGlbLibrary.getStatus(tier), loading: true });
+          onVehicleGlbStatusChangeRef.current?.({ ...carGlbLibrary.getStatus(tier), loading: true });
           void carGlbLibrary.preloadTier(tier).then((status) => {
             if (disposed || carGlbLibrary.getMode() !== mode) return;
             vehicleFactory.refreshGlbInstances();
@@ -850,7 +866,7 @@ export const TerrainWorldViewport = forwardRef<
             for (let i = 0; i < renderedTraffic.length; i++) {
               renderedTraffic[i].wheels = collectWheels(renderedTraffic[i].root);
             }
-            onVehicleGlbStatusChange?.(status);
+            onVehicleGlbStatusChangeRef.current?.(status);
             requestRender();
           });
         }

@@ -183,6 +183,16 @@ export class VehicleFactory {
     }
   }
 
+  /** Releases all tracked hot-swappable vehicle bindings (used when rebuilding or disposing dynamic fleets). */
+  clearBindings(): void {
+    this.bindings.length = 0;
+  }
+
+  /** Returns the number of currently tracked hot-swappable vehicle bindings. */
+  getBindingCount(): number {
+    return this.bindings.length;
+  }
+
   private box(
     w: number,
     h: number,

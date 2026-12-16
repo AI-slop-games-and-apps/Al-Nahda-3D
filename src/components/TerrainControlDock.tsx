@@ -228,31 +228,59 @@ export function TerrainControlDock({
           </button>
 
           {/* 3-State Car Model Cycle Toggle: 3D -> GLB -> GLB (HD) */}
-          <button
-            type="button"
-            aria-pressed={vehicleModelMode !== 'procedural'}
-            onClick={onToggleVehicleModelMode}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          {(() => {
+            const vehicleGlbFallback =
+              vehicleModelMode !== 'procedural' &&
+              !vehicleGlbStatus?.loading &&
+              (vehicleGlbStatus?.loadedSlots.length ?? 0) === 0;
+            const vehicleLabel =
               vehicleModelMode === 'glb_hd'
-                ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
-                : vehicleModelMode === 'glb'
-                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
-                  : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
-            }`}
-          >
-            <Box className="w-3.5 h-3.5" />
-            <span>
-              {vehicleModelMode === 'glb_hd'
                 ? vehicleGlbStatus?.loading
                   ? 'Cars: GLB (HD)…'
-                  : 'Cars: GLB (HD)'
+                  : vehicleGlbFallback
+                    ? 'Cars: GLB HD (3D fallback)'
+                    : 'Cars: GLB (HD)'
                 : vehicleModelMode === 'glb'
                   ? vehicleGlbStatus?.loading
                     ? 'Cars: GLB…'
-                    : 'Cars: GLB'
-                  : 'Cars: 3D'}
-            </span>
-          </button>
+                    : vehicleGlbFallback
+                      ? 'Cars: GLB (3D fallback)'
+                      : 'Cars: GLB'
+                  : 'Cars: 3D';
+            const vehicleTitle =
+              vehicleModelMode === 'procedural'
+                ? 'Using Procedural Three.js cars. Click to switch to GLB models.'
+                : vehicleModelMode === 'glb'
+                  ? vehicleGlbStatus?.loading
+                    ? 'Loading standard GLB models from public/models/cars/...'
+                    : vehicleGlbFallback
+                      ? 'No GLB files found in public/models/cars/ — showing Procedural 3D fallback. Click to switch to GLB (HD).'
+                      : 'Using standard GLB models (public/models/cars/). Click to switch to GLB (HD).'
+                  : vehicleGlbStatus?.loading
+                    ? 'Loading HD GLB models from public/models/cars/hd/...'
+                    : vehicleGlbFallback
+                      ? 'No HD GLB files found in public/models/cars/hd/ — showing Procedural 3D fallback. Click to switch back to Procedural 3D cars.'
+                      : 'Using HD GLB models (public/models/cars/hd/). Click to switch back to Procedural 3D cars.';
+            const vehicleClass = vehicleGlbFallback
+              ? 'bg-amber-500/15 border-amber-400/45 text-amber-200'
+              : vehicleModelMode === 'glb_hd'
+                ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
+                : vehicleModelMode === 'glb'
+                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                  : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white';
+            return (
+              <button
+                type="button"
+                aria-pressed={vehicleModelMode !== 'procedural'}
+                onClick={onToggleVehicleModelMode}
+                title={vehicleTitle}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${vehicleClass}`}
+              >
+                <Box className="w-3.5 h-3.5" />
+                <span>{vehicleLabel}</span>
+              </button>
+            );
+          })()}
         </div>
       )}
     </div>

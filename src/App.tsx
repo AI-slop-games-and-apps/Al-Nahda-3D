@@ -342,12 +342,12 @@ export default function App() {
   const handleSelectWorld = useCallback((worldId: WorldId) => {
     setActiveWorldId(worldId);
     setSelectedTerrainRoad(null);
+    setWalkMode(false);
+    setDriveMode(false);
     const desc = WorldRegistry.getWorld(worldId);
     if (desc.engineKind === 'osm_terrain') {
       setEditMode(false);
       setActivePanel('none');
-      setWalkMode(false);
-      setDriveMode(false);
       setSelectedAssetId(null);
       setTerrainPresetId(desc.defaultPresetId);
     }

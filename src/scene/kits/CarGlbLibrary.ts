@@ -289,54 +289,61 @@ export class CarGlbLibrary {
 
     this.loadingTier[tier] = true;
     this.preloadPromises[tier] = (async () => {
-      if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-        for (const slot of ALL_VEHICLE_GLB_SLOTS) {
-          this.missing[tier].add(slot);
-        }
-        this.loadingTier[tier] = false;
-        return this.getStatus(tier);
-      }
-
-      const loader = this.ensureLoader();
-      const tierConfigs = this.configs[tier];
-
-      await Promise.all(
-        ALL_VEHICLE_GLB_SLOTS.map(async (slot) => {
-          const cfg = tierConfigs[slot];
-          try {
-            const res = await fetch(cfg.url, { method: 'GET' });
-            if (!res.ok) {
-              this.missing[tier].add(slot);
-              return;
-            }
-            const contentType = res.headers.get('content-type') ?? '';
-            if (contentType.includes('text/html')) {
-              this.missing[tier].add(slot);
-              return;
-            }
-            const buffer = await res.arrayBuffer();
-            if (buffer.byteLength < 12) {
-              this.missing[tier].add(slot);
-              return;
-            }
-            const magic = new DataView(buffer).getUint32(0, true);
-            if (magic !== 0x46546c67) {
-              this.missing[tier].add(slot);
-              return;
-            }
-
-            const gltf = await loader.parseAsync(buffer, '');
-            const normalized = normalizeVehicleGlbTemplate(gltf.scene, cfg);
-            this.templates[tier].set(slot, normalized);
-            this.missing[tier].delete(slot);
-          } catch {
+      try {
+        if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+          for (const slot of ALL_VEHICLE_GLB_SLOTS) {
             this.missing[tier].add(slot);
           }
-        }),
-      );
+          this.loadingTier[tier] = false;
+          return this.getStatus(tier);
+        }
 
-      this.loadingTier[tier] = false;
-      return this.getStatus(tier);
+        const loader = this.ensureLoader();
+        const tierConfigs = this.configs[tier];
+
+        await Promise.all(
+          ALL_VEHICLE_GLB_SLOTS.map(async (slot) => {
+            const cfg = tierConfigs[slot];
+            try {
+              const res = await fetch(cfg.url, { method: 'GET' });
+              if (!res.ok) {
+                this.missing[tier].add(slot);
+                return;
+              }
+              const contentType = res.headers.get('content-type') ?? '';
+              if (contentType.includes('text/html')) {
+                this.missing[tier].add(slot);
+                return;
+              }
+              const buffer = await res.arrayBuffer();
+              if (buffer.byteLength < 12) {
+                this.missing[tier].add(slot);
+                return;
+              }
+              const magic = new DataView(buffer).getUint32(0, true);
+              if (magic !== 0x46546c67) {
+                this.missing[tier].add(slot);
+                return;
+              }
+
+              const gltf = await loader.parseAsync(buffer, '');
+              const normalized = normalizeVehicleGlbTemplate(gltf.scene, cfg);
+              this.templates[tier].set(slot, normalized);
+              this.missing[tier].delete(slot);
+            } catch {
+              this.missing[tier].add(slot);
+            }
+          }),
+        );
+
+        this.loadingTier[tier] = false;
+        return this.getStatus(tier);
+      } finally {
+        this.loadingTier[tier] = false;
+        if (this.templates[tier].size === 0) {
+          this.preloadPromises[tier] = null;
+        }
+      }
     })();
 
     return this.preloadPromises[tier]!;

@@ -371,6 +371,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     onGizmoRoundaboutChangeRef.current = onGizmoRoundaboutChange;
     const onSceneReadyRef = useRef(onSceneReady);
     onSceneReadyRef.current = onSceneReady;
+    const onVehicleGlbStatusChangeRef = useRef(onVehicleGlbStatusChange);
+    onVehicleGlbStatusChangeRef.current = onVehicleGlbStatusChange;
+    const onCharacterGlbStatusChangeRef = useRef(onCharacterGlbStatusChange);
+    onCharacterGlbStatusChangeRef.current = onCharacterGlbStatusChange;
 
     const walkModeRef = useRef(walkMode);
     walkModeRef.current = walkMode;
@@ -786,7 +790,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             playerCarWheels.push(obj);
           }
           const mesh = obj as THREE.Mesh;
-          if (!mesh.isMesh || !mesh.material) return;
+          if (!mesh.isMesh) return;
+          // Player car moves dynamically while the shadow map is static (autoUpdate = false);
+          // rely on its built-in grounded contact shadow plane so no frozen shadow stays at spawn.
+          mesh.castShadow = false;
+          if (!mesh.material) return;
           const objName = mesh.name || '';
 
           const processMat = (m: THREE.Material): THREE.Material => {
@@ -1826,6 +1834,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const _cullSphere = new THREE.Sphere();
       const _cullBox = new THREE.Box3();
       const _cullWorldPos = new THREE.Vector3();
+      const _cullInvWorld = new THREE.Matrix4();
       let walkCullingActive = false;
 
       const WALK_CULL_LAYER_DIST: Record<string, number> = {
@@ -1835,19 +1844,32 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         AlNahdaParkFoliage: 145,
       };
 
-      function getCachedObjectRadius(obj: THREE.Object3D, fallbackRadius: number): number {
-        const cached = obj.userData._walkCullRadius as number | undefined;
+      interface CachedCullBounds {
+        localCenter: THREE.Vector3;
+        radius: number;
+      }
+
+      function getCachedObjectBounds(obj: THREE.Object3D, fallbackRadius: number): CachedCullBounds {
+        const cached = obj.userData._walkCullBounds as CachedCullBounds | undefined;
         if (cached !== undefined) return cached;
+        obj.updateWorldMatrix(true, true);
         _cullBox.setFromObject(obj);
         if (_cullBox.isEmpty()) {
-          obj.userData._walkCullRadius = fallbackRadius;
-          return fallbackRadius;
+          const fallback: CachedCullBounds = {
+            localCenter: new THREE.Vector3(0, 0, 0),
+            radius: fallbackRadius,
+          };
+          obj.userData._walkCullBounds = fallback;
+          return fallback;
         }
         _cullBox.getBoundingSphere(_cullSphere);
+        _cullInvWorld.copy(obj.matrixWorld).invert();
+        const localCenter = _cullSphere.center.clone().applyMatrix4(_cullInvWorld);
         // Add generous margin so large/rotated objects never pop at screen edges
         const radius = Math.max(fallbackRadius, _cullSphere.radius + 4);
-        obj.userData._walkCullRadius = radius;
-        return radius;
+        const bounds: CachedCullBounds = { localCenter, radius };
+        obj.userData._walkCullBounds = bounds;
+        return bounds;
       }
 
       function restoreWalkCulledVisibility(): void {
@@ -1892,17 +1914,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               child.visible = true;
               continue;
             }
-            const radius = getCachedObjectRadius(child, fallbackRadius);
-            child.getWorldPosition(_cullWorldPos);
+            const bounds = getCachedObjectBounds(child, fallbackRadius);
+            _cullWorldPos.copy(bounds.localCenter).applyMatrix4(child.matrixWorld);
             const dx = _cullWorldPos.x - camX;
             const dz = _cullWorldPos.z - camZ;
-            const maxR = maxDist + radius;
+            const maxR = maxDist + bounds.radius;
             if (dx * dx + dz * dz > maxR * maxR) {
               child.visible = false;
               continue;
             }
             _cullSphere.center.copy(_cullWorldPos);
-            _cullSphere.radius = radius;
+            _cullSphere.radius = bounds.radius;
             child.visible = _cullFrustum.intersectsSphere(_cullSphere);
           }
         }
@@ -2758,12 +2780,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           collectPlayerCarRig();
           syncPlayerCarLights(driveState.braking, isNightActive);
           const tier = modeToGlbTier(mode);
-          onVehicleGlbStatusChange?.(carGlbLibrary.getStatus(tier ?? undefined));
+          onVehicleGlbStatusChangeRef.current?.(carGlbLibrary.getStatus(tier ?? undefined));
           markShadowsDirty();
           requestRender();
 
           if (tier) {
-            onVehicleGlbStatusChange?.({ ...carGlbLibrary.getStatus(tier), loading: true });
+            onVehicleGlbStatusChangeRef.current?.({ ...carGlbLibrary.getStatus(tier), loading: true });
             void carGlbLibrary.preloadTier(tier).then((status) => {
               if (disposed || carGlbLibrary.getMode() !== mode) return;
               built.refreshVehicleGlbModels();
@@ -2771,7 +2793,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               playerCarFactory.refreshGlbInstances();
               collectPlayerCarRig();
               syncPlayerCarLights(driveState.braking, isNightActive);
-              onVehicleGlbStatusChange?.(status);
+              onVehicleGlbStatusChangeRef.current?.(status);
               markShadowsDirty();
               requestRender();
             });
@@ -2782,7 +2804,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           if (mode === 'procedural') {
             built.characterRig.setGlbRig(characterGlbLoader.getRig(), false);
             applyCharacterPose(built.characterRig, computeCharacterPose(charState));
-            onCharacterGlbStatusChange?.(characterGlbLoader.getStatus());
+            onCharacterGlbStatusChangeRef.current?.(characterGlbLoader.getStatus());
             markShadowsDirty();
             requestRender();
             return;
@@ -2792,20 +2814,20 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           if (existing) {
             built.characterRig.setGlbRig(existing, true);
             applyCharacterPose(built.characterRig, computeCharacterPose(charState));
-            onCharacterGlbStatusChange?.(characterGlbLoader.getStatus());
+            onCharacterGlbStatusChangeRef.current?.(characterGlbLoader.getStatus());
             markShadowsDirty();
             requestRender();
             return;
           }
 
-          onCharacterGlbStatusChange?.({ ...characterGlbLoader.getStatus(), loading: true });
+          onCharacterGlbStatusChangeRef.current?.({ ...characterGlbLoader.getStatus(), loading: true });
           void characterGlbLoader.load().then((glbRig) => {
             if (disposed || characterGlbLoader.getMode() !== 'glb') return;
             if (glbRig) {
               built.characterRig.setGlbRig(glbRig, true);
               applyCharacterPose(built.characterRig, computeCharacterPose(charState));
             }
-            onCharacterGlbStatusChange?.(characterGlbLoader.getStatus());
+            onCharacterGlbStatusChangeRef.current?.(characterGlbLoader.getStatus());
             markShadowsDirty();
             requestRender();
           });
@@ -3168,6 +3190,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         ownedPlayerLightMats.forEach((m) => m.dispose());
         playerCarPool.dispose();
         carGlbLibrary.dispose();
+        built.characterRig.setGlbRig(null, false);
         characterGlbLoader.dispose();
         built.disposeGeometries();
         mats.dispose();

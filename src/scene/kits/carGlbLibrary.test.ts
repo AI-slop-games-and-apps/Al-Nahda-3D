@@ -113,3 +113,36 @@ test('mergeStaticMeshesByMaterial preserves skipStaticMerge vehicle wrappers int
   mergedGeos.forEach((g) => g.dispose());
   mat.dispose();
 });
+
+test('CarGlbLibrary retries preloadTier after an empty/failed attempt instead of caching failure forever', async () => {
+  const lib = new CarGlbLibrary();
+  lib.setMode('glb');
+
+  const first = await lib.preloadTier('standard');
+  assert.equal(first.loadedSlots.length, 0);
+  assert.equal(first.loading, false);
+
+  // Calling again should create a fresh attempt (not stay permanently stuck on a rejected/stale promise)
+  const second = await lib.preloadTier('standard');
+  assert.equal(second.loadedSlots.length, 0);
+  assert.equal(second.loading, false);
+  lib.dispose();
+});
+
+test('CharacterGlbLoader clears cached loadPromise after failure so subsequent toggles can retry', async () => {
+  const { CharacterGlbLoader } = await import('../character/CharacterGlbLoader');
+  const loader = new CharacterGlbLoader();
+  loader.setMode('glb');
+
+  const first = await loader.load();
+  assert.equal(first, null);
+  assert.equal(loader.getStatus().loading, false);
+  assert.ok(loader.getStatus().error !== null);
+
+  // Calling load() again after failure should re-attempt cleanly without throwing
+  const second = await loader.load();
+  assert.equal(second, null);
+  assert.equal(loader.getStatus().loading, false);
+  loader.dispose();
+});
+

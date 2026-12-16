@@ -381,29 +381,25 @@ export class CharacterGlbLoader {
     this.loading = true;
     this.error = null;
     this.loadPromise = (async () => {
-      if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-        this.loading = false;
-        this.error = 'No browser environment';
-        return null;
-      }
-
       try {
+        if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+          this.error = 'No browser environment';
+          return null;
+        }
+
         const res = await fetch(this.url, { method: 'GET' });
         if (!res.ok) {
           this.error = `Character GLB not found (${this.url})`;
-          this.loading = false;
           return null;
         }
         const contentType = res.headers.get('content-type') ?? '';
         if (contentType.includes('text/html')) {
           this.error = `Missing GLB file at ${this.url}`;
-          this.loading = false;
           return null;
         }
         const buffer = await res.arrayBuffer();
         if (buffer.byteLength < 12 || new DataView(buffer).getUint32(0, true) !== 0x46546c67) {
           this.error = `Invalid GLB binary at ${this.url}`;
-          this.loading = false;
           return null;
         }
 
@@ -413,12 +409,15 @@ export class CharacterGlbLoader {
           targetHeight: this.targetHeight,
           yawOffset: this.yawOffset,
         });
-        this.loading = false;
         return this.rig;
       } catch (err) {
         this.error = err instanceof Error ? err.message : 'Failed to load character GLB';
-        this.loading = false;
         return null;
+      } finally {
+        this.loading = false;
+        if (!this.rig) {
+          this.loadPromise = null;
+        }
       }
     })();
 

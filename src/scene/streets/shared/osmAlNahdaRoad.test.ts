@@ -23,6 +23,11 @@ import {
 } from './OsmAlNahdaRoadSpec';
 import { OSM_SURFACE_PARKING_LOTS } from './OsmRoadRtaMeta';
 import { OSM_BUILDING_FOOTPRINTS } from './OsmBuildingFootprints';
+import {
+  SIDEWALK_WIDTH_BY_TIER,
+  solveOsmSidewalkIntersections,
+  type RoadPieceInput,
+} from './OsmSidewalkIntersectionSolver';
 
 test('OSM_AL_NAHDA_WORLD_ROADS projects every non-roundabout OSM polyline at exact 1:1 GPS coordinates (0.0 m error)', () => {
   assert.ok(OSM_AL_NAHDA_WORLD_ROADS.length >= 340, 'Expected full Al Nahda 2 OSM network');
@@ -363,4 +368,160 @@ test('Dubai RTA per-way carriageway widths, OSM parking lots, and real OSM build
     'Al Gurg 212 should match Al Hawai Twin Towers skyline height and widened ~91 m Amman St frontage',
   );
 });
+
+test('solveOsmSidewalkIntersections rounds 90-degree X-junctions, mid-segment T-junctions, and angled L-bends', () => {
+  // 1. Mid-segment 90-degree X-crossing (two roads crossing at origin)
+  const xPlan = solveOsmSidewalkIntersections(
+    [
+      {
+        roadId: 'ew',
+        wayId: 1,
+        tier: 'l',
+        halfWidth: 3.7,
+        elevationY: 0.014,
+        lanes: 2,
+        points: [
+          { x: -30, z: 0 },
+          { x: 30, z: 0 },
+        ],
+      },
+      {
+        roadId: 'ns',
+        wayId: 2,
+        tier: 'l',
+        halfWidth: 3.7,
+        elevationY: 0.014,
+        lanes: 2,
+        points: [
+          { x: 0, z: -30 },
+          { x: 0, z: 30 },
+        ],
+      },
+    ],
+    [],
+    { checkPondPark: false },
+  );
+  assert.equal(xPlan.segments.length, 4, 'X-crossing should split into 4 junction arms');
+  assert.equal(xPlan.concaveCorners.length, 4, 'X-crossing should produce 4 rounded concave corners');
+  for (const c of xPlan.concaveCorners) {
+    assert.ok(c.solution.radius >= 2.5, `Expected realistic curb radius >= 2.5 m, got ${c.solution.radius}`);
+    assert.ok(Math.abs(c.solution.interiorAngle - Math.PI / 2) < 0.02);
+  }
+  for (const seg of xPlan.segments) {
+    // One end of every arm meets the origin and must be trimmed on both sides to halfWidth + radius (~6.7 m)
+    const maxStartTrim = Math.max(seg.trimStartLeft, seg.trimStartRight);
+    const maxEndTrim = Math.max(seg.trimEndLeft, seg.trimEndRight);
+    const originTrim = Math.max(maxStartTrim, maxEndTrim);
+    assert.ok(originTrim >= 6.0 && originTrim <= 8.0, `Expected arm tangent trim ~6.7 m, got ${originTrim.toFixed(2)} m`);
+  }
+
+  // 2. Mid-segment T-junction (South arm ending at origin along continuous EW road)
+  const tPlan = solveOsmSidewalkIntersections(
+    [
+      {
+        roadId: 'main_ew',
+        wayId: 10,
+        tier: 'c',
+        halfWidth: 4.0,
+        elevationY: 0.02,
+        lanes: 2,
+        points: [
+          { x: -35, z: 0 },
+          { x: 35, z: 0 },
+        ],
+      },
+      {
+        roadId: 'stem_s',
+        wayId: 11,
+        tier: 'l',
+        halfWidth: 3.7,
+        elevationY: 0.014,
+        lanes: 2,
+        points: [
+          { x: 0, z: 0 },
+          { x: 0, z: 30 },
+        ],
+      },
+    ],
+    [],
+    { checkPondPark: false },
+  );
+  assert.equal(tPlan.concaveCorners.length, 2, 'T-junction should produce 2 rounded corners on the stem side');
+  assert.equal(tPlan.convexBends.length, 0, 'Straight-through top of T-junction should not emit a convex bend');
+
+  // 3. Single-road angled 90-degree L-bend (both inside concave fillet AND outside concentric curve)
+  const bendPlan = solveOsmSidewalkIntersections(
+    [
+      {
+        roadId: 'elbow',
+        wayId: 20,
+        tier: 'l',
+        halfWidth: 3.7,
+        elevationY: 0.014,
+        lanes: 2,
+        points: [
+          { x: -25, z: 0 },
+          { x: 0, z: 0 },
+          { x: 0, z: 25 },
+        ],
+      },
+    ],
+    [],
+    { checkPondPark: false },
+  );
+  assert.equal(bendPlan.concaveCorners.length, 1, 'L-bend should produce 1 rounded inside corner');
+  assert.equal(bendPlan.convexBends.length, 1, 'L-bend should produce 1 rounded concentric outside bend');
+  assert.ok(Math.abs(bendPlan.convexBends[0].sweepAngle - Math.PI / 2) < 0.02);
+});
+
+test('solveOsmSidewalkIntersections rounds angled sidewalk intersections across the full Al Nahda 2 OSM network', () => {
+  const rbs = createDefaultRoundabouts();
+  const clipCircles = rbs.map((rb) => ({
+    x: rb.x,
+    z: rb.z,
+    radius: Math.max(rb.islandRadius + 0.9, rb.outerRadius - 2.0),
+  }));
+
+  const pieces: RoadPieceInput[] = [];
+  for (const road of OSM_AL_NAHDA_WORLD_ROADS) {
+    const clipped = clipPolylineOutsideCircles(road.points, clipCircles);
+    for (const pts of clipped) {
+      if (pts.length < 2) continue;
+      pieces.push({
+        roadId: road.id,
+        wayId: road.wayId,
+        tier: road.tier,
+        halfWidth: road.halfWidth,
+        walkWidth: SIDEWALK_WIDTH_BY_TIER[road.tier],
+        elevationY: road.elevationY,
+        lanes: road.lanes,
+        points: pts,
+      });
+    }
+  }
+
+  const plan = solveOsmSidewalkIntersections(pieces, rbs, {
+    checkPondPark: true,
+    extraReferenceRoads: OSM_AL_NAHDA_WORLD_ROADS,
+  });
+
+  assert.ok(
+    plan.concaveCorners.length >= 150,
+    `Expected >= 150 rounded concave sidewalk corners across Al Nahda 2, got ${plan.concaveCorners.length}`,
+  );
+  assert.ok(
+    plan.convexBends.length >= 20,
+    `Expected >= 20 rounded convex outer road bends across Al Nahda 2, got ${plan.convexBends.length}`,
+  );
+
+  for (const c of plan.concaveCorners) {
+    assert.ok(Number.isFinite(c.solution.center.x) && Number.isFinite(c.solution.center.z));
+    assert.ok(c.solution.radius >= 0.65);
+  }
+  for (const b of plan.convexBends) {
+    assert.ok(Number.isFinite(b.centerX) && Number.isFinite(b.centerZ));
+    assert.ok(b.sweepAngle > 0.15 && b.sweepAngle < Math.PI);
+  }
+});
+
 
