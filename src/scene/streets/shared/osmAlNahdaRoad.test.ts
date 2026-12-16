@@ -283,11 +283,16 @@ test('Dubai RTA per-way carriageway widths, OSM parking lots, and real OSM build
   assert.ok((dar.podiumPolygon?.length ?? 0) >= 4, 'Dar Al Sahil should include its real OSM podium polygon');
   assert.ok((alNoor.podiumPolygon?.length ?? 0) >= 10, 'Al Noor 2 should include its stepped real OSM podium polygon');
   const darMeta = StreetRegistry.getAsset('dar_al_sahil_tower');
+  const alNoorMeta = StreetRegistry.getAsset('al_noor_tower');
   const alGurgMeta = StreetRegistry.getAsset('white_blue_spine_tower');
   const alHawaiMeta = StreetRegistry.getAsset('kallos_studio_tower');
   assert.ok(
     darMeta && alHawaiMeta && Math.abs(darMeta.bounds.y - alHawaiMeta.bounds.y) <= 1.0,
     'Dar Al Sahil should match Al Hawai Twin Towers skyline height',
+  );
+  assert.ok(
+    alNoorMeta && darMeta && Math.abs(alNoorMeta.bounds.y - darMeta.bounds.y) <= 1.0,
+    'Al Noor Building 2 should match Dar Al Sahil skyline height (~60.5 m)',
   );
   assert.ok(
     alGurgMeta && alHawaiMeta && Math.abs(alGurgMeta.bounds.y - alHawaiMeta.bounds.y) <= 1.0 && alGurgMeta.bounds.x >= 88,

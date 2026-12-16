@@ -359,13 +359,18 @@ test('street walker spawns on open streets, walks forward smoothly, blocks build
   assert.equal(isPositionBlocked(s31Start.x, s31Start.z, colliders), false);
   assert.equal(isPositionBlocked(s19aStart.x, s19aStart.z, colliders), false);
 
-  // Verify Street 24 West open corridor from Damas to 19A St junction is walkable
-  for (const legacyU of [-66, -90, -118, -152]) {
-    const pt = street24LocalToWorld(legacyS24UToRealU(legacyU, 0), 0);
+  // Verify real 1:1 OSM Street 24 West corridor (osm_118346170) from 19A St past Twin Towers & Damas is walkable
+  const street24WalkPoints: [number, number][] = [
+    [-112.0, -144.3],
+    [-76.0, -128.9],
+    [-39.9, -113.4],
+    [-2.2, -93.3],
+  ];
+  for (const [wx, wz] of street24WalkPoints) {
     assert.equal(
-      isPositionBlocked(pt.x, pt.z, colliders),
+      isPositionBlocked(wx, wz, colliders),
       false,
-      `Street 24 centerline at legacy u=${legacyU} should be open for walking`,
+      `Real OSM Street 24 centerline at (${wx}, ${wz}) should be open for walking`,
     );
   }
 

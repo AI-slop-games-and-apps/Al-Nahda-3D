@@ -37,145 +37,147 @@ export interface AlNoorCornerWingSpec {
 }
 
 /**
- * Exact 18-vertex symmetric Butterfly-H Sawtooth 2D plan of Al Noor Building 2
- * derived directly from parallax photography and top-view architectural plan:
- * - Narrower recessed central waist (|x| = 7.2, |z| <= 3.6) between South & North wings
- * - 4 flared 45° butterfly corner wings stepping out to shoulders at (±12.6, ±6.8)
- * - 3 sharp sawtooth peaks along BOTH Street 24 (+z) and Amman St (-z) at x = -8.6, 0, +8.6
- * - 2 deep inner V-notches per facade (at x = ±4.4, z = ±6.6) holding semicircular bow balconies
- * - 4 outer 45° corner diagonals holding pointed triangular balconies & top-floor blue-glass drums
+ * Full-scale 18-vertex symmetric Butterfly-H Sawtooth 2D plan of Al Noor Building 2
+ * calibrated to OSM Way 377464127 and Street 24 parallax photography:
+ * - Outer ground podium spans `x ∈ [-14.9, +14.9]` (`35.4 m` world), with its two outer boxed
+ *   louver/arch wings (`|x| ∈ [11.2, 14.9]`) completely open to the sky (zero tower structure above)
+ * - 3 sharp sawtooth peaks at `x = -7.4, 0, +7.4` align directly above the 3 main Street 24 podium piers
+ * - 4 flared 45° butterfly corner wings step out to shoulders at `(±11.2, ±21.8)`, aligning the pointed
+ *   triangular corner balconies cleanly over the flanking garage ramp & ENTRY tunnel portals
+ * - Deep central waist (`|x| = 7.4, |z| <= 14.8`) connects the South (Street 24) & North (Amman St) wings
  */
 export const AL_NOOR_FOOTPRINT_POINTS: readonly FootprintPoint2D[] = [
   // West Waist North -> North-West Wing -> North Sawtooth (-z Amman St)
-  { x: -7.0, z: -3.2 },
-  { x: -12.4, z: -6.0 },
-  { x: -8.4, z: -9.7 }, // NW Peak 1
-  { x: -4.2, z: -6.0 }, // NW Inner V-Notch
-  { x: 0.0, z: -9.7 }, // North Center Peak 2
-  { x: 4.2, z: -6.0 }, // NE Inner V-Notch
-  { x: 8.4, z: -9.7 }, // NE Peak 3
-  { x: 12.4, z: -6.0 },
-  { x: 7.0, z: -3.2 },
+  { x: -7.4, z: -14.8 },
+  { x: -11.2, z: -21.8 },
+  { x: -7.4, z: -25.8 }, // NW Peak 1 (aligned over West podium pier)
+  { x: -3.7, z: -22.4 }, // NW Inner V-Notch
+  { x: 0.0, z: -26.2 }, // North Center Peak 2 (aligned over center podium pier)
+  { x: 3.7, z: -22.4 }, // NE Inner V-Notch
+  { x: 7.4, z: -25.8 }, // NE Peak 3 (aligned over East podium pier)
+  { x: 11.2, z: -21.8 },
+  { x: 7.4, z: -14.8 },
   // East Recessed Waist -> South-East Wing -> South Sawtooth (+z Street 24)
-  { x: 7.0, z: 3.2 },
-  { x: 12.4, z: 6.0 },
-  { x: 8.4, z: 9.7 }, // SE Peak 3
-  { x: 4.2, z: 6.0 }, // SE Inner V-Notch
-  { x: 0.0, z: 9.7 }, // South Center Peak 2
-  { x: -4.2, z: 6.0 }, // SW Inner V-Notch
-  { x: -8.4, z: 9.7 }, // SW Peak 1
-  { x: -12.4, z: 6.0 },
-  { x: -7.0, z: 3.2 },
+  { x: 7.4, z: 14.8 },
+  { x: 11.2, z: 21.8 },
+  { x: 7.4, z: 25.8 }, // SE Peak 3 (aligned over East podium pier)
+  { x: 3.7, z: 22.4 }, // SE Inner V-Notch
+  { x: 0.0, z: 26.2 }, // South Center Peak 2 (aligned over center podium pier)
+  { x: -3.7, z: 22.4 }, // SW Inner V-Notch
+  { x: -7.4, z: 25.8 }, // SW Peak 1 (aligned over West podium pier)
+  { x: -11.2, z: 21.8 },
+  { x: -7.4, z: 14.8 },
 ];
 
-/** Six sharp vertical sawtooth apexes (3 South + 3 North) clad in full-height petrol-teal ACP stripes */
+/** Six sharp vertical sawtooth apexes (3 South + 3 North) aligned directly above the 3 podium piers */
 export const AL_NOOR_PEAK_POSITIONS: readonly FootprintPoint2D[] = [
-  { x: -8.4, z: 9.7 },
-  { x: 0.0, z: 9.7 },
-  { x: 8.4, z: 9.7 },
-  { x: -8.4, z: -9.7 },
-  { x: 0.0, z: -9.7 },
-  { x: 8.4, z: -9.7 },
+  { x: -7.4, z: 25.8 },
+  { x: 0.0, z: 26.2 },
+  { x: 7.4, z: 25.8 },
+  { x: -7.4, z: -25.8 },
+  { x: 0.0, z: -26.2 },
+  { x: 7.4, z: -25.8 },
 ];
 
 /** Four outer shoulder corners clad in slender petrol-teal vertical accent ribs */
 export const AL_NOOR_SHOULDER_POSITIONS: readonly FootprintPoint2D[] = [
-  { x: -12.4, z: 6.0 },
-  { x: 12.4, z: 6.0 },
-  { x: -12.4, z: -6.0 },
-  { x: 12.4, z: -6.0 },
+  { x: -11.2, z: 21.8 },
+  { x: 11.2, z: 21.8 },
+  { x: -11.2, z: -21.8 },
+  { x: 11.2, z: -21.8 },
 ];
 
-/** Four inner V-notches holding stacked semicircular curved silver-and-teal-glass balconies */
+/** Four inner V-notches holding 12 stacked semicircular curved silver-and-teal-glass balconies */
 export const AL_NOOR_CURVED_NOTCHES: readonly AlNoorCurvedNotchSpec[] = [
   {
     id: 'sw',
-    x: -4.2,
-    z: 6.75,
+    x: -3.7,
+    z: 23.2,
     dirZ: 1,
-    leftWall: [-6.3, 7.85, Math.PI * 0.24],
-    rightWall: [-2.1, 7.85, -Math.PI * 0.24],
+    leftWall: [-5.55, 24.1, Math.PI * 0.24],
+    rightWall: [-1.85, 24.3, -Math.PI * 0.25],
   },
   {
     id: 'se',
-    x: 4.2,
-    z: 6.75,
+    x: 3.7,
+    z: 23.2,
     dirZ: 1,
-    leftWall: [2.1, 7.85, Math.PI * 0.24],
-    rightWall: [6.3, 7.85, -Math.PI * 0.24],
+    leftWall: [1.85, 24.3, Math.PI * 0.25],
+    rightWall: [5.55, 24.1, -Math.PI * 0.24],
   },
   {
     id: 'nw',
-    x: -4.2,
-    z: -6.75,
+    x: -3.7,
+    z: -23.2,
     dirZ: -1,
-    leftWall: [-6.3, -7.85, Math.PI * 0.76],
-    rightWall: [-2.1, -7.85, -Math.PI * 0.76],
+    leftWall: [-5.55, -24.1, Math.PI * 0.76],
+    rightWall: [-1.85, -24.3, -Math.PI * 0.75],
   },
   {
     id: 'ne',
-    x: 4.2,
-    z: -6.75,
+    x: 3.7,
+    z: -23.2,
     dirZ: -1,
-    leftWall: [2.1, -7.85, Math.PI * 0.76],
-    rightWall: [6.3, -7.85, -Math.PI * 0.76],
+    leftWall: [1.85, -24.3, Math.PI * 0.75],
+    rightWall: [5.55, -24.1, -Math.PI * 0.76],
   },
 ];
 
 /**
  * Four outer 45° butterfly corner wings holding:
  * - Floors 1–9: pointed cantilevered right-triangle balconies (shoulder -> peak -> outer prow)
+ *   aligned strictly over the garage ramp / ENTRY portals (stopping short of the outer louver wings)
  * - Floor 10: curved semicircular transition balcony
  * - Floors 11–12: compact stepped corner crown + double-height curved gridded blue-glass conservatory drum
  */
 export const AL_NOOR_CORNER_WINGS: readonly AlNoorCornerWingSpec[] = [
   {
     id: 'sw',
-    shoulder: { x: -12.4, z: 6.0 },
-    peak: { x: -8.4, z: 9.7 },
-    prow: { x: -12.4, z: 9.7 },
-    drumCenter: { x: -10.35, z: 7.8 },
+    shoulder: { x: -11.2, z: 21.8 },
+    peak: { x: -7.4, z: 25.8 },
+    prow: { x: -11.2, z: 25.8 },
+    drumCenter: { x: -9.25, z: 23.75 },
     drumThetaStart: -Math.PI * 0.75,
     drumThetaLength: Math.PI * 0.96,
-    diagMid: { x: -10.4, z: 7.85 },
-    diagRotY: -Math.PI * 0.24,
-    crownCenter: { x: -7.0, z: 3.2 },
+    diagMid: { x: -9.3, z: 23.8 },
+    diagRotY: -Math.PI * 0.25,
+    crownCenter: { x: -7.4, z: 14.8 },
   },
   {
     id: 'se',
-    shoulder: { x: 12.4, z: 6.0 },
-    peak: { x: 8.4, z: 9.7 },
-    prow: { x: 12.4, z: 9.7 },
-    drumCenter: { x: 10.35, z: 7.8 },
+    shoulder: { x: 11.2, z: 21.8 },
+    peak: { x: 7.4, z: 25.8 },
+    prow: { x: 11.2, z: 25.8 },
+    drumCenter: { x: 9.25, z: 23.75 },
     drumThetaStart: -Math.PI * 0.21,
     drumThetaLength: Math.PI * 0.96,
-    diagMid: { x: 10.4, z: 7.85 },
-    diagRotY: Math.PI * 0.24,
-    crownCenter: { x: 7.0, z: 3.2 },
+    diagMid: { x: 9.3, z: 23.8 },
+    diagRotY: Math.PI * 0.25,
+    crownCenter: { x: 7.4, z: 14.8 },
   },
   {
     id: 'nw',
-    shoulder: { x: -12.4, z: -6.0 },
-    peak: { x: -8.4, z: -9.7 },
-    prow: { x: -12.4, z: -9.7 },
-    drumCenter: { x: -10.35, z: -7.8 },
+    shoulder: { x: -11.2, z: -21.8 },
+    peak: { x: -7.4, z: -25.8 },
+    prow: { x: -11.2, z: -25.8 },
+    drumCenter: { x: -9.25, z: -23.75 },
     drumThetaStart: Math.PI * 0.79,
     drumThetaLength: Math.PI * 0.96,
-    diagMid: { x: -10.4, z: -7.85 },
-    diagRotY: -Math.PI * 0.76,
-    crownCenter: { x: -7.0, z: -3.2 },
+    diagMid: { x: -9.3, z: -23.8 },
+    diagRotY: -Math.PI * 0.75,
+    crownCenter: { x: -7.4, z: -14.8 },
   },
   {
     id: 'ne',
-    shoulder: { x: 12.4, z: -6.0 },
-    peak: { x: 8.4, z: -9.7 },
-    prow: { x: 12.4, z: -9.7 },
-    drumCenter: { x: 10.35, z: -7.8 },
+    shoulder: { x: 11.2, z: -21.8 },
+    peak: { x: 7.4, z: -25.8 },
+    prow: { x: 11.2, z: -25.8 },
+    drumCenter: { x: 9.25, z: -23.75 },
     drumThetaStart: Math.PI * 0.25,
     drumThetaLength: Math.PI * 0.96,
-    diagMid: { x: 10.4, z: -7.85 },
-    diagRotY: Math.PI * 0.76,
-    crownCenter: { x: 7.0, z: -3.2 },
+    diagMid: { x: 9.3, z: -23.8 },
+    diagRotY: Math.PI * 0.75,
+    crownCenter: { x: 7.4, z: -14.8 },
   },
 ];
 

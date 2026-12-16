@@ -7,11 +7,18 @@ import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../centerlin
 const TWIN_WORLD_POS = street24LocalToWorld(-104.3, -21.9);
 
 /**
- * Street 24 / Amman St Twin 12-Story Cream Curved-Crown Podium Towers + Open Sandy Parking Lot.
- * Paired 12-story residential towers at the SE corner of the 19A St / Amman St Roundabout
- * over a shared 2-story retail & ventilated parking podium (Vasanta Bhavan, Alam Hawa,
- * LIFE Pharmacy, wrap-around Naqaa Al Madina Hypermarket corner entrance, OPEN 24 HOURS Pharmacy),
- * bowed balconies, parabolic arched crowns, and East sandy parking lot with red-white railings.
+ * Street 24 / Amman St Twin 12-Story Cream Curved-Crown Podium Towers (OSM Relations 5623449 & 5623450).
+ * Authored natively at 1:1 real-world meters:
+ * - Massive shared 96.0 m × 58.0 m × 6.0 m ground podium extending close to the Street 24 (+Z)
+ *   and 19A St (-X) sidewalks with dark granite plinth, grand central stepped breezeway portal
+ *   between the towers, ventilated mesh parking bays, twin underground garage ramps, wrap-around
+ *   Al Madina Hypermarket NW corner on 19A St, and warm brown travertine Amman St (-Z) retail strip
+ *   (Vasanta Bhavan, Alam Hawa Beauty Centre, LIFE Pharmacy, Naqaa Al Madina Hypermarket).
+ * - Twin 33.1 m × 47.0 m × 51.8 m (P + 12) cream residential towers positioned directly on their
+ *   real OSM footprints (17.6 m central breezeway gap), featuring sweeping bowed balcony bays,
+ *   flanking rectangular iron-railed balconies, 5-bay long flanks, and semicircular arched rooftop crowns.
+ * - Adjacent East open paved/sandy parking lot with red-and-white roadside railings and parked cars
+ *   bridging toward Sundos Al-Nahda.
  */
 export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
@@ -21,235 +28,158 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
     street: 'street24',
     category: 'building',
     summary:
-      'Paired 12-story cream residential towers at the SE corner of 19A St & Amman St Roundabout with shared retail/parking podium (Vasanta Bhavan, Alam Hawa, LIFE Pharmacy, Naqaa Al Madina Hypermarket corner entrance, OPEN 24 HOURS Pharmacy), sweeping curved balcony bays, arched rooftop crowns, and East sandy parking lot.',
+      'Full-scale 1:1 OSM twin 12-story cream residential towers (each 33.1 m × 47.0 m) atop an oversized 96 m × 58 m shared retail & ventilated parking podium hugging the Street 24 and 19A St sidewalks, with grand central stepped breezeway, bowed balconies, arched crowns, and Amman St retail strip.',
     position: { x: TWIN_WORLD_POS.x, y: 0, z: TWIN_WORLD_POS.z },
-    rotationY: -0.26,
-    bounds: { x: 48, y: 39, z: 22 },
-    focusCamera: { x: -18.0, y: 4.5, z: -72.0 },
-    focusTarget: { x: TWIN_WORLD_POS.x, y: 15.0, z: TWIN_WORLD_POS.z },
+    rotationY: -0.4098,
+    bounds: { x: 96, y: 52, z: 58 },
+    focusCamera: { x: -24.0, y: 18.0, z: -86.0 },
+    focusTarget: { x: -56.13, y: 20.0, z: -158.19 },
   };
+
+  protected override buildOsmFootprintPodium(): void {}
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.materials;
 
-    // A. Shared 2-story smooth cream parking podium
-    const podW = 46.0;
-    const podH = 5.4;
-    const podD = 20.0;
-    const podFrontZ = podD / 2;
+    // ---------------------------------------------------------------------------
+    // 1. Massive Shared Ground Podium (96.0 m × 58.0 m × 6.0 m, hugging sidewalks)
+    // ---------------------------------------------------------------------------
+    const podW = 96.0; // x in [-48.0, +48.0]
+    const podD = 58.0; // z in [-29.0, +29.0]
+    const podH = 6.0;
+    const halfW = podW / 2; // 48.0
+    const halfD = podD / 2; // 29.0
+    const breezewayCenterX = 2.0; // Exact midpoint between West tower (-23.35) & East tower (+27.35)
+    const breezewayW = 16.0; // x in [-6.0, +10.0]
 
-    this.addBox(ctx, group, podW - 1.2, podH - 0.6, podD - 1.2, mats.trioDarkGranite, 0, (podH - 0.6) / 2, 0);
-    this.addBox(ctx, group, podW + 0.4, 1.55, podD + 0.4, mats.damasIvoryStucco, 0, podH - 0.72, 0);
-    this.addBox(ctx, group, podW, podH, 0.8, mats.damasIvoryStucco, 0, podH / 2, -podFrontZ + 0.4);
+    // Split podium core into West wing [-48..-6] and East wing [+10..+48] so the central breezeway is genuinely open
+    const westWingW = 42.0;
+    const westWingCenterX = -halfW + westWingW / 2; // -27.0
+    const eastWingW = 38.0;
+    const eastWingCenterX = halfW - eastWingW / 2; // +29.0
 
-    for (const px of [-22.6, -16.8, -11.0, -5.2, 0.8, 6.8, 12.6, 17.4, 22.6]) {
-      this.addBox(ctx, group, 1.15, podH, 1.1, mats.damasIvoryStucco, px, podH / 2, podFrontZ - 0.45);
+    // Dark recessed garage interiors behind ventilated podium walls
+    this.addBox(ctx, group, westWingW - 1.4, podH - 0.8, podD - 1.4, mats.trioDarkGranite, westWingCenterX, (podH - 0.8) / 2, 0);
+    this.addBox(ctx, group, eastWingW - 1.4, podH - 0.8, podD - 1.4, mats.trioDarkGranite, eastWingCenterX, (podH - 0.8) / 2, 0);
+
+    // Continuous full-width top cream parapet / fascia beam spanning across BOTH wings and over the central breezeway (Photos 2 & 3)
+    this.addBox(ctx, group, podW, 1.85, podD, mats.damasIvoryStucco, 0, podH - 0.92, 0);
+    this.addBox(ctx, group, podW - 0.8, 0.16, podD - 0.8, mats.rooftopConcrete, 0, podH + 0.08, 0, false);
+
+    // Central open breezeway elevated courtyard deck, side lobby walls, and grand 5-step dark granite staircase (Photos 2 & 3)
+    this.addBox(ctx, group, breezewayW + 0.8, 1.05, podD - 4.0, mats.compoundWallConcrete, breezewayCenterX, 0.52, -1.8, false);
+    // Grand front staircase rising from Street 24 sidewalk (z = +29.0) into the central breezeway plaza
+    for (let step = 0; step < 5; step++) {
+      const stepH = 0.21;
+      const stepY = stepH * (step + 0.5);
+      const stepZ = halfD - 0.3 - step * 0.42;
+      this.addBox(ctx, group, breezewayW - 0.4, stepH, 0.44, mats.trioDarkGranite, breezewayCenterX, stepY, stepZ, false);
+    }
+    // Recessed tower lobby facades flanking left (-6.0) & right (+10.0) of the breezeway courtyard
+    for (const lx of [-5.8, 9.8]) {
+      this.addBox(ctx, group, 0.6, podH - 1.8, 18.0, mats.damasIvoryStucco, lx, (podH - 1.8) / 2, 16.0);
+      this.addBox(ctx, group, 0.72, 2.75, 4.6, mats.carGlass, lx, 2.4, 18.5, false);
+      this.addBox(ctx, group, 0.72, 2.4, 3.4, mats.palmInteriorGlow, lx, 2.3, 12.2, false);
     }
 
-    const grilleBays: [number, number][] = [
-      [-19.7, 4.7],
-      [-13.9, 4.7],
-      [-8.1, 4.7],
-      [3.8, 4.9],
-      [9.7, 4.7],
-      [15.0, 3.7],
+    // Dark polished granite plinth base along South (+Z), West (-X), and East (+X) facades (Photos 1, 2, 3, 4)
+    this.addBox(ctx, group, westWingW, 0.85, 0.42, mats.trioDarkGranite, westWingCenterX, 0.42, halfD - 0.12, false);
+    this.addBox(ctx, group, eastWingW, 0.85, 0.42, mats.trioDarkGranite, eastWingCenterX, 0.42, halfD - 0.12, false);
+    this.addBox(ctx, group, 0.42, 0.85, podD, mats.trioDarkGranite, -halfW + 0.12, 0.42, 0, false);
+    this.addBox(ctx, group, 0.42, 0.85, podD, mats.trioDarkGranite, halfW - 0.12, 0.42, 0, false);
+
+    // South (+Z) Street 24 Ventilated Podium Bays, Piers, Mesh Grilles & Dual Underground Ramps (Photos 2, 3, 4)
+    const southPiersX = [
+      -47.4, -41.5, -35.2, -25.8, -19.2, -12.6, -6.2,
+      10.2, 16.8, 23.4, 30.0, 38.8, 43.6, 47.4,
     ];
-    for (const [gx, gw] of grilleBays) {
-      this.addBox(ctx, group, gw, 1.95, 0.22, mats.podiumMeshGrille, gx, 1.08, podFrontZ - 0.35, false);
-      this.addBox(ctx, group, gw + 0.1, 0.24, 0.32, mats.damasIvoryStucco, gx, 2.12, podFrontZ - 0.32, false);
+    for (const px of southPiersX) {
+      this.addBox(ctx, group, 1.25, podH, 1.15, mats.damasIvoryStucco, px, podH / 2, halfD - 0.55);
     }
 
-    for (const pz of [-9.4, -4.6, 0.2, 5.0, 9.4]) {
-      this.addBox(ctx, group, 1.1, podH, 1.1, mats.damasIvoryStucco, podW / 2 - 0.45, podH / 2, pz);
+    // Ventilated mesh-grille bays (lower perforated mesh + horizontal cream rail + upper dark ventilation slot)
+    const southGrilleBays: [number, number][] = [
+      [-44.45, 4.8],
+      [-38.35, 5.1],
+      [-22.5, 5.4],
+      [-15.9, 5.4],
+      [-9.4, 5.2],
+      [13.5, 5.4],
+      [20.1, 5.4],
+      [26.7, 5.4],
+      [41.2, 3.6],
+      [45.5, 2.7],
+    ];
+    for (const [gx, gw] of southGrilleBays) {
+      this.addBox(ctx, group, gw, 1.95, 0.24, mats.podiumMeshGrille, gx, 1.82, halfD - 0.34, false);
+      this.addBox(ctx, group, gw + 0.16, 0.28, 0.36, mats.damasIvoryStucco, gx, 2.94, halfD - 0.3, false);
     }
-    for (const [gz, gd] of [
-      [-7.0, 3.8],
-      [-2.2, 3.8],
-      [2.6, 3.8],
-      [7.2, 3.6],
-    ]) {
-      this.addBox(ctx, group, 0.22, 1.95, gd, mats.podiumMeshGrille, podW / 2 - 0.35, 1.08, gz, false);
-    }
-    this.addBox(ctx, group, 0.9, podH, podD, mats.damasIvoryStucco, -podW / 2 + 0.45, podH / 2, 0);
 
-    // Central & East garage entries
+    // Boom barriers across West (-30.5) & East (+34.4) underground parking ramp entrances
+    for (const rampX of [-30.5, 34.4]) {
+      for (let i = 0; i < 6; i++) {
+        this.addBox(
+          ctx,
+          group,
+          0.72,
+          0.12,
+          0.12,
+          i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
+          rampX - 1.8 + i * 0.72,
+          1.15,
+          halfD - 0.5,
+          false,
+        );
+      }
+    }
+
+    // Street-24 roadside props (chevron sign at breezeway East pier, blue RTA P sign, West utility kiosk — Photos 2 & 3)
     const centerChevron = ctx.furniture.createChevronSign();
-    centerChevron.position.set(-2.2, 0.06, podFrontZ + 0.85);
-    centerChevron.scale.setScalar(0.75);
+    centerChevron.position.set(11.6, 0.06, halfD + 0.75);
+    centerChevron.scale.setScalar(0.78);
     group.add(centerChevron);
-    for (let i = 0; i < 6; i++) {
-      this.addBox(
-        ctx,
-        group,
-        0.58,
-        0.13,
-        0.12,
-        i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
-        -3.7 + i * 0.58,
-        1.15,
-        podFrontZ - 0.2,
-        false,
-      );
-    }
-    for (let i = 0; i < 5; i++) {
-      this.addBox(
-        ctx,
-        group,
-        0.56,
-        0.13,
-        0.12,
-        i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
-        18.8 + i * 0.56,
-        1.15,
-        podFrontZ - 0.2,
-        false,
-      );
-    }
 
-    // Curbside props
-    const northRta = ctx.furniture.createRtaParkingPost();
-    northRta.position.set(-9.6, 0.14, podFrontZ + 1.15);
-    group.add(northRta);
+    const rtaSign = ctx.furniture.createRtaParkingPost();
+    rtaSign.position.set(-14.5, 0.08, halfD + 0.95);
+    group.add(rtaSign);
 
     const kiosk = new THREE.Group();
-    kiosk.position.set(-20.4, 0.14, podFrontZ + 1.05);
-    this.addBox(ctx, kiosk, 1.35, 1.95, 1.05, mats.alNoorSlateBand, 0, 0.98, 0);
-    this.addBox(ctx, kiosk, 0.95, 0.52, 0.14, mats.trioDarkGranite, 0, 1.48, 0.52, false);
-    this.addBox(ctx, kiosk, 1.15, 0.65, 0.08, mats.charityBinBlue, 0, 0.72, 0.54, false);
+    kiosk.position.set(-36.2, 0.08, halfD + 0.78);
+    this.addBox(ctx, kiosk, 1.5, 2.1, 1.0, mats.alNoorSlateBand, 0, 1.05, 0);
+    this.addBox(ctx, kiosk, 1.05, 0.58, 0.14, mats.trioDarkGranite, 0, 1.52, 0.5, false);
+    this.addBox(ctx, kiosk, 1.2, 0.72, 0.08, mats.charityBinBlue, 0, 0.75, 0.52, false);
     group.add(kiosk);
 
-    // B. Twin 12-story cream curved-crown residential towers
-    const bowSlabGeo = ctx.geometries.trackUnique(
-      new THREE.CylinderGeometry(3.8, 3.8, 0.42, 16, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
-    );
-    const bowRailGeo = ctx.geometries.trackUnique(
-      new THREE.CylinderGeometry(3.76, 3.76, 1.02, 16, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
-    );
-    const southCrownGeo = ctx.geometries.trackUnique(
-      new THREE.CylinderGeometry(4.4, 4.4, 1.2, 18, 1, false, Math.PI / 2, Math.PI),
-    );
-    const sideCrownGeo = ctx.geometries.trackUnique(
-      new THREE.CylinderGeometry(5.6, 5.6, 1.2, 18, 1, false, Math.PI / 2, Math.PI),
-    );
+    // East (+X) Podium Flank facing Open Sandy Parking Lot (Photo 1)
+    for (const pz of [-28.2, -20.0, -12.0, -4.0, 4.0, 12.0, 20.0, 28.2]) {
+      this.addBox(ctx, group, 1.15, podH, 1.25, mats.damasIvoryStucco, halfW - 0.55, podH / 2, pz);
+    }
+    for (const [gz, gd] of [
+      [-24.1, 6.8],
+      [-16.0, 6.8],
+      [-8.0, 6.8],
+      [0.0, 6.8],
+      [8.0, 6.8],
+      [16.0, 6.8],
+      [24.1, 6.8],
+    ]) {
+      this.addBox(ctx, group, 0.24, 1.95, gd, mats.podiumMeshGrille, halfW - 0.34, 1.82, gz, false);
+      this.addBox(ctx, group, 0.36, 0.28, gd + 0.16, mats.damasIvoryStucco, halfW - 0.3, 2.94, gz, false);
+    }
 
-    const buildSingleCreamTower = (towerIndex: number): THREE.Group => {
-      const t = new THREE.Group();
-      const tw = 20.4;
-      const td = 17.8;
-      const htw = tw / 2;
-      const htd = td / 2;
-      const towerH = 32.8;
+    // West (-X) 19A St Flank (Photo 4): cream ventilated parking bays + large brown louver door + Al Madina NW corner
+    this.addBox(ctx, group, 1.0, podH, podD, mats.damasIvoryStucco, -halfW + 0.5, podH / 2, 0);
+    // Large brown mechanical louver doors on SW corner (Photo 4)
+    this.addBox(ctx, group, 0.28, 3.2, 6.4, mats.p531BrownStone, -halfW - 0.06, 2.45, 22.8, false);
+    // Ventilated horizontal parking cutouts along middle of West 19A St flank (Photo 4)
+    for (const gz of [13.5, 6.2, -1.0]) {
+      this.addBox(ctx, group, 0.28, 1.35, 5.2, mats.trioDarkGranite, -halfW - 0.04, 3.55, gz, false);
+      this.addBox(ctx, group, 0.24, 1.75, 5.2, mats.podiumMeshGrille, -halfW - 0.04, 1.78, gz, false);
+    }
 
-      this.addBox(ctx, t, tw - 1.4, towerH, td - 1.4, mats.jawaherSandStucco, 0, podH + towerH / 2, 0);
-
-      for (const cx of [-htw + 0.6, htw - 0.6]) {
-        for (const cz of [-htd + 0.6, htd - 0.6]) {
-          this.addBox(ctx, t, 1.5, towerH + 0.9, 1.5, mats.alNoorTileGrid, cx, podH + towerH / 2 + 0.4, cz);
-        }
-      }
-      for (const px of [-3.6, 3.6]) {
-        this.addBox(ctx, t, 0.9, towerH + 0.6, 1.0, mats.alNoorTileGrid, px, podH + towerH / 2 + 0.3, htd - 0.25);
-      }
-
-      for (let f = 0; f < 10; f++) {
-        const y = podH + 1.85 + f * 3.05;
-        const isUpperGlassFloor = f >= 7;
-
-        for (const bx of [-6.6, 6.6]) {
-          if (isUpperGlassFloor) {
-            // Upper 3 stories feature gridded blue-teal curtain-wall corner glass bays (IMG_155721 & IMG_155724)
-            this.addBox(ctx, t, 5.7, 2.35, 0.34, mats.alNoorConservatoryGlass, bx, y + 0.05, htd + 0.18, false);
-            this.addBox(ctx, t, 5.9, 0.36, 0.55, mats.damasIvoryStucco, bx, y - 1.15, htd + 0.24);
-            this.addBox(ctx, t, 5.7, 2.35, 0.34, mats.alNoorConservatoryGlass, bx, y + 0.05, -htd - 0.18, false);
-            this.addBox(ctx, t, 5.9, 0.36, 0.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.24);
-          } else {
-            this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, htd + 0.35);
-            this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, htd + 1.02, false);
-            this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, htd - 0.58, false);
-
-            // Mirror balconies onto North (-z) Amman St facade
-            this.addBox(ctx, t, 5.8, 0.42, 1.55, mats.damasIvoryStucco, bx, y - 1.15, -htd - 0.35);
-            this.addBox(ctx, t, 5.6, 1.02, 0.14, mats.darkIronLattice, bx, y - 0.48, -htd - 1.02, false);
-            this.addBox(ctx, t, 4.8, 1.75, 0.2, mats.alGurgWindowBrown, bx, y + 0.18, -htd + 0.58, false);
-          }
-        }
-
-        const bowSlab = new THREE.Mesh(bowSlabGeo, mats.damasIvoryStucco);
-        bowSlab.position.set(0, y - 1.15, htd - 1.45);
-        t.add(bowSlab);
-
-        const bowRail = new THREE.Mesh(bowRailGeo, mats.darkIronLattice);
-        bowRail.position.set(0, y - 0.48, htd - 1.45);
-        t.add(bowRail);
-
-        this.addBox(ctx, t, 5.8, 1.75, 0.2, mats.damasWindowGreen, 0, y + 0.18, htd - 0.52, false);
-
-        // North (-z) curved center balcony facing Amman St
-        const northBowSlab = new THREE.Mesh(bowSlabGeo, mats.damasIvoryStucco);
-        northBowSlab.rotation.y = Math.PI;
-        northBowSlab.position.set(0, y - 1.15, -htd + 1.45);
-        t.add(northBowSlab);
-
-        const northBowRail = new THREE.Mesh(bowRailGeo, mats.darkIronLattice);
-        northBowRail.rotation.y = Math.PI;
-        northBowRail.position.set(0, y - 0.48, -htd + 1.45);
-        t.add(northBowRail);
-
-        this.addBox(ctx, t, 5.8, 1.75, 0.2, mats.damasWindowGreen, 0, y + 0.18, -htd + 0.52, false);
-
-        for (const sx of [-1, 1]) {
-          const fx = sx * htw;
-          this.addBox(ctx, t, 1.5, 0.42, td - 2.6, mats.damasIvoryStucco, fx + sx * 0.32, y - 1.15, 0);
-          this.addBox(ctx, t, 0.14, 1.02, td - 2.8, mats.darkIronLattice, fx + sx * 0.96, y - 0.48, 0, false);
-          this.addBox(ctx, t, 0.2, 1.72, td - 3.6, mats.alGurgWindowBrown, fx - sx * 0.58, y + 0.18, 0, false);
-        }
-
-        if (towerIndex === 0 && (f === 4 || f === 6 || f === 7)) {
-          this.addBox(ctx, t, 2.4, 0.55, 0.42, mats.treeFoliageLight, 6.8, y - 0.15, htd + 1.08, false);
-          this.addBox(ctx, t, 0.42, 0.55, 2.8, mats.treeFoliage, htw + 1.02, y - 0.15, 3.2, false);
-        }
-      }
-
-      const roofY = podH + towerH;
-      this.addBox(ctx, t, tw + 0.7, 1.15, td + 0.7, mats.damasIvoryStucco, 0, roofY + 0.55, 0);
-      this.addBox(ctx, t, tw - 0.2, 0.14, td - 0.2, mats.rooftopConcrete, 0, roofY + 1.15, 0, false);
-      this.addBox(ctx, t, 7.4, 2.2, 6.2, mats.damasIvoryStucco, 0, roofY + 2.1, 0);
-      for (const acX of [-6.2, -4.4, 4.4, 6.2]) {
-        this.addBox(ctx, t, 0.9, 0.68, 0.4, mats.acCondenserUnit, acX, roofY + 1.52, 5.4, false);
-      }
-
-      const southCrown = new THREE.Mesh(southCrownGeo, mats.damasIvoryStucco);
-      southCrown.rotation.x = Math.PI / 2;
-      southCrown.scale.set(1.0, 1.0, 0.62);
-      southCrown.position.set(0, roofY + 0.4, htd - 0.1);
-      t.add(southCrown);
-
-      const northCrown = new THREE.Mesh(southCrownGeo, mats.damasIvoryStucco);
-      northCrown.rotation.x = Math.PI / 2;
-      northCrown.scale.set(1.0, 1.0, 0.62);
-      northCrown.position.set(0, roofY + 0.4, -htd + 0.1);
-      t.add(northCrown);
-
-      const sideCrown = new THREE.Mesh(sideCrownGeo, mats.damasIvoryStucco);
-      sideCrown.rotation.z = Math.PI / 2;
-      sideCrown.rotation.x = Math.PI / 2;
-      sideCrown.scale.set(1.0, 1.0, 0.55);
-      sideCrown.position.set(towerIndex === 0 ? htw - 0.1 : -htw + 0.1, roofY + 0.4, 0);
-      t.add(sideCrown);
-
-      return t;
-    };
-
-    const towerEast = buildSingleCreamTower(0);
-    towerEast.position.set(12.2, 0, -0.4);
-    group.add(towerEast);
-
-    const towerWest = buildSingleCreamTower(1);
-    towerWest.position.set(-12.2, 0, -0.4);
-    group.add(towerWest);
-
-    // North (-z) Amman St Retail Podium:
-    // East (+x / Viewer Left) -> Vasanta Bhavan | Alam Hawa Beauty Centre | LIFE Pharmacy | Naqaa Al Madina Hypermarket (-x / Viewer Right)
+    // ---------------------------------------------------------------------------
+    // 2. North (-Z) Amman St Warm Brown-Travertine Retail Strip & Wrap-Around NW Corner (Photo 5)
+    // ---------------------------------------------------------------------------
     const vasantaMat = ctx.signage.getOrCreate('twin_vasanta_bhavan_sign', {
       width: 640,
       height: 160,
@@ -257,7 +187,7 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
       dayEmissiveIntensity: 0.12,
       nightEmissiveIntensity: 0.85,
       draw: (c, cw, ch) => {
-        c.fillStyle = '#5c2d16';
+        c.fillStyle = '#4a2511';
         c.fillRect(0, 0, cw, ch);
         c.strokeStyle = '#f59e0b';
         c.lineWidth = 6;
@@ -291,7 +221,7 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
         c.fillText('ALAM HAWA', cw / 2, 56);
         c.fillStyle = '#ffe4e6';
         c.font = '700 26px sans-serif';
-        c.fillText('BEAUTY CENTRE  مركز عالم حواء', cw / 2, 110);
+        c.fillText('BEAUTY CENTRE  مركز عالم حواء للتجميل', cw / 2, 110);
       },
     });
     const lifePharmacyMat = ctx.signage.getOrCreate('twin_life_pharmacy_sign', {
@@ -302,11 +232,10 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
       nightEmissiveIntensity: 0.9,
       draw: (c, cw, ch) => {
         const grad = c.createLinearGradient(0, 0, cw, 0);
-        grad.addColorStop(0, '#4c1d95');
-        grad.addColorStop(1, '#312e81');
+        grad.addColorStop(0, '#3b0764');
+        grad.addColorStop(1, '#1e3a8a');
         c.fillStyle = grad;
         c.fillRect(0, 0, cw, ch);
-        // Red LIFE star badge
         c.fillStyle = '#ef4444';
         c.beginPath();
         c.arc(82, ch / 2, 42, 0, Math.PI * 2);
@@ -316,13 +245,12 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.fillText('★', 82, ch / 2 + 2);
-
         c.textAlign = 'left';
         c.font = '900 62px sans-serif';
         c.fillText('LIFE', 144, 62);
         c.fillStyle = '#e0e7ff';
-        c.font = '700 30px sans-serif';
-        c.fillText('PHARMACY  صيدلية لايف', 144, 116);
+        c.font = '700 32px sans-serif';
+        c.fillText('PHARMACY  لايف', 144, 118);
       },
     });
     const naqaaAlMadinaMat = ctx.signage.getOrCreate('twin_naqaa_al_madina_sign', {
@@ -340,43 +268,18 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
         c.font = '900 46px sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText('NAQAA AL MADINA', cw / 2 - 40, 52);
+        c.fillText('AL MADINA HYPERMARKET', cw / 2 - 42, 54);
         c.fillStyle = '#15803d';
-        c.font = '800 32px sans-serif';
-        c.fillText('HYPERMARKET  •  نقاء المدينة هايبرماركت', cw / 2 - 40, 108);
-        // Blue Wall Street Exchange sub-panel on far right
+        c.font = '800 30px sans-serif';
+        c.fillText('نقاء المدينة هايبرماركت', cw / 2 - 42, 108);
         c.fillStyle = '#1d4ed8';
-        c.fillRect(cw - 148, 12, 136, ch - 36);
+        c.fillRect(cw - 156, 12, 144, ch - 36);
         c.fillStyle = '#ffffff';
         c.font = '800 22px sans-serif';
-        c.fillText('WALL ST.', cw - 80, 58);
-        c.fillText('EXCHANGE', cw - 80, 94);
+        c.fillText('WALL STREET', cw - 84, 58);
+        c.fillText('EXCHANGE', cw - 84, 94);
       },
     });
-
-    const northPodZ = -podFrontZ - 0.12;
-    this.addBox(ctx, group, podW + 0.4, 1.85, 0.35, mats.trioDarkGranite, 0, 4.35, northPodZ);
-
-    // Vasanta Bhavan (+x East / Viewer Left)
-    this.addPlane(ctx, group, 11.4, 1.55, vasantaMat, 16.5, 4.35, northPodZ - 0.22, Math.PI);
-    this.addBox(ctx, group, 10.6, 3.1, 0.24, mats.palmInteriorGlow, 16.5, 1.75, northPodZ + 0.12, false);
-
-    // Alam Hawa Beauty Centre (Center-East)
-    this.addPlane(ctx, group, 8.8, 1.55, alamHawaMat, 5.6, 4.35, northPodZ - 0.22, Math.PI);
-    this.addBox(ctx, group, 8.2, 3.1, 0.24, mats.palmInteriorGlow, 5.6, 1.75, northPodZ + 0.12, false);
-
-    // LIFE Pharmacy (Center-West)
-    this.addPlane(ctx, group, 10.4, 1.55, lifePharmacyMat, -5.2, 4.35, northPodZ - 0.22, Math.PI);
-    this.addBox(ctx, group, 9.8, 3.1, 0.24, mats.palmInteriorGlow, -5.2, 1.75, northPodZ + 0.12, false);
-
-    // Naqaa Al Madina Hypermarket + Wall Street Exchange (Far West / Viewer Right -x)
-    this.addPlane(ctx, group, 12.2, 1.55, naqaaAlMadinaMat, -16.8, 4.35, northPodZ - 0.22, Math.PI);
-    this.addBox(ctx, group, 11.4, 3.1, 0.24, mats.palmInteriorGlow, -16.8, 1.75, northPodZ + 0.12, false);
-
-    // West (-x) 19A St Roundabout Corner Podium:
-    // Wrap-around Naqaa Al Madina Hypermarket travertine corner, WELCOME recessed entrance with stairs & handrails,
-    // 2-story ventilated ivory parking slits, vertical OPEN 24 HOURS Pharmacy banner, and curving red/white Jersey barriers
-    const westFaceX = -podW / 2;
     const westAlMadinaMat = ctx.signage.getOrCreate('twin_west_naqaa_corner_sign', {
       width: 640,
       height: 160,
@@ -384,7 +287,7 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
       dayEmissiveIntensity: 0.14,
       nightEmissiveIntensity: 0.88,
       draw: (c, cw, ch) => {
-        c.fillStyle = '#c2a78e';
+        c.fillStyle = '#ffffff';
         c.fillRect(0, 0, cw, ch);
         c.fillStyle = '#dc2626';
         c.font = '900 50px sans-serif';
@@ -430,77 +333,270 @@ export class Street24TwinPodiumTowersBuilding extends BaseBuilding {
       },
     });
 
-    // Travertine stone NW corner facade + recessed WELCOME doorway & steps on West (-x) flank
-    this.addBox(ctx, group, 0.36, podH, 9.4, mats.p531TaupeStucco, westFaceX - 0.14, podH / 2, -5.2);
-    this.addPlane(ctx, group, 7.2, 1.55, westAlMadinaMat, westFaceX - 0.36, 4.4, -4.6, -Math.PI / 2);
-    this.addBox(ctx, group, 0.28, 2.9, 4.4, mats.palmInteriorGlow, westFaceX - 0.24, 1.85, -4.4, false);
-    this.addBox(ctx, group, 1.15, 0.45, 4.8, mats.compoundWallConcrete, westFaceX - 0.85, 0.22, -4.4, false);
-    this.addBox(ctx, group, 0.08, 0.92, 1.4, mats.chromeTrim, westFaceX - 0.95, 0.88, -2.2, false);
-    this.addBox(ctx, group, 0.08, 0.92, 1.4, mats.chromeTrim, westFaceX - 0.95, 0.88, -6.6, false);
+    // Warm brown-taupe travertine cladding across the full 96 m Amman St (-Z) retail podium (Photo 5)
+    const northZ = -halfD; // -29.0
+    this.addBox(ctx, group, podW, podH, 1.0, mats.p531TaupeStucco, 0, podH / 2, northZ + 0.5);
 
-    // 2-story ventilated ivory parking slits along South half of West (-x) 19A St flank
-    for (const gz of [1.6, 5.0, 8.0]) {
-      this.addBox(ctx, group, 0.3, 1.1, 2.4, mats.trioDarkGranite, westFaceX - 0.08, 1.35, gz, false);
-      this.addBox(ctx, group, 0.3, 1.1, 2.4, mats.trioDarkGranite, westFaceX - 0.08, 3.45, gz, false);
-    }
-    this.addPlane(ctx, group, 1.55, 3.2, open24BannerMat, westFaceX - 0.28, 3.3, 2.2, -Math.PI / 2);
+    // 1) East / Viewer Left (+X): Vasanta Bhavan
+    this.addPlane(ctx, group, 16.8, 1.65, vasantaMat, 33.5, 4.45, northZ - 0.14, Math.PI);
+    this.addBox(ctx, group, 15.8, 3.35, 0.24, mats.trioDarkGranite, 33.5, 1.8, northZ - 0.02, false);
+    this.addBox(ctx, group, 14.8, 3.05, 0.28, mats.palmInteriorGlow, 33.5, 1.8, northZ - 0.04, false);
 
-    // Red-and-white roadwork Jersey barriers along the NW roundabout edge
-    for (let i = 0; i < 9; i++) {
+    // 2) Center-East: Alam Hawa Beauty Centre
+    this.addPlane(ctx, group, 13.8, 1.65, alamHawaMat, 14.5, 4.45, northZ - 0.14, Math.PI);
+    this.addBox(ctx, group, 12.8, 3.35, 0.24, mats.trioDarkGranite, 14.5, 1.8, northZ - 0.02, false);
+    this.addBox(ctx, group, 11.8, 3.05, 0.28, mats.palmInteriorGlow, 14.5, 1.8, northZ - 0.04, false);
+
+    // 3) Center Breezeway Utility Wall between the towers (Photo 5 — warm brown recessed wood/stone louver wall)
+    this.addBox(ctx, group, 13.5, 4.1, 0.3, mats.p531BrownStone, -1.5, 2.05, northZ - 0.02, false);
+
+    // 4) Center-West: LIFE Pharmacy
+    this.addPlane(ctx, group, 13.2, 1.75, lifePharmacyMat, -17.5, 4.45, northZ - 0.14, Math.PI);
+    this.addBox(ctx, group, 12.2, 3.35, 0.24, mats.trioDarkGranite, -17.5, 1.8, northZ - 0.02, false);
+    this.addBox(ctx, group, 11.4, 3.05, 0.28, mats.palmInteriorGlow, -17.5, 1.8, northZ - 0.04, false);
+
+    // 5) Far-West / Viewer Right (-X): Naqaa Al Madina Hypermarket + Wall Street Exchange
+    this.addPlane(ctx, group, 20.5, 1.85, naqaaAlMadinaMat, -36.5, 4.5, northZ - 0.16, Math.PI);
+    this.addBox(ctx, group, 19.2, 3.35, 0.24, mats.trioDarkGranite, -36.5, 1.8, northZ - 0.02, false);
+    this.addBox(ctx, group, 18.2, 3.05, 0.28, mats.palmInteriorGlow, -36.5, 1.8, northZ - 0.04, false);
+
+    // Wrap-around Al Madina Hypermarket travertine corner on North half of West (-X) 19A St flank (Photos 4 & 5)
+    this.addBox(ctx, group, 0.36, podH, 18.0, mats.p531TaupeStucco, -halfW - 0.12, podH / 2, -20.0);
+    this.addPlane(ctx, group, 12.5, 1.75, westAlMadinaMat, -halfW - 0.34, 4.5, -20.5, -Math.PI / 2);
+    this.addBox(ctx, group, 0.26, 3.25, 10.5, mats.palmInteriorGlow, -halfW - 0.22, 1.8, -20.5, false);
+    this.addPlane(ctx, group, 1.8, 3.4, open24BannerMat, -halfW - 0.28, 3.5, -9.2, -Math.PI / 2);
+
+    // Red-and-white roadwork Jersey barriers hugging the 19A St / Street 24 SW corner curb (Photo 4)
+    for (let i = 0; i < 12; i++) {
       this.addBox(
         ctx,
         group,
-        1.7,
+        0.65,
         0.92,
-        0.68,
+        1.9,
         i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
-        -22.2 + i * 1.9,
+        -halfW - 1.5,
         0.46,
-        -podFrontZ - 2.4,
-      );
-    }
-    for (let i = 0; i < 6; i++) {
-      this.addBox(
-        ctx,
-        group,
-        0.68,
-        0.92,
-        1.7,
-        i % 2 === 0 ? mats.barrierRed : mats.barrierWhite,
-        westFaceX - 2.35,
-        0.46,
-        -9.6 + i * 1.9,
+        2.0 + i * 2.15,
       );
     }
 
-    // C. East open sandy parking lot between Vasanta Bhavan & Sundos Al-Nahda + red-white roadside metal railings & vehicles
+    // ---------------------------------------------------------------------------
+    // 3. Twin 12-Story Cream Curved-Crown Residential Towers (Exact OSM 33.1 m × 47.0 m)
+    // ---------------------------------------------------------------------------
+    const tw = 33.1; // Exact OSM width per tower
+    const td = 47.0; // Exact OSM depth per tower
+    const htw = tw / 2; // 16.55
+    const htd = td / 2; // 23.5
+    const floors = 12;
+    const floorH = 3.45;
+    const towerH = floors * floorH; // 41.4 m (roof at y = 47.4 m, crowns up to ~51.8 m)
+    const roofY = podH + towerH; // 47.4 m
+
+    // Shared curved balcony & semicircular rooftop crown geometries
+    const endBowSlabGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(4.8, 4.8, 0.42, 18, 1, false, -Math.PI * 0.38, Math.PI * 0.76),
+    );
+    const endBowRailGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(4.74, 4.74, 1.05, 18, 1, true, -Math.PI * 0.37, Math.PI * 0.74),
+    );
+    const sideBowSlabGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(5.4, 5.4, 0.42, 18, 1, false, -Math.PI * 0.38, Math.PI * 0.76),
+    );
+    const sideBowRailGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(5.34, 5.34, 1.05, 18, 1, true, -Math.PI * 0.37, Math.PI * 0.74),
+    );
+    const endCrownGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(5.6, 5.6, 1.35, 20, 1, false, Math.PI / 2, Math.PI),
+    );
+    const sideCrownGeo = ctx.geometries.trackUnique(
+      new THREE.CylinderGeometry(6.8, 6.8, 1.35, 20, 1, false, Math.PI / 2, Math.PI),
+    );
+
+    const buildSingleOsmTower = (towerIndex: number): THREE.Group => {
+      const t = new THREE.Group();
+
+      // Main warm sand-cream stucco structural core (31.5 m × 45.4 m recessed slightly inside balcony planes)
+      this.addBox(ctx, t, tw - 1.6, towerH, td - 1.6, mats.jawaherSandStucco, 0, podH + towerH / 2, 0);
+
+      // 4 bold vertical corner piers + flanking bay piers on South/North ends & East/West long flanks
+      for (const cx of [-htw + 0.85, htw - 0.85]) {
+        for (const cz of [-htd + 0.85, htd - 0.85]) {
+          this.addBox(ctx, t, 1.85, towerH + 1.4, 1.85, mats.damasIvoryStucco, cx, podH + (towerH + 1.4) / 2, cz);
+        }
+      }
+      // Vertical piers dividing the 3 end-facade bays (left balcony | center bowed bay | right balcony)
+      for (const px of [-5.1, 5.1]) {
+        for (const endDir of [-1, 1] as const) {
+          this.addBox(
+            ctx,
+            t,
+            1.15,
+            towerH + 1.1,
+            1.25,
+            mats.damasIvoryStucco,
+            px,
+            podH + (towerH + 1.1) / 2,
+            endDir * (htd - 0.35),
+          );
+        }
+      }
+      // Vertical piers dividing the 5 long-flank bays (corner | ribbon | center bow | ribbon | corner — Photo 1)
+      for (const pz of [-15.8, -6.4, 6.4, 15.8]) {
+        for (const sideDir of [-1, 1] as const) {
+          this.addBox(
+            ctx,
+            t,
+            1.25,
+            towerH + 1.1,
+            1.15,
+            mats.damasIvoryStucco,
+            sideDir * (htw - 0.35),
+            podH + (towerH + 1.1) / 2,
+            pz,
+          );
+        }
+      }
+
+      // 12 Residential Floors
+      for (let f = 0; f < floors; f++) {
+        const y = podH + 1.75 + f * floorH;
+
+        // A. South (+Z Street 24) & North (-Z Amman St) 33.1 m End Elevations (Photos 2, 3, 4, 5)
+        for (const endDir of [-1, 1] as const) {
+          const zEdge = endDir * htd;
+
+          // Left & Right wide rectangular balcony bays (x = ±10.35, width 9.3 m)
+          for (const bx of [-10.35, 10.35]) {
+            this.addBox(ctx, t, 9.3, 0.42, 1.85, mats.damasIvoryStucco, bx, y - 1.25, zEdge + endDir * 0.25);
+            this.addBox(ctx, t, 9.0, 1.04, 0.14, mats.darkIronLattice, bx, y - 0.54, zEdge + endDir * 1.08, false);
+            this.addBox(ctx, t, 7.8, 2.05, 0.22, mats.alGurgWindowBrown, bx, y + 0.18, zEdge - endDir * 0.68, false);
+          }
+
+          // Center sweeping bowed/curved balcony bay (radius 4.8 m)
+          const bowSlab = new THREE.Mesh(endBowSlabGeo, mats.damasIvoryStucco);
+          if (endDir === -1) bowSlab.rotation.y = Math.PI;
+          bowSlab.position.set(0, y - 1.25, zEdge - endDir * 2.25);
+          t.add(bowSlab);
+
+          const bowRail = new THREE.Mesh(endBowRailGeo, mats.darkIronLattice);
+          if (endDir === -1) bowRail.rotation.y = Math.PI;
+          bowRail.position.set(0, y - 0.54, zEdge - endDir * 2.25);
+          t.add(bowRail);
+
+          this.addBox(ctx, t, 7.2, 2.05, 0.22, mats.damasWindowGreen, 0, y + 0.18, zEdge - endDir * 0.62, false);
+        }
+
+        // B. East (+X) & West (-X) 47.0 m Long Flanks (Photo 1 & Photo 4 — 5-bay symmetrical composition)
+        for (const sideDir of [-1, 1] as const) {
+          const xEdge = sideDir * htw;
+
+          // 1) Outer corner projecting balcony bays (z = ±19.65, depth 6.2 m)
+          for (const bz of [-19.65, 19.65]) {
+            this.addBox(ctx, t, 1.8, 0.42, 6.2, mats.damasIvoryStucco, xEdge + sideDir * 0.25, y - 1.25, bz);
+            this.addBox(ctx, t, 0.14, 1.04, 6.0, mats.darkIronLattice, xEdge + sideDir * 1.06, y - 0.54, bz, false);
+            this.addBox(ctx, t, 0.22, 2.05, 5.1, mats.alGurgWindowBrown, xEdge - sideDir * 0.68, y + 0.18, bz, false);
+          }
+
+          // 2) Inner flanking ribbon-window & recessed loggia bays (z = ±11.1, depth 8.2 m)
+          for (const rz of [-11.1, 11.1]) {
+            this.addBox(ctx, t, 0.65, 0.46, 8.3, mats.damasIvoryStucco, xEdge - sideDir * 0.22, y - 1.25, rz);
+            this.addBox(ctx, t, 0.22, 1.95, 7.6, mats.alGurgWindowBrown, xEdge - sideDir * 0.68, y + 0.12, rz, false);
+          }
+
+          // 3) Center sweeping bowed/curved balcony bay along the 47 m flank (z = 0, radius 5.4 m — Photo 1!)
+          const sideBowSlab = new THREE.Mesh(sideBowSlabGeo, mats.damasIvoryStucco);
+          sideBowSlab.rotation.y = sideDir === 1 ? Math.PI / 2 : -Math.PI / 2;
+          sideBowSlab.position.set(xEdge - sideDir * 2.55, y - 1.25, 0);
+          t.add(sideBowSlab);
+
+          const sideBowRail = new THREE.Mesh(sideBowRailGeo, mats.darkIronLattice);
+          sideBowRail.rotation.y = sideDir === 1 ? Math.PI / 2 : -Math.PI / 2;
+          sideBowRail.position.set(xEdge - sideDir * 2.55, y - 0.54, 0);
+          t.add(sideBowRail);
+
+          this.addBox(ctx, t, 0.22, 2.05, 8.6, mats.damasWindowGreen, xEdge - sideDir * 0.62, y + 0.18, 0, false);
+        }
+
+        // Subtle balcony greenery accents on East tower middle floors (visible in Photo 1)
+        if (towerIndex === 0 && (f === 4 || f === 6 || f === 8)) {
+          this.addBox(ctx, t, 2.8, 0.6, 0.45, mats.treeFoliageLight, 10.2, y - 0.2, htd + 1.12, false);
+          this.addBox(ctx, t, 0.45, 0.6, 3.2, mats.treeFoliage, htw + 1.1, y - 0.2, 19.5, false);
+        }
+      }
+
+      // Rooftop Parapet, Semicircular Arched Crowns on all 4 Faces, and Stair/MEP Bulkhead
+      this.addBox(ctx, t, tw + 0.8, 1.4, td + 0.8, mats.damasIvoryStucco, 0, roofY + 0.7, 0);
+      this.addBox(ctx, t, tw - 0.6, 0.16, td - 0.6, mats.rooftopConcrete, 0, roofY + 1.42, 0, false);
+      this.addBox(ctx, t, 11.2, 3.0, 14.5, mats.damasIvoryStucco, 0, roofY + 2.9, 0);
+      for (const acX of [-9.5, -7.2, 7.2, 9.5]) {
+        for (const acZ of [-12.0, 12.0]) {
+          this.addBox(ctx, t, 1.2, 0.85, 0.6, mats.acCondenserUnit, acX, roofY + 1.85, acZ, false);
+        }
+      }
+
+      // Semicircular rooftop parapet crowns above all 4 curved balcony stacks
+      for (const endDir of [-1, 1] as const) {
+        const endCrown = new THREE.Mesh(endCrownGeo, mats.damasIvoryStucco);
+        endCrown.rotation.x = Math.PI / 2;
+        endCrown.scale.set(1.0, 1.0, 0.65);
+        endCrown.position.set(0, roofY + 0.8, endDir * (htd - 0.25));
+        t.add(endCrown);
+      }
+      for (const sideDir of [-1, 1] as const) {
+        const sideCrown = new THREE.Mesh(sideCrownGeo, mats.damasIvoryStucco);
+        sideCrown.rotation.z = Math.PI / 2;
+        sideCrown.rotation.x = Math.PI / 2;
+        sideCrown.scale.set(1.0, 1.0, 0.62);
+        sideCrown.position.set(sideDir * (htw - 0.25), roofY + 0.8, 0);
+        t.add(sideCrown);
+      }
+
+      return t;
+    };
+
+    // Place East (+27.35) & West (-23.35) towers directly on their real OSM footprints (17.6 m central breezeway gap)
+    const towerEast = buildSingleOsmTower(0);
+    towerEast.position.set(27.35, 0, 3.0);
+    group.add(towerEast);
+
+    const towerWest = buildSingleOsmTower(1);
+    towerWest.position.set(-23.35, 0, 3.0);
+    group.add(towerWest);
+
+    // ---------------------------------------------------------------------------
+    // 4. East Open Sandy/Paved Parking Lot + Red-White Roadside Railings (Photo 1)
+    //    Fits cleanly between East podium edge (x = +48) and Sundos Al-Nahda (x = +96.4)
+    // ---------------------------------------------------------------------------
     const lot = new THREE.Group();
-    lot.position.set(40.0, 0, 2.5);
-    this.addBox(ctx, lot, 33.5, 0.08, 16.5, mats.gravelYard, 0, 0.04, 0, false);
+    lot.position.set(70.5, 0, 2.0);
+    this.addBox(ctx, lot, 39.0, 0.08, 46.0, mats.gravelYard, 0, 0.04, 0, false);
 
-    for (let i = 0; i < 16; i++) {
-      const rx = -15.0 + i * 2.0;
+    // Red-and-white metal parking barrier rail along Street 24 edge (z = +25.0 in local frame, well clear of asphalt)
+    for (let i = 0; i < 19; i++) {
+      const rx = -18.0 + i * 2.0;
       const isRed = i % 2 === 0;
-      this.addBox(ctx, lot, 1.96, 0.09, 0.09, isRed ? mats.barrierRed : mats.barrierWhite, rx, 0.88, 8.0, false);
-      this.addBox(ctx, lot, 1.96, 0.08, 0.08, isRed ? mats.barrierWhite : mats.barrierRed, rx, 0.48, 8.0, false);
-      this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, rx - 0.98, 0.47, 8.0, false);
+      this.addBox(ctx, lot, 1.96, 0.09, 0.09, isRed ? mats.barrierRed : mats.barrierWhite, rx, 0.88, 22.8, false);
+      this.addBox(ctx, lot, 1.96, 0.08, 0.08, isRed ? mats.barrierWhite : mats.barrierRed, rx, 0.48, 22.8, false);
+      this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, rx - 0.98, 0.47, 22.8, false);
     }
-    this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, 16.0, 0.47, 8.0, false);
+    this.addBox(ctx, lot, 0.09, 0.94, 0.09, mats.barrierWhite, 19.0, 0.47, 22.8, false);
 
     const lotVehicles: [number, number, 'suv_white' | 'sedan_silver' | 'sedan_white'][] = [
-      [-12.2, 4.4, 'suv_white'],
-      [-7.4, 4.6, 'suv_white'],
-      [-2.4, 4.4, 'sedan_silver'],
-      [3.4, 4.6, 'sedan_white'],
-      [10.2, 4.4, 'sedan_silver'],
+      [-15.5, 19.2, 'suv_white'],
+      [-10.2, 19.4, 'suv_white'],
+      [-4.8, 19.2, 'sedan_silver'],
+      [1.2, 19.4, 'sedan_white'],
+      [7.8, 19.2, 'sedan_silver'],
+      [13.6, 19.4, 'suv_white'],
+      [-12.0, 6.5, 'sedan_white'],
+      [-4.0, 6.5, 'suv_white'],
+      [5.5, 6.5, 'sedan_silver'],
     ];
     lotVehicles.forEach(([vx, vz, variant], idx) => {
       const car = ctx.vehicles.createVehicle(variant);
       car.position.set(vx, 0.05, vz);
-      car.rotation.y = 0.08 * (idx % 2 === 0 ? 1 : -1);
-      if (idx === 3) {
-        this.addBox(ctx, car, 1.88, 1.38, 3.2, mats.carWhite, 0, 1.38, -0.35);
-      }
+      car.rotation.y = 0.06 * (idx % 2 === 0 ? 1 : -1);
       lot.add(car);
     });
     group.add(lot);

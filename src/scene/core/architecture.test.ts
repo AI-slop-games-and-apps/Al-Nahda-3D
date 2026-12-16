@@ -149,13 +149,13 @@ test('Al Noor Building 2 footprint matches symmetric 18-vertex Butterfly-H Sawto
   }
 
   const area = computeFootprintArea2D(AL_NOOR_FOOTPRINT_POINTS);
-  assert.ok(area > 250 && area < 400, `Unexpected Butterfly-H floorplate area: ${area}`);
+  assert.ok(area > 600 && area < 1050, `Unexpected Butterfly-H floorplate area: ${area}`);
 
   // Each outer corner wing prow must form a clean 90-degree corner aligned with shoulder.x and peak.z
   for (const wing of AL_NOOR_CORNER_WINGS) {
     assert.equal(wing.prow.x, wing.shoulder.x);
     assert.equal(wing.prow.z, wing.peak.z);
-    assert.ok(Math.abs(wing.prow.x) <= 13 && Math.abs(wing.prow.z) <= 10.0);
+    assert.ok(Math.abs(wing.prow.x) <= 12.0 && Math.abs(wing.prow.z) <= 26.5);
   }
 });
 
