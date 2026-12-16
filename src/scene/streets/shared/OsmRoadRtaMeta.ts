@@ -421,6 +421,7 @@ export const LOCAL_PARALLEL_RTA_PARKING_WAYS: ReadonlySet<number> = new Set([
   1090199899, // East Street north leg (Dar Al Sahil / Al Gurg 212)
   1090199900, // East Street south leg (Carmel School / Al Hawai)
   118346169,  // Street 33 (West side of Community Park)
+  118346167,  // Street 31 (Commercial retail & residential bays beside Al Fanan / Highway)
   118142814,  // Street 32 (SE Amman corridor)
 ]);
 

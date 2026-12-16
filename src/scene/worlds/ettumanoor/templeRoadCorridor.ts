@@ -267,7 +267,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 7.0,
     endMeters: 24.0,
     depthEast: 15.5,
-    frontSetbackMeters: 4.2,
+    frontSetbackMeters: 5.3,
   },
   {
     id: 'tr_north_residential_compound',
@@ -276,7 +276,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 25.0,
     endMeters: 53.0,
     depthEast: 16.5,
-    frontSetbackMeters: 4.0,
+    frontSetbackMeters: 5.1,
   },
   {
     id: 'tr_corrugated_fence_compound',
@@ -285,7 +285,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 54.0,
     endMeters: 124.5,
     depthEast: 16.0,
-    frontSetbackMeters: 3.9,
+    frontSetbackMeters: 5.0,
   },
   // Gap [124.5 .. 138.5] leaves the east T-junction (TEMPLE ROAD at s = 132.0 m) 100% open
   {
@@ -295,7 +295,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 138.5,
     endMeters: 165.5,
     depthEast: 24.0,
-    frontSetbackMeters: 4.2,
+    frontSetbackMeters: 5.3,
   },
   {
     id: 'tr_sabari_electricals',
@@ -304,7 +304,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 166.5,
     endMeters: 181.5,
     depthEast: 13.5,
-    frontSetbackMeters: 4.5,
+    frontSetbackMeters: 5.6,
   },
   {
     id: 'tr_vyapara_bhavan_lane',
@@ -313,7 +313,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 182.2,
     endMeters: 194.2,
     depthEast: 26.0,
-    frontSetbackMeters: 4.4,
+    frontSetbackMeters: 5.5,
   },
   {
     id: 'tr_sharma_aarattu_row',
@@ -322,7 +322,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 195.0,
     endMeters: 215.0,
     depthEast: 12.5,
-    frontSetbackMeters: 4.9,
+    frontSetbackMeters: 6.0,
   },
   {
     id: 'tr_vadakkeparambil_best_bakers',
@@ -331,7 +331,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 215.8,
     endMeters: 235.2,
     depthEast: 13.5,
-    frontSetbackMeters: 5.2,
+    frontSetbackMeters: 6.3,
   },
   {
     id: 'tr_balaramapuram_handlooms',
@@ -340,7 +340,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 236.0,
     endMeters: 250.2,
     depthEast: 12.5,
-    frontSetbackMeters: 4.8,
+    frontSetbackMeters: 5.9,
   },
   {
     id: 'tr_salkara_bakery',
@@ -349,7 +349,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 251.0,
     endMeters: 261.8,
     depthEast: 12.0,
-    frontSetbackMeters: 4.9,
+    frontSetbackMeters: 6.0,
   },
   {
     id: 'tr_kottikakuzhyil_bhaani',
@@ -358,7 +358,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 262.4,
     endMeters: 269.2,
     depthEast: 11.2,
-    frontSetbackMeters: 4.7,
+    frontSetbackMeters: 5.8,
   },
   {
     id: 'tr_siddhi_aarsha',
@@ -367,7 +367,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 269.6,
     endMeters: 276.4,
     depthEast: 11.2,
-    frontSetbackMeters: 4.7,
+    frontSetbackMeters: 5.8,
   },
   {
     id: 'tr_peroor_shrine_sbi',
@@ -376,7 +376,7 @@ const EAST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 277.0,
     endMeters: 283.2,
     depthEast: 12.5,
-    frontSetbackMeters: 5.4,
+    frontSetbackMeters: 6.5,
   },
 ];
 
@@ -393,7 +393,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 6.5,
     endMeters: 19.5,
     depthEast: 16.0,
-    frontSetbackMeters: 4.3,
+    frontSetbackMeters: 5.4,
   },
   {
     id: 'tr_west_bhadra_kalari_bazaar',
@@ -402,7 +402,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 20.2,
     endMeters: 39.2,
     depthEast: 11.2,
-    frontSetbackMeters: 4.5,
+    frontSetbackMeters: 5.6,
   },
   {
     id: 'tr_west_axis_bank',
@@ -411,7 +411,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 40.0,
     endMeters: 55.5,
     depthEast: 12.6,
-    frontSetbackMeters: 4.8,
+    frontSetbackMeters: 5.9,
   },
   {
     id: 'tr_west_lic_ksfe_jeevan',
@@ -420,7 +420,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 56.2,
     endMeters: 76.2,
     depthEast: 13.5,
-    frontSetbackMeters: 4.8,
+    frontSetbackMeters: 5.9,
   },
   {
     id: 'tr_west_ayyappa_mandapam',
@@ -429,7 +429,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 77.2,
     endMeters: 102.5,
     depthEast: 15.5,
-    frontSetbackMeters: 4.2,
+    frontSetbackMeters: 5.3,
   },
   {
     id: 'tr_west_medimix_tea_bunk',
@@ -438,7 +438,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 103.5,
     endMeters: 119.5,
     depthEast: 14.0,
-    frontSetbackMeters: 4.2,
+    frontSetbackMeters: 5.3,
   },
   {
     id: 'tr_west_yellow_tinroof_house',
@@ -447,7 +447,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 120.5,
     endMeters: 139.5,
     depthEast: 14.5,
-    frontSetbackMeters: 4.5,
+    frontSetbackMeters: 5.6,
   },
   {
     id: 'tr_west_lic_new_india_yellow',
@@ -456,7 +456,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 140.5,
     endMeters: 161.5,
     depthEast: 13.0,
-    frontSetbackMeters: 4.8,
+    frontSetbackMeters: 5.9,
   },
   {
     id: 'tr_west_dhanlaxmi_premier_saburi',
@@ -465,7 +465,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 162.5,
     endMeters: 197.5,
     depthEast: 13.5,
-    frontSetbackMeters: 4.9,
+    frontSetbackMeters: 6.0,
   },
   {
     id: 'tr_west_anjaly_gm_complex',
@@ -474,7 +474,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 198.5,
     endMeters: 226.0,
     depthEast: 13.5,
-    frontSetbackMeters: 4.8,
+    frontSetbackMeters: 5.9,
   },
   {
     id: 'tr_west_auto_stand_pink_house',
@@ -483,7 +483,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 227.5,
     endMeters: 257.5,
     depthEast: 15.5,
-    frontSetbackMeters: 4.4,
+    frontSetbackMeters: 5.5,
   },
   {
     id: 'tr_west_peroor_banyan_platform',
@@ -492,7 +492,7 @@ const WEST_SIDE_PLOT_SPECS: readonly PlotSpec[] = [
     startMeters: 258.5,
     endMeters: 278.5,
     depthEast: 14.0,
-    frontSetbackMeters: 4.3,
+    frontSetbackMeters: 5.4,
   },
 ];
 
@@ -539,7 +539,7 @@ function placePlotSpecs(
 export function buildTempleRoadCorridorLayout(osmData: OsmWorldDataset): TempleRoadCorridorLayout {
   const { id, name, polyline } = resolveMahadevaTempleRoadPolyline(osmData);
   const totalLengthMeters = computePolylineLengthMeters(polyline);
-  const roadHalfWidthMeters = 2.35; // Kerala residential: 4.0m carriageway + 0.35m shoulders each side
+  const roadHalfWidthMeters = 3.45; // Kerala town/residential: 5.8m carriageway + 0.55m shoulders each side
 
   // Distance of the first interior vertex (-136, 152.8) where east cross-road TEMPLE ROAD meets
   const crossRoadDistanceMeters =
@@ -558,9 +558,9 @@ export function buildTempleRoadCorridorLayout(osmData: OsmWorldDataset): TempleR
     x: archSample.x,
     z: archSample.z,
     rotationY: archSample.archRotationY,
-    portalClearWidth: 6.4,
+    portalClearWidth: 8.4,
     portalClearHeight: 5.6,
-    overallSpan: 11.4,
+    overallSpan: 13.4,
   };
 
   return {

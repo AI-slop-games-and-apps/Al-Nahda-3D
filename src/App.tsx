@@ -148,6 +148,7 @@ export default function App() {
   const [activePreset, setActivePreset] = useState<CameraPresetId>(DEFAULT_LANDING_PRESET_ID);
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('noon');
   const [walkMode, setWalkMode] = useState(false);
+  const [driveMode, setDriveMode] = useState(false);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
   const [vehicleModelMode, setVehicleModelMode] = useState<VehicleModelMode>('procedural');
   const [vehicleGlbStatus, setVehicleGlbStatus] = useState<VehicleGlbStatus | undefined>(undefined);
@@ -331,6 +332,7 @@ export default function App() {
       if (next) {
         setActivePanel('none');
         setWalkMode(false);
+        setDriveMode(false);
         setSelectedAssetId(null);
       }
       return next;
@@ -345,6 +347,7 @@ export default function App() {
       setEditMode(false);
       setActivePanel('none');
       setWalkMode(false);
+      setDriveMode(false);
       setSelectedAssetId(null);
       setTerrainPresetId(desc.defaultPresetId);
     }
@@ -352,6 +355,7 @@ export default function App() {
 
   const handleSelectTerrainPreset = useCallback((presetId: string) => {
     setTerrainPresetId(presetId);
+    setDriveMode(false);
     terrainViewportRef.current?.flyToPreset(presetId);
   }, []);
 
@@ -360,12 +364,14 @@ export default function App() {
     setActiveStreet(preset.street);
     setActivePreset(presetId);
     setWalkMode(false);
+    setDriveMode(false);
     viewportRef.current?.flyToPreset(presetId);
   }, []);
 
   const handleSelectStreet = useCallback((street: StreetGroupId) => {
     setActiveStreet(street);
     setWalkMode(false);
+    setDriveMode(false);
     const defaultPreset = StreetRegistry.getStreet(street).defaultPresetId;
     setActivePreset(defaultPreset);
     viewportRef.current?.flyToPreset(defaultPreset);
@@ -375,6 +381,7 @@ export default function App() {
     setWalkMode((prev) => {
       const next = !prev;
       if (next) {
+        setDriveMode(false);
         setEditMode(false);
         setSelectedAssetId(null);
         viewportRef.current?.enterWalkMode(activeStreet);
@@ -382,6 +389,23 @@ export default function App() {
       return next;
     });
   }, [activeStreet]);
+
+  const handleToggleDriveMode = useCallback(() => {
+    setDriveMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setWalkMode(false);
+        setEditMode(false);
+        setSelectedAssetId(null);
+        if (activeWorld.engineKind === 'urban_street_builder') {
+          viewportRef.current?.enterDriveMode(activeStreet);
+        } else {
+          terrainViewportRef.current?.enterDriveMode();
+        }
+      }
+      return next;
+    });
+  }, [activeStreet, activeWorld.engineKind]);
 
   const handleFocusAsset = useCallback((assetId: string) => {
     setSelectedAssetId(assetId);
@@ -1256,6 +1280,7 @@ export default function App() {
             lightingPreset={lightingPreset}
             selectedAssetId={selectedAssetId}
             walkMode={walkMode}
+            driveMode={driveMode}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
             onVehicleGlbStatusChange={setVehicleGlbStatus}
@@ -1290,6 +1315,10 @@ export default function App() {
             lightingPreset={lightingPreset}
             verticalScale={terrainVerticalScale}
             showRadiusRing={showRadiusRing}
+            driveMode={driveMode}
+            trafficEnabled={trafficEnabled}
+            vehicleModelMode={vehicleModelMode}
+            onVehicleGlbStatusChange={setVehicleGlbStatus}
             onSelectRoad={setSelectedTerrainRoad}
           />
         ) : (
@@ -1435,6 +1464,7 @@ export default function App() {
           activePreset={activePreset}
           lightingPreset={lightingPreset}
           walkMode={walkMode}
+          driveMode={driveMode}
           trafficEnabled={trafficEnabled}
           vehicleModelMode={vehicleModelMode}
           vehicleGlbStatus={vehicleGlbStatus}
@@ -1446,6 +1476,7 @@ export default function App() {
           onSelectPreset={handleSelectPreset}
           onSelectLighting={setLightingPreset}
           onToggleWalkMode={handleToggleWalkMode}
+          onToggleDriveMode={handleToggleDriveMode}
           onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
           onToggleVehicleModelMode={() =>
             setVehicleModelMode((prev) =>
@@ -1464,11 +1495,22 @@ export default function App() {
           lightingPreset={lightingPreset}
           verticalScale={terrainVerticalScale}
           showRadiusRing={showRadiusRing}
+          driveMode={driveMode}
+          trafficEnabled={trafficEnabled}
+          vehicleModelMode={vehicleModelMode}
+          vehicleGlbStatus={vehicleGlbStatus}
           collapsed={dockCollapsed}
           onSelectPreset={handleSelectTerrainPreset}
           onSelectLighting={setLightingPreset}
           onChangeVerticalScale={setTerrainVerticalScale}
           onToggleRadiusRing={() => setShowRadiusRing((v) => !v)}
+          onToggleDriveMode={handleToggleDriveMode}
+          onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
+          onToggleVehicleModelMode={() =>
+            setVehicleModelMode((prev) =>
+              prev === 'procedural' ? 'glb' : prev === 'glb' ? 'glb_hd' : 'procedural',
+            )
+          }
           onToggleCollapsed={() => setDockCollapsed((c) => !c)}
         />
       )}

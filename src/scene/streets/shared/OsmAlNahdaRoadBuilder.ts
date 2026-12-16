@@ -467,324 +467,805 @@ export function buildOsmAlNahdaRoadNetwork(
     }
   };
 
-  // 2. Build all 357+ real 1:1 GPS OpenStreetMap road ribbons, sidewalks, curbstones & lane markings
+  // Helper: emits a single trapezoidal sidewalk + curbstone + optional parking asphalt span
+  // from distance `d0` to `d1` along `(a -> b)`, with independent start/end parking depths
+  // (`depth0` -> `depth1`) so 45-degree angled interlock transitions into parking bays are seamless!
+  const emitSidewalkCurbSpan = (
+    roadAcc: DynamicMeshAccumulator,
+    ax: number,
+    az: number,
+    tx: number,
+    tz: number,
+    nx: number,
+    nz: number,
+    roadHalfW: number,
+    roadElevY: number,
+    d0: number,
+    d1: number,
+    depth0: number,
+    depth1: number,
+    walkW0: number,
+    walkW1: number,
+  ): void => {
+    const spanLen = d1 - d0;
+    if (spanLen < 0.08) return;
+
+    const p0x = ax + tx * d0;
+    const p0z = az + tz * d0;
+    const p1x = ax + tx * d1;
+    const p1z = az + tz * d1;
+
+    const ciOff0 = roadHalfW + depth0;
+    const ciOff1 = roadHalfW + depth1;
+    const coOff0 = ciOff0 + CURB_WIDTH;
+    const coOff1 = ciOff1 + CURB_WIDTH;
+    // Keep outer building-side sidewalk edge aligned across parking cutouts so interlock widens cleanly
+    const woOff0 = Math.max(coOff0 + walkW0, roadHalfW + Math.max(depth0, depth1) + CURB_WIDTH + Math.min(walkW0, walkW1));
+    const woOff1 = Math.max(coOff1 + walkW1, roadHalfW + Math.max(depth0, depth1) + CURB_WIDTH + Math.min(walkW0, walkW1));
+
+    // Recessed parking asphalt (handles both straight bays and 45-degree triangular/trapezoidal tapers)
+    if (depth0 > 0.01 || depth1 > 0.01) {
+      const pkIn0x = p0x + nx * roadHalfW;
+      const pkIn0z = p0z + nz * roadHalfW;
+      const pkIn1x = p1x + nx * roadHalfW;
+      const pkIn1z = p1z + nz * roadHalfW;
+      const pkOut0x = p0x + nx * ciOff0;
+      const pkOut0z = p0z + nz * ciOff0;
+      const pkOut1x = p1x + nx * ciOff1;
+      const pkOut1z = p1z + nz * ciOff1;
+      roadAcc.addFlatQuad(
+        pkIn0x,
+        pkIn0z,
+        pkIn1x,
+        pkIn1z,
+        pkOut1x,
+        pkOut1z,
+        pkOut0x,
+        pkOut0z,
+        roadElevY - 0.001,
+        0,
+        Math.max(depth0, depth1) / 8.0,
+        0,
+        spanLen / 14.0,
+      );
+    }
+
+    // Curbstone top slab + road-facing vertical face (automatically follows 45-deg diagonal on tapers!)
+    const ci0x = p0x + nx * ciOff0;
+    const ci0z = p0z + nz * ciOff0;
+    const ci1x = p1x + nx * ciOff1;
+    const ci1z = p1z + nz * ciOff1;
+    const co0x = p0x + nx * coOff0;
+    const co0z = p0z + nz * coOff0;
+    const co1x = p1x + nx * coOff1;
+    const co1z = p1z + nz * coOff1;
+
+    const edgeDx = ci1x - ci0x;
+    const edgeDz = ci1z - ci0z;
+    const edgeLen = Math.hypot(edgeDx, edgeDz);
+    let faceNx = -nx;
+    let faceNz = -nz;
+    if (edgeLen > 1e-4) {
+      // Road-facing normal perpendicular to the (possibly 45-deg angled) curb edge
+      const candX = -edgeDz / edgeLen;
+      const candZ = edgeDx / edgeLen;
+      const dot = candX * -nx + candZ * -nz;
+      faceNx = dot >= 0 ? candX : -candX;
+      faceNz = dot >= 0 ? candZ : -candZ;
+    }
+
+    curbAcc.addFlatQuad(
+      ci0x,
+      ci0z,
+      ci1x,
+      ci1z,
+      co1x,
+      co1z,
+      co0x,
+      co0z,
+      SURFACE_ELEVATION.CURB_Y,
+      0,
+      1,
+      0,
+      edgeLen * 0.45,
+    );
+    curbAcc.addVerticalFace(
+      ci0x,
+      ci0z,
+      ci1x,
+      ci1z,
+      SURFACE_ELEVATION.SLAB_BASE_Y,
+      SURFACE_ELEVATION.CURB_Y,
+      faceNx,
+      faceNz,
+      0.45,
+    );
+
+    // Raised interlocking-brick sidewalk top + outer edge wall
+    const wo0x = p0x + nx * woOff0;
+    const wo0z = p0z + nz * woOff0;
+    const wo1x = p1x + nx * woOff1;
+    const wo1z = p1z + nz * woOff1;
+
+    sidewalkAcc.addFlatQuad(
+      co0x,
+      co0z,
+      co1x,
+      co1z,
+      wo1x,
+      wo1z,
+      wo0x,
+      wo0z,
+      SURFACE_ELEVATION.SIDEWALK_Y,
+      0,
+      Math.max(walkW0, walkW1) / 3.0,
+      0,
+      spanLen / 3.0,
+    );
+    sidewalkAcc.addVerticalFace(
+      wo0x,
+      wo0z,
+      wo1x,
+      wo1z,
+      SURFACE_ELEVATION.SLAB_BASE_Y,
+      SURFACE_ELEVATION.SIDEWALK_Y,
+      nx,
+      nz,
+      0.3,
+    );
+  };
+
+  // Pre-clip all OSM roads and build an intersection arm graph so intersecting roads
+  // auto-connect cleanly and emit authentic rounded interlocking-brick corners (radius 3.0 m).
+  interface PreparedRoadPiece {
+    road: (typeof OSM_AL_NAHDA_WORLD_ROADS)[number];
+    piece: OsmPoint2D[];
+    pieceIdx: number;
+  }
+  interface JunctionArm {
+    roadId: string;
+    dirX: number;
+    dirZ: number;
+    angle: number;
+    halfWidth: number;
+    walkW: number;
+    tier: OsmRoadTier;
+    elevationY: number;
+    segKey: string;
+    isStart: boolean;
+  }
+
+  const preparedPieces: PreparedRoadPiece[] = [];
+  const junctionArms = new Map<string, { x: number; z: number; arms: JunctionArm[] }>();
+  // Per-(segment, side) start/end sidewalk setback distances computed from rounded corner tangents
+  const armCornerTrim = new Map<string, number>();
+
+  const jKey = (x: number, z: number) => `${Math.round(x)}_${Math.round(z)}`;
+
   for (const road of OSM_AL_NAHDA_WORLD_ROADS) {
     const clippedPieces = clipPolylineOutsideCircles(road.points, roundaboutClipCircles);
-    const roadAcc = asphaltByTier[road.tier];
     const walkW = SIDEWALK_WIDTH_BY_TIER[road.tier];
-    const isAmmanService = AMMAN_SERVICE_WAY_IDS.has(road.wayId);
-
-    for (const piece of clippedPieces) {
+    for (let pi = 0; pi < clippedPieces.length; pi++) {
+      const piece = clippedPieces[pi];
       if (piece.length < 2) continue;
+      preparedPieces.push({ road, piece, pieceIdx: pi });
 
-      // Asphalt carriageway ribbon at exact OSM coordinates
-      addPolylineRibbon(roadAcc, piece, road.halfWidth, road.elevationY, 14.0);
-
-      // Register smooth junction/bend discs at all piece vertices outside roundabouts
-      for (const pt of piece) {
-        if (!isPointInAnyRoundabout(pt.x, pt.z, activeRoundabouts, -0.5)) {
-          registerVertexDisc(pt.x, pt.z, road.halfWidth, road.tier, road.elevationY - 0.0007);
-        }
-      }
-
-      // Flanking raised interlocking brick sidewalks, curbstones & painted road markings
       for (let i = 0; i < piece.length - 1; i++) {
         const a = piece[i];
         const b = piece[i + 1];
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const segLen = Math.hypot(dx, dz);
-        if (segLen < 1.2) continue;
-
+        if (segLen < 1.5) continue;
         const tx = dx / segLen;
         const tz = dz / segLen;
-        // Normal pointing to the RIGHT of (a -> b)
-        const rx = -tz;
-        const rz = tx;
+        const segKey = `${road.id}:${pi}:${i}`;
 
-        const isLocalParkingStreet = LOCAL_PARALLEL_RTA_PARKING_WAYS.has(road.wayId);
-        // Subdivide segment into ~6.5m chunks for clean sidewalk & RTA parking suppression around intersections
-        const subCount = Math.max(1, Math.ceil(segLen / 6.5));
-        const subLen = segLen / subCount;
+        const addArm = (px: number, pz: number, dirX: number, dirZ: number, isStart: boolean) => {
+          if (isPointInAnyRoundabout(px, pz, activeRoundabouts, 2.0)) return;
+          if (isPointInsidePondPark(px, pz, 1.5)) return;
+          const key = jKey(px, pz);
+          let node = junctionArms.get(key);
+          if (!node) {
+            node = { x: px, z: pz, arms: [] };
+            junctionArms.set(key, node);
+          }
+          node.arms.push({
+            roadId: road.id,
+            dirX,
+            dirZ,
+            angle: Math.atan2(dirZ, dirX),
+            halfWidth: road.halfWidth,
+            walkW,
+            tier: road.tier,
+            elevationY: road.elevationY,
+            segKey,
+            isStart,
+          });
+        };
 
-        for (const side of [-1, 1] as const) {
-          const nx = rx * side;
-          const nz = rz * side;
+        addArm(a.x, a.z, tx, tz, true);
+        addArm(b.x, b.z, -tx, -tz, false);
+      }
+    }
+  }
 
-          for (let s = 0; s < subCount; s++) {
-            const t0 = s / subCount;
-            const t1 = (s + 1) / subCount;
-            const tm = (t0 + t1) * 0.5;
+  // Detect T-junctions where a road endpoint meets the interior of another road segment
+  // (not at a shared OSM vertex) and inject both opposite arms of the through-road so
+  // rounded interlocking-brick corners are generated on BOTH corners of every T-junction!
+  for (const jNode of [...junctionArms.values()]) {
+    const distinctRoads = new Set(jNode.arms.map((a) => a.roadId));
+    if (distinctRoads.size >= 2) continue;
+    const onlyRoadId = jNode.arms[0]?.roadId;
+    if (!onlyRoadId) continue;
 
-            const p0x = a.x + dx * t0;
-            const p0z = a.z + dz * t0;
-            const p1x = a.x + dx * t1;
-            const p1z = a.z + dz * t1;
-            const pmx = a.x + dx * tm;
-            const pmz = a.z + dz * tm;
+    for (const { road, piece, pieceIdx } of preparedPieces) {
+      if (road.id === onlyRoadId) continue;
+      if (
+        jNode.x < road.bounds.minX - 6 ||
+        jNode.x > road.bounds.maxX + 6 ||
+        jNode.z < road.bounds.minZ - 6 ||
+        jNode.z > road.bounds.maxZ + 6
+      ) {
+        continue;
+      }
+      const walkW = SIDEWALK_WIDTH_BY_TIER[road.tier];
+      for (let i = 0; i < piece.length - 1; i++) {
+        const a = piece[i];
+        const b = piece[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen < 2.0) continue;
+        const t = ((jNode.x - a.x) * dx + (jNode.z - a.z) * dz) / (segLen * segLen);
+        if (t < 0.02 || t > 0.98) continue;
+        const projX = a.x + dx * t;
+        const projZ = a.z + dz * t;
+        const dist = Math.hypot(jNode.x - projX, jNode.z - projZ);
+        if (dist <= road.halfWidth + 2.5) {
+          const tx = dx / segLen;
+          const tz = dz / segLen;
+          const segKey = `${road.id}:${pieceIdx}:${i}`;
+          // Snap junction center onto the through-road centerline for exact corner tangency
+          jNode.x = projX;
+          jNode.z = projZ;
+          jNode.arms.push(
+            {
+              roadId: road.id,
+              dirX: tx,
+              dirZ: tz,
+              angle: Math.atan2(tz, tx),
+              halfWidth: road.halfWidth,
+              walkW,
+              tier: road.tier,
+              elevationY: road.elevationY,
+              segKey,
+              isStart: false,
+            },
+            {
+              roadId: road.id,
+              dirX: -tx,
+              dirZ: -tz,
+              angle: Math.atan2(-tz, -tx),
+              halfWidth: road.halfWidth,
+              walkW,
+              tier: road.tier,
+              elevationY: road.elevationY,
+              segKey,
+              isStart: false,
+            },
+          );
+          break;
+        }
+      }
+    }
+  }
 
-            // Determine RTA curbside parking pocket width & style for this sub-segment
-            let parkingDepth = 0;
-            let parkingKind: 'none' | 'angled_60' | 'parallel' = 'none';
-            if (isAmmanService) {
-              const dSide = distSqToNearestArterial(pmx + nx * 16, pmz + nz * 16);
-              const dOpp = distSqToNearestArterial(pmx - nx * 16, pmz - nz * 16);
-              if (dSide < dOpp && dSide < 42 * 42) {
-                parkingDepth = 5.2; // Dubai RTA 60-deg angled parking bays on Amman D97 side
-                parkingKind = 'angled_60';
-              } else {
-                parkingDepth = 2.2; // Dubai RTA parallel loading/parking bay on building side
-                parkingKind = 'parallel';
-              }
-            } else if (isLocalParkingStreet && segLen >= 18.0 && s > 0 && s < subCount - 1) {
-              parkingDepth = 2.1; // Dubai RTA 2.1m parallel roadside bay (clear of corner junctions)
+  // Emit smooth rounded interlocking-brick corners & curved curbstones at every road intersection
+  const CORNER_FILLET_RADIUS = 3.0;
+  const CORNER_ARC_SEGS = 7;
+
+  for (const jNode of junctionArms.values()) {
+    if (jNode.arms.length < 2) continue;
+    // Sort arms counter-clockwise and deduplicate near-parallel overlapping arms (< 20 deg)
+    const sorted = [...jNode.arms].sort((u, v) => u.angle - v.angle);
+    const uniqueArms: JunctionArm[] = [];
+    for (const arm of sorted) {
+      const prev = uniqueArms[uniqueArms.length - 1];
+      if (prev && Math.abs(arm.angle - prev.angle) < 0.35) {
+        if (arm.halfWidth > prev.halfWidth) uniqueArms[uniqueArms.length - 1] = arm;
+        continue;
+      }
+      uniqueArms.push(arm);
+    }
+    if (uniqueArms.length < 2) continue;
+    // Also check wrap-around duplicate between last and first arm
+    if (uniqueArms.length >= 2) {
+      const wrapDiff = uniqueArms[0].angle + Math.PI * 2 - uniqueArms[uniqueArms.length - 1].angle;
+      if (wrapDiff < 0.35) {
+        if (uniqueArms[uniqueArms.length - 1].halfWidth > uniqueArms[0].halfWidth) {
+          uniqueArms[0] = uniqueArms[uniqueArms.length - 1];
+        }
+        uniqueArms.pop();
+      }
+    }
+    if (uniqueArms.length < 2) continue;
+
+    // Only treat as a real intersection corner when at least two distinct roads meet (or sharp bend)
+    for (let ai = 0; ai < uniqueArms.length; ai++) {
+      const armA = uniqueArms[ai];
+      const armB = uniqueArms[(ai + 1) % uniqueArms.length];
+      let delta = armB.angle - armA.angle;
+      if (delta <= 0) delta += Math.PI * 2;
+      // True T-junction / 4-way corner angle: between 42 deg and 142 deg
+      if (delta < 0.74 || delta > 2.48) continue;
+
+      // Unit normals pointing into the wedge between armA and armB
+      const nAxCand = -armA.dirZ;
+      const nAzCand = armA.dirX;
+      const flipA = nAxCand * armB.dirX + nAzCand * armB.dirZ >= 0 ? 1 : -1;
+      const nAx = nAxCand * flipA;
+      const nAz = nAzCand * flipA;
+
+      const nBxCand = -armB.dirZ;
+      const nBzCand = armB.dirX;
+      const flipB = nBxCand * armA.dirX + nBzCand * armA.dirZ >= 0 ? 1 : -1;
+      const nBx = nBxCand * flipB;
+      const nBz = nBzCand * flipB;
+
+      // Intersect armA's inner curb line with armB's inner curb line:
+      // (J + nA*hwA) + aDir * s = (J + nB*hwB) + bDir * t
+      const det = armA.dirX * -armB.dirZ - armA.dirZ * -armB.dirX;
+      if (Math.abs(det) < 0.22) continue;
+      const rhsX = nBx * armB.halfWidth - nAx * armA.halfWidth;
+      const rhsZ = nBz * armB.halfWidth - nAz * armA.halfWidth;
+      const sCorner = (rhsX * -armB.dirZ - rhsZ * -armB.dirX) / det;
+      const tCorner = (armA.dirX * rhsZ - armA.dirZ * rhsX) / det;
+      if (sCorner < -2 || tCorner < -2 || sCorner > 22 || tCorner > 22) continue;
+
+      const cx = jNode.x + nAx * armA.halfWidth + armA.dirX * sCorner;
+      const cz = jNode.z + nAz * armA.halfWidth + armA.dirZ * sCorner;
+
+      const filletR = CORNER_FILLET_RADIUS;
+      const tanOffset = filletR / Math.tan(delta * 0.5);
+      if (tanOffset > 12) continue;
+
+      const tax = cx + armA.dirX * tanOffset;
+      const taz = cz + armA.dirZ * tanOffset;
+      const ox = tax + nAx * filletR;
+      const oz = taz + nAz * filletR;
+
+      // Skip if fillet center falls inside another road, roundabout, or Pond Park
+      if (
+        isPointInAnyRoundabout(ox, oz, activeRoundabouts, 2.2) ||
+        isPointInsidePondPark(ox, oz, 1.2) ||
+        isPointNearAnyOsmRoad(ox, oz, 0.35, armA.roadId) &&
+          isPointNearAnyOsmRoad(ox, oz, 0.35, armB.roadId)
+      ) {
+        continue;
+      }
+
+      const tbx = cx + armB.dirX * tanOffset;
+      const tbz = cz + armB.dirZ * tanOffset;
+
+      // Record exact trim setbacks for both straight arms so their sidewalks stop flush at T_A / T_B
+      const trimA = Math.max(0, sCorner + tanOffset);
+      const trimB = Math.max(0, tCorner + tanOffset);
+      const armASide = (armA.isStart ? 1 : -1) * (nAx * -armA.dirZ + nAz * armA.dirX >= 0 ? 1 : -1);
+      const armBSide = (armB.isStart ? 1 : -1) * (nBx * -armB.dirZ + nBz * armB.dirX >= 0 ? 1 : -1);
+      const keyA = `${armA.segKey}:${armASide}:${armA.isStart ? 's' : 'e'}`;
+      const keyB = `${armB.segKey}:${armBSide}:${armB.isStart ? 's' : 'e'}`;
+      armCornerTrim.set(keyA, Math.max(armCornerTrim.get(keyA) ?? 0, trimA));
+      armCornerTrim.set(keyB, Math.max(armCornerTrim.get(keyB) ?? 0, trimB));
+
+      // Compute outer sidewalk intersection corner W_corner (clamped so sharp corners stay tidy)
+      const wA = armA.halfWidth + CURB_WIDTH + armA.walkW;
+      const wB = armB.halfWidth + CURB_WIDTH + armB.walkW;
+      const wRhsX = nBx * wB - nAx * wA;
+      const wRhsZ = nBz * wB - nAz * wA;
+      const sOuter = (wRhsX * -armB.dirZ - wRhsZ * -armB.dirX) / det;
+      let wx = jNode.x + nAx * wA + armA.dirX * sOuter;
+      let wz = jNode.z + nAz * wA + armA.dirZ * sOuter;
+      const maxOuterDist = filletR + Math.max(armA.walkW, armB.walkW) + 2.4;
+      const distW = Math.hypot(wx - ox, wz - oz);
+      if (distW > maxOuterDist && distW > 1e-4) {
+        wx = ox + ((wx - ox) / distW) * maxOuterDist;
+        wz = oz + ((wz - oz) / distW) * maxOuterDist;
+      }
+
+      // Sweep circular arc from (O -> T_A) to (O -> T_B) along the shorter angle
+      const angA = Math.atan2(taz - oz, tax - ox);
+      let angB = Math.atan2(tbz - oz, tbx - ox);
+      let sweep = angB - angA;
+      while (sweep > Math.PI) sweep -= Math.PI * 2;
+      while (sweep < -Math.PI) sweep += Math.PI * 2;
+
+      const tier = armA.elevationY >= armB.elevationY ? armA.tier : armB.tier;
+      const roadElev = Math.max(armA.elevationY, armB.elevationY);
+      const roadAcc = asphaltByTier[tier];
+
+      for (let k = 0; k < CORNER_ARC_SEGS; k++) {
+        const u0 = k / CORNER_ARC_SEGS;
+        const u1 = (k + 1) / CORNER_ARC_SEGS;
+        const a0 = angA + sweep * u0;
+        const a1 = angA + sweep * u1;
+        const c0 = Math.cos(a0);
+        const s0 = Math.sin(a0);
+        const c1 = Math.cos(a1);
+        const s1 = Math.sin(a1);
+
+        // Inner curb arc (radius = filletR) & outer curb arc (radius = filletR - CURB_WIDTH toward O)
+        const rIn = filletR;
+        const rOut = Math.max(0.25, filletR - CURB_WIDTH);
+
+        const ix0 = ox + c0 * rIn;
+        const iz0 = oz + s0 * rIn;
+        const ix1 = ox + c1 * rIn;
+        const iz1 = oz + s1 * rIn;
+        const ox0 = ox + c0 * rOut;
+        const oz0 = oz + s0 * rOut;
+        const ox1 = ox + c1 * rOut;
+        const oz1 = oz + s1 * rOut;
+
+        // 1. Rounded asphalt corner apron tucked flush under the curved curbstone
+        roadAcc.addFlatQuad(
+          cx,
+          cz,
+          ix0,
+          iz0,
+          ix1,
+          iz1,
+          cx,
+          cz,
+          roadElev - 0.0012,
+          0.25,
+          0.4,
+          0,
+          0.2,
+        );
+
+        // 2. Curved concrete curbstone top + smooth road-facing vertical face
+        curbAcc.addFlatQuad(
+          ix0,
+          iz0,
+          ix1,
+          iz1,
+          ox1,
+          oz1,
+          ox0,
+          oz0,
+          SURFACE_ELEVATION.CURB_Y,
+          0,
+          1,
+          u0 * 2.0,
+          u1 * 2.0,
+        );
+        const midC = Math.cos((a0 + a1) * 0.5);
+        const midS = Math.sin((a0 + a1) * 0.5);
+        curbAcc.addVerticalFace(
+          ix0,
+          iz0,
+          ix1,
+          iz1,
+          SURFACE_ELEVATION.SLAB_BASE_Y,
+          SURFACE_ELEVATION.CURB_Y,
+          midC,
+          midS,
+          0.45,
+        );
+
+        // 3. Rounded interlocking-brick corner sidewalk fan filling from curved curb out to W_corner
+        sidewalkAcc.addFlatQuad(
+          ox0,
+          oz0,
+          ox1,
+          oz1,
+          wx,
+          wz,
+          wx,
+          wz,
+          SURFACE_ELEVATION.SIDEWALK_Y,
+          0,
+          1.2,
+          u0 * 1.6,
+          u1 * 1.6,
+        );
+      }
+    }
+  }
+
+  // 2. Build all 357+ real 1:1 GPS OpenStreetMap road ribbons, sidewalks, curbstones & lane markings
+  for (const { road, piece, pieceIdx } of preparedPieces) {
+    const roadAcc = asphaltByTier[road.tier];
+    const walkW = SIDEWALK_WIDTH_BY_TIER[road.tier];
+    const isAmmanService = AMMAN_SERVICE_WAY_IDS.has(road.wayId);
+
+    // Asphalt carriageway ribbon at exact OSM coordinates
+    addPolylineRibbon(roadAcc, piece, road.halfWidth, road.elevationY, 14.0);
+
+    // Register smooth junction/bend discs at all piece vertices outside roundabouts
+    for (const pt of piece) {
+      if (!isPointInAnyRoundabout(pt.x, pt.z, activeRoundabouts, -0.5)) {
+        registerVertexDisc(pt.x, pt.z, road.halfWidth, road.tier, road.elevationY - 0.0007);
+      }
+    }
+
+    // Flanking raised interlocking brick sidewalks, angled parking transitions, curbstones & lane markings
+    for (let i = 0; i < piece.length - 1; i++) {
+      const a = piece[i];
+      const b = piece[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 1.2) continue;
+
+      const tx = dx / segLen;
+      const tz = dz / segLen;
+      const rx = -tz;
+      const rz = tx;
+      const isLocalParkingStreet = LOCAL_PARALLEL_RTA_PARKING_WAYS.has(road.wayId);
+      const segKey = `${road.id}:${pieceIdx}:${i}`;
+
+      for (const side of [-1, 1] as const) {
+        const nx = rx * side;
+        const nz = rz * side;
+
+        // Auto-trim straight sidewalk & curb flush to rounded intersection corner tangents
+        const startTrim = Math.min(segLen * 0.42, armCornerTrim.get(`${segKey}:${side}:s`) ?? 0);
+        const endTrim = Math.min(segLen * 0.42, armCornerTrim.get(`${segKey}:${side}:e`) ?? 0);
+        const usableLen = segLen - startTrim - endTrim;
+        if (usableLen < 1.0) continue;
+
+        // Fine 2.0 m sidewalk chunks so interlocks wrap tightly right up to intersections with zero sand gaps
+        const subCount = Math.max(1, Math.ceil(usableLen / 2.0));
+        const subLen = usableLen / subCount;
+
+        interface SidewalkSlot {
+          d0: number;
+          d1: number;
+          parkingDepth: number;
+          parkingKind: 'none' | 'angled_60' | 'parallel';
+          effectiveWalkW: number;
+          blocked: boolean;
+        }
+        const slots: SidewalkSlot[] = [];
+
+        for (let s = 0; s < subCount; s++) {
+          const d0 = startTrim + s * subLen;
+          const d1 = startTrim + (s + 1) * subLen;
+          const dm = (d0 + d1) * 0.5;
+          const p0x = a.x + tx * d0;
+          const p0z = a.z + tz * d0;
+          const p1x = a.x + tx * d1;
+          const p1z = a.z + tz * d1;
+          const pmx = a.x + tx * dm;
+          const pmz = a.z + tz * dm;
+
+          let parkingDepth = 0;
+          let parkingKind: 'none' | 'angled_60' | 'parallel' = 'none';
+          if (isAmmanService) {
+            const dSide = distSqToNearestArterial(pmx + nx * 16, pmz + nz * 16);
+            const dOpp = distSqToNearestArterial(pmx - nx * 16, pmz - nz * 16);
+            if (dSide < dOpp && dSide < 42 * 42) {
+              parkingDepth = 5.2;
+              parkingKind = 'angled_60';
+            } else {
+              parkingDepth = 2.2;
               parkingKind = 'parallel';
             }
+          } else if (isLocalParkingStreet && usableLen >= 16.0 && d0 >= startTrim + 5.5 && d1 <= segLen - endTrim - 5.5) {
+            parkingDepth = 2.1;
+            parkingKind = 'parallel';
+          }
 
-            // If parking + sidewalk would hit another road, roundabout, or Pond Park, step down or fall back cleanly
-            let effectiveWalkW = walkW;
-            if (parkingKind === 'angled_60') {
-              // On the Amman D97 arterial-buffer side, angled bays terminate at a crisp 0.75 m curb island (no wide pedestrian walk)
-              effectiveWalkW = 0.75;
-              const checkAngled = (depth: number) => {
-                const tOff = road.halfWidth + depth + 0.25;
-                return (
-                  isPointNearAnyOsmRoad(p0x + nx * tOff, p0z + nz * tOff, 0.35, road.id) ||
-                  isPointNearAnyOsmRoad(pmx + nx * tOff, pmz + nz * tOff, 0.35, road.id) ||
-                  isPointNearAnyOsmRoad(p1x + nx * tOff, p1z + nz * tOff, 0.35, road.id) ||
-                  isPointInAnyRoundabout(pmx + nx * tOff, pmz + nz * tOff, activeRoundabouts, 3.5)
-                );
-              };
-              if (checkAngled(5.2)) {
-                if (!checkAngled(4.2)) {
-                  parkingDepth = 4.2;
-                } else {
-                  parkingDepth = 0;
-                  parkingKind = 'none';
-                  effectiveWalkW = walkW;
-                }
-              }
-            } else if (parkingDepth > 0) {
-              const parkOuterTest = road.halfWidth + parkingDepth + walkW * 0.5;
-              const parkBlocked =
-                isPointNearAnyOsmRoad(p0x + nx * parkOuterTest, p0z + nz * parkOuterTest, 1.4, road.id) ||
-                isPointNearAnyOsmRoad(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4, road.id) ||
-                isPointNearAnyOsmRoad(p1x + nx * parkOuterTest, p1z + nz * parkOuterTest, 1.4, road.id) ||
-                isPointInAnyRoundabout(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, activeRoundabouts, 5.0) ||
-                isPointInsidePondPark(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4);
-              if (parkBlocked) {
+          let effectiveWalkW = walkW;
+          if (parkingKind === 'angled_60') {
+            effectiveWalkW = 0.75;
+            const checkAngled = (depth: number) => {
+              const tOff = road.halfWidth + depth + 0.25;
+              return (
+                isPointNearAnyOsmRoad(p0x + nx * tOff, p0z + nz * tOff, 0.35, road.id) ||
+                isPointNearAnyOsmRoad(pmx + nx * tOff, pmz + nz * tOff, 0.35, road.id) ||
+                isPointNearAnyOsmRoad(p1x + nx * tOff, p1z + nz * tOff, 0.35, road.id) ||
+                isPointInAnyRoundabout(pmx + nx * tOff, pmz + nz * tOff, activeRoundabouts, 3.5)
+              );
+            };
+            if (checkAngled(5.2)) {
+              if (!checkAngled(4.2)) {
+                parkingDepth = 4.2;
+              } else {
                 parkingDepth = 0;
                 parkingKind = 'none';
+                effectiveWalkW = walkW;
               }
             }
+          } else if (parkingDepth > 0) {
+            const parkOuterTest = road.halfWidth + parkingDepth + walkW * 0.5;
+            const parkBlocked =
+              isPointNearAnyOsmRoad(p0x + nx * parkOuterTest, p0z + nz * parkOuterTest, 1.4, road.id) ||
+              isPointNearAnyOsmRoad(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4, road.id) ||
+              isPointNearAnyOsmRoad(p1x + nx * parkOuterTest, p1z + nz * parkOuterTest, 1.4, road.id) ||
+              isPointInAnyRoundabout(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, activeRoundabouts, 5.0) ||
+              isPointInsidePondPark(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4);
+            if (parkBlocked) {
+              parkingDepth = 0;
+              parkingKind = 'none';
+            }
+          }
 
-            const curbInner = road.halfWidth + parkingDepth;
-            const curbOuter = curbInner + CURB_WIDTH;
-            const walkOuter = curbOuter + effectiveWalkW;
-            const checkMidOffset = curbOuter + effectiveWalkW * 0.45;
-            const roadMargin = parkingKind === 'angled_60' ? 0.25 : 1.4;
+          const curbInner = road.halfWidth + parkingDepth;
+          const curbOuter = curbInner + CURB_WIDTH;
+          const checkInnerOffset = curbInner + 0.35;
+          const checkMidOffset = curbOuter + effectiveWalkW * 0.5;
+          const roadMargin = 0.12;
 
-            // Suppress sidewalk if start, middle, or end falls into another road, roundabout, or Pond Park
-            const blocked =
-              isPointNearAnyOsmRoad(p0x + nx * checkMidOffset, p0z + nz * checkMidOffset, roadMargin, road.id) ||
-              isPointNearAnyOsmRoad(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, roadMargin, road.id) ||
-              isPointNearAnyOsmRoad(p1x + nx * checkMidOffset, p1z + nz * checkMidOffset, roadMargin, road.id) ||
-              isPointNearAnyOsmRoad(pmx + nx * road.halfWidth, pmz + nz * road.halfWidth, 1.0, road.id) ||
-              isPointInAnyRoundabout(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, activeRoundabouts, 2.4) ||
-              isPointInsidePondPark(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, 1.4);
+          // Only suppress a 2m sidewalk chunk when the sidewalk surface itself actually overlaps
+          // a cross-street's asphalt, a roundabout, or Pond Park — keeps the continuous side of
+          // T-junctions 100% solid with zero white sand gaps!
+          const blocked =
+            isPointNearAnyOsmRoad(pmx + nx * checkInnerOffset, pmz + nz * checkInnerOffset, roadMargin, road.id) ||
+            isPointNearAnyOsmRoad(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, roadMargin, road.id) ||
+            isPointInAnyRoundabout(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, activeRoundabouts, 2.0) ||
+            isPointInsidePondPark(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, 1.2);
 
-            if (blocked) continue;
+          slots.push({ d0, d1, parkingDepth, parkingKind, effectiveWalkW, blocked });
+        }
 
-            // Emit Dubai RTA roadside parking asphalt + crisp white painted bay markings
-            if (parkingDepth > 0) {
-              const pkIn0x = p0x + nx * road.halfWidth;
-              const pkIn0z = p0z + nz * road.halfWidth;
-              const pkIn1x = p1x + nx * road.halfWidth;
-              const pkIn1z = p1z + nz * road.halfWidth;
-              const pkOut0x = p0x + nx * curbInner;
-              const pkOut0z = p0z + nz * curbInner;
-              const pkOut1x = p1x + nx * curbInner;
-              const pkOut1z = p1z + nz * curbInner;
+        // Emit each unblocked slot with 45-degree angled interlock transitions into/out of parking bays!
+        for (let s = 0; s < slots.length; s++) {
+          const slot = slots[s];
+          if (slot.blocked) continue;
 
-              roadAcc.addFlatQuad(
-                pkIn0x,
-                pkIn0z,
-                pkIn1x,
-                pkIn1z,
-                pkOut1x,
-                pkOut1z,
-                pkOut0x,
-                pkOut0z,
-                road.elevationY - 0.001,
-                0,
-                parkingDepth / 8.0,
-                0,
-                subLen / 14.0,
-              );
+          const prevDepth = s > 0 && !slots[s - 1].blocked ? slots[s - 1].parkingDepth : 0;
+          const nextDepth = s < slots.length - 1 && !slots[s + 1].blocked ? slots[s + 1].parkingDepth : 0;
 
-              // Edge guide line separating driving lane from RTA parking strip
+          let innerD0 = slot.d0;
+          let innerD1 = slot.d1;
+
+          // Entry 45-degree angled curb & interlocking brick transition into parking bay
+          if (slot.parkingDepth > prevDepth + 0.05) {
+            const taperLen = Math.min(subLen * 0.96, (slot.parkingDepth - prevDepth) * 1.1);
+            innerD0 = slot.d0 + taperLen;
+            emitSidewalkCurbSpan(
+              roadAcc,
+              a.x,
+              a.z,
+              tx,
+              tz,
+              nx,
+              nz,
+              road.halfWidth,
+              road.elevationY,
+              slot.d0,
+              innerD0,
+              prevDepth,
+              slot.parkingDepth,
+              walkW,
+              slot.effectiveWalkW,
+            );
+          }
+
+          // Exit 45-degree angled curb & interlocking brick transition back out to sidewalk curb
+          if (slot.parkingDepth > nextDepth + 0.05) {
+            const taperLen = Math.min(subLen * 0.96, (slot.parkingDepth - nextDepth) * 1.1);
+            innerD1 = Math.max(innerD0, slot.d1 - taperLen);
+          }
+
+          // Main straight curb, interlocking sidewalk, and recessed parking bay span
+          emitSidewalkCurbSpan(
+            roadAcc,
+            a.x,
+            a.z,
+            tx,
+            tz,
+            nx,
+            nz,
+            road.halfWidth,
+            road.elevationY,
+            innerD0,
+            innerD1,
+            slot.parkingDepth,
+            slot.parkingDepth,
+            slot.effectiveWalkW,
+            slot.effectiveWalkW,
+          );
+
+          if (slot.parkingDepth > nextDepth + 0.05) {
+            emitSidewalkCurbSpan(
+              roadAcc,
+              a.x,
+              a.z,
+              tx,
+              tz,
+              nx,
+              nz,
+              road.halfWidth,
+              road.elevationY,
+              innerD1,
+              slot.d1,
+              slot.parkingDepth,
+              nextDepth,
+              slot.effectiveWalkW,
+              walkW,
+            );
+          }
+
+          // Crisp white painted RTA bay markings inside the straight recessed pocket
+          const bayLen = innerD1 - innerD0;
+          if (slot.parkingDepth > 0 && bayLen > 0.8) {
+            const bayMidD = (innerD0 + innerD1) * 0.5;
+            const bmx = a.x + tx * bayMidD;
+            const bmz = a.z + tz * bayMidD;
+
+            whiteMarkAcc.addOrientedRect(
+              bmx + nx * (road.halfWidth + 0.08),
+              bmz + nz * (road.halfWidth + 0.08),
+              tx,
+              tz,
+              bayLen * 0.48,
+              0.065,
+              SURFACE_ELEVATION.MARKING_Y,
+            );
+
+            if (slot.parkingKind === 'angled_60') {
+              const cos60 = 0.5;
+              const sin60 = 0.866;
+              const stallDirX = tx * cos60 + nx * sin60;
+              const stallDirZ = tz * cos60 + nz * sin60;
+              const stallCount = Math.max(1, Math.floor(bayLen / 2.75));
+              const stallStep = bayLen / stallCount;
+              for (let k = 0; k < stallCount; k++) {
+                const sd = innerD0 + (k + 0.5) * stallStep;
+                const sx = a.x + tx * sd + nx * (road.halfWidth + slot.parkingDepth * 0.5);
+                const sz = a.z + tz * sd + nz * (road.halfWidth + slot.parkingDepth * 0.5);
+                whiteMarkAcc.addOrientedRect(
+                  sx,
+                  sz,
+                  stallDirX,
+                  stallDirZ,
+                  slot.parkingDepth * 0.48,
+                  0.06,
+                  SURFACE_ELEVATION.MARKING_Y,
+                );
+              }
+            } else if (s % 3 === 0) {
+              // Parallel RTA bay divider ticks every ~6.0 m
+              const tickX = a.x + tx * innerD0 + nx * (road.halfWidth + slot.parkingDepth * 0.5);
+              const tickZ = a.z + tz * innerD0 + nz * (road.halfWidth + slot.parkingDepth * 0.5);
               whiteMarkAcc.addOrientedRect(
-                pmx + nx * (road.halfWidth + 0.08),
-                pmz + nz * (road.halfWidth + 0.08),
-                tx,
-                tz,
-                subLen * 0.48,
+                tickX,
+                tickZ,
+                nx,
+                nz,
+                slot.parkingDepth * 0.42,
                 0.065,
                 SURFACE_ELEVATION.MARKING_Y,
               );
-
-              if (parkingKind === 'angled_60') {
-                // 60-degree angled RTA stall lines every 2.75 m along Amman Service Rd
-                const cos60 = 0.5;
-                const sin60 = 0.866;
-                const stallDirX = tx * cos60 + nx * sin60;
-                const stallDirZ = tz * cos60 + nz * sin60;
-                const stallCount = Math.max(1, Math.floor(subLen / 2.75));
-                const stallStep = subLen / stallCount;
-                for (let k = 0; k < stallCount; k++) {
-                  const sd = (k + 0.5) * stallStep;
-                  const sx = p0x + tx * sd + nx * (road.halfWidth + parkingDepth * 0.5);
-                  const sz = p0z + tz * sd + nz * (road.halfWidth + parkingDepth * 0.5);
-                  whiteMarkAcc.addOrientedRect(
-                    sx,
-                    sz,
-                    stallDirX,
-                    stallDirZ,
-                    parkingDepth * 0.48,
-                    0.06,
-                    SURFACE_ELEVATION.MARKING_Y,
-                  );
-                }
-              } else {
-                // Parallel RTA parking stall divider ticks every ~6.0 m
-                const tickX = p0x + nx * (road.halfWidth + parkingDepth * 0.5);
-                const tickZ = p0z + nz * (road.halfWidth + parkingDepth * 0.5);
-                whiteMarkAcc.addOrientedRect(
-                  tickX,
-                  tickZ,
-                  nx,
-                  nz,
-                  parkingDepth * 0.42,
-                  0.065,
-                  SURFACE_ELEVATION.MARKING_Y,
-                );
-              }
             }
-
-            // Curbstone top slab + road-facing vertical face
-            const ci0x = p0x + nx * curbInner;
-            const ci0z = p0z + nz * curbInner;
-            const ci1x = p1x + nx * curbInner;
-            const ci1z = p1z + nz * curbInner;
-            const co0x = p0x + nx * curbOuter;
-            const co0z = p0z + nz * curbOuter;
-            const co1x = p1x + nx * curbOuter;
-            const co1z = p1z + nz * curbOuter;
-
-            curbAcc.addFlatQuad(
-              ci0x,
-              ci0z,
-              ci1x,
-              ci1z,
-              co1x,
-              co1z,
-              co0x,
-              co0z,
-              SURFACE_ELEVATION.CURB_Y,
-              0,
-              1,
-              0,
-              subLen * 0.45,
-            );
-            curbAcc.addVerticalFace(
-              ci0x,
-              ci0z,
-              ci1x,
-              ci1z,
-              SURFACE_ELEVATION.SLAB_BASE_Y,
-              SURFACE_ELEVATION.CURB_Y,
-              -nx,
-              -nz,
-              0.45,
-            );
-
-            // Raised interlocking brick sidewalk top + outer edge wall
-            const wo0x = p0x + nx * walkOuter;
-            const wo0z = p0z + nz * walkOuter;
-            const wo1x = p1x + nx * walkOuter;
-            const wo1z = p1z + nz * walkOuter;
-
-            sidewalkAcc.addFlatQuad(
-              co0x,
-              co0z,
-              co1x,
-              co1z,
-              wo1x,
-              wo1z,
-              wo0x,
-              wo0z,
-              SURFACE_ELEVATION.SIDEWALK_Y,
-              0,
-              walkW / 3.0,
-              0,
-              subLen / 3.0,
-            );
-            sidewalkAcc.addVerticalFace(
-              wo0x,
-              wo0z,
-              wo1x,
-              wo1z,
-              SURFACE_ELEVATION.SLAB_BASE_Y,
-              SURFACE_ELEVATION.SIDEWALK_Y,
-              nx,
-              nz,
-              0.3,
-            );
           }
         }
+      }
 
-        // Painted RTA lane dashes along straight/gentle multi-lane segments (>= 14 m, lanes >= 2)
-        if (segLen >= 14.0 && road.lanes >= 2) {
-          const dashPitch = 9.4;
-          const dashHalfLen = 1.65;
-          const startDist = 6.0;
-          const endDist = segLen - 6.0;
+      // Painted RTA lane dashes along straight/gentle multi-lane segments (>= 14 m, lanes >= 2)
+      if (segLen >= 14.0 && road.lanes >= 2) {
+        const dashPitch = 9.4;
+        const dashHalfLen = 1.65;
+        const startDist = 6.0;
+        const endDist = segLen - 6.0;
 
-          for (let d = startDist; d <= endDist; d += dashPitch) {
-            const mx = a.x + tx * d;
-            const mz = a.z + tz * d;
-            if (isPointInAnyRoundabout(mx, mz, activeRoundabouts, 2.5)) continue;
-            if (isPointNearAnyOsmRoad(mx, mz, 2.2, road.id)) continue;
+        for (let d = startDist; d <= endDist; d += dashPitch) {
+          const mx = a.x + tx * d;
+          const mz = a.z + tz * d;
+          if (isPointInAnyRoundabout(mx, mz, activeRoundabouts, 2.5)) continue;
+          if (isPointNearAnyOsmRoad(mx, mz, 2.2, road.id)) continue;
 
-            if (road.lanes >= 3) {
-              // Dual/triple lane dividers for 3-lane and 4-lane Dubai arterials & collectors
-              const laneStep = (road.halfWidth * 2) / road.lanes;
-              for (let li = 1; li < road.lanes; li++) {
-                const offset = -road.halfWidth + li * laneStep;
-                whiteMarkAcc.addOrientedRect(
-                  mx + rx * offset,
-                  mz + rz * offset,
-                  tx,
-                  tz,
-                  dashHalfLen,
-                  0.075,
-                  SURFACE_ELEVATION.MARKING_Y,
-                );
-              }
-            } else if (isAmmanService) {
-              yellowMarkAcc.addOrientedRect(
-                mx,
-                mz,
-                tx,
-                tz,
-                dashHalfLen,
-                0.08,
-                SURFACE_ELEVATION.MARKING_Y,
-              );
-            } else {
+          if (road.lanes >= 3) {
+            const laneStep = (road.halfWidth * 2) / road.lanes;
+            for (let li = 1; li < road.lanes; li++) {
+              const offset = -road.halfWidth + li * laneStep;
               whiteMarkAcc.addOrientedRect(
-                mx,
-                mz,
+                mx + rx * offset,
+                mz + rz * offset,
                 tx,
                 tz,
                 dashHalfLen,
@@ -792,6 +1273,26 @@ export function buildOsmAlNahdaRoadNetwork(
                 SURFACE_ELEVATION.MARKING_Y,
               );
             }
+          } else if (isAmmanService) {
+            yellowMarkAcc.addOrientedRect(
+              mx,
+              mz,
+              tx,
+              tz,
+              dashHalfLen,
+              0.08,
+              SURFACE_ELEVATION.MARKING_Y,
+            );
+          } else {
+            whiteMarkAcc.addOrientedRect(
+              mx,
+              mz,
+              tx,
+              tz,
+              dashHalfLen,
+              0.075,
+              SURFACE_ELEVATION.MARKING_Y,
+            );
           }
         }
       }

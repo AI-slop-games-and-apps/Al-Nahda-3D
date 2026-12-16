@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronUp, CircleDot, Moon, Mountain, Sun, Sunset } from 'lucide-react';
+import { Box, Car, ChevronDown, ChevronUp, CircleDot, Gauge, Moon, Mountain, Sun, Sunset } from 'lucide-react';
 import type { LightingPreset } from '../scene/core/types';
 import type { WorldDescriptor } from '../scene/worlds/types';
+import type { VehicleGlbStatus, VehicleModelMode } from '../scene/kits/CarGlbLibrary';
 
 interface TerrainControlDockProps {
   world: WorldDescriptor;
@@ -8,11 +9,18 @@ interface TerrainControlDockProps {
   lightingPreset: LightingPreset;
   verticalScale: number;
   showRadiusRing: boolean;
+  driveMode: boolean;
+  trafficEnabled: boolean;
+  vehicleModelMode: VehicleModelMode;
+  vehicleGlbStatus?: VehicleGlbStatus;
   collapsed: boolean;
   onSelectPreset: (presetId: string) => void;
   onSelectLighting: (preset: LightingPreset) => void;
   onChangeVerticalScale: (scale: number) => void;
   onToggleRadiusRing: () => void;
+  onToggleDriveMode: () => void;
+  onToggleTraffic: () => void;
+  onToggleVehicleModelMode: () => void;
   onToggleCollapsed: () => void;
 }
 
@@ -22,11 +30,18 @@ export function TerrainControlDock({
   lightingPreset,
   verticalScale,
   showRadiusRing,
+  driveMode,
+  trafficEnabled,
+  vehicleModelMode,
+  vehicleGlbStatus,
   collapsed,
   onSelectPreset,
   onSelectLighting,
   onChangeVerticalScale,
   onToggleRadiusRing,
+  onToggleDriveMode,
+  onToggleTraffic,
+  onToggleVehicleModelMode,
   onToggleCollapsed,
 }: TerrainControlDockProps) {
   return (
@@ -46,7 +61,7 @@ export function TerrainControlDock({
       </button>
 
       {!collapsed && (
-        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
           {/* Camera Presets */}
           <div
             className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 overflow-x-auto max-w-full dock-scroll"
@@ -170,6 +185,73 @@ export function TerrainControlDock({
           >
             <CircleDot className="w-3.5 h-3.5" />
             <span>2 km Ring</span>
+          </button>
+
+          {/* Third-Person Kerala Car Driving Mode (Left-Hand Side Driving) */}
+          <button
+            type="button"
+            aria-pressed={driveMode}
+            onClick={onToggleDriveMode}
+            title={
+              driveMode
+                ? 'Exit Drive Mode (W/S throttle & brake, A/D steer, Shift boost, Space handbrake)'
+                : 'Drive a car on Kerala left-hand roads (WASD, Shift boost, Space handbrake)'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              driveMode
+                ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            <span>{driveMode ? 'Driving (WASD)' : 'Drive Car'}</span>
+          </button>
+
+          {/* Autonomous Kerala Left-Hand Traffic Toggle */}
+          <button
+            type="button"
+            aria-pressed={trafficEnabled}
+            onClick={onToggleTraffic}
+            title={
+              trafficEnabled
+                ? 'Turn off autonomous Kerala left-hand traffic'
+                : 'Turn on autonomous Kerala left-hand traffic'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              trafficEnabled
+                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Car className="w-3.5 h-3.5" />
+            <span>{trafficEnabled ? 'Traffic On (LHT)' : 'Traffic'}</span>
+          </button>
+
+          {/* 3-State Car Model Cycle Toggle: 3D -> GLB -> GLB (HD) */}
+          <button
+            type="button"
+            aria-pressed={vehicleModelMode !== 'procedural'}
+            onClick={onToggleVehicleModelMode}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              vehicleModelMode === 'glb_hd'
+                ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
+                : vehicleModelMode === 'glb'
+                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                  : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Box className="w-3.5 h-3.5" />
+            <span>
+              {vehicleModelMode === 'glb_hd'
+                ? vehicleGlbStatus?.loading
+                  ? 'Cars: GLB (HD)…'
+                  : 'Cars: GLB (HD)'
+                : vehicleModelMode === 'glb'
+                  ? vehicleGlbStatus?.loading
+                    ? 'Cars: GLB…'
+                    : 'Cars: GLB'
+                  : 'Cars: 3D'}
+            </span>
           </button>
         </div>
       )}

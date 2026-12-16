@@ -1,4 +1,4 @@
-import { Box, Car, ChevronDown, ChevronUp, Footprints, Orbit, Sun, Sunset, Moon, User } from 'lucide-react';
+import { Box, Car, ChevronDown, ChevronUp, Footprints, Gauge, Orbit, Sun, Sunset, Moon, User } from 'lucide-react';
 import { StreetRegistry } from '../scene/core/StreetRegistry';
 import type {
   CameraPresetId,
@@ -13,6 +13,7 @@ interface ControlDockProps {
   activePreset: CameraPresetId;
   lightingPreset: LightingPreset;
   walkMode: boolean;
+  driveMode: boolean;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
   vehicleGlbStatus?: VehicleGlbStatus;
@@ -24,6 +25,7 @@ interface ControlDockProps {
   onSelectPreset: (presetId: CameraPresetId) => void;
   onSelectLighting: (preset: LightingPreset) => void;
   onToggleWalkMode: () => void;
+  onToggleDriveMode: () => void;
   onToggleTraffic: () => void;
   onToggleVehicleModelMode: () => void;
   onToggleCharacterModelMode: () => void;
@@ -35,6 +37,7 @@ export function ControlDock({
   activePreset,
   lightingPreset,
   walkMode,
+  driveMode,
   trafficEnabled,
   vehicleModelMode,
   vehicleGlbStatus,
@@ -46,6 +49,7 @@ export function ControlDock({
   onSelectPreset,
   onSelectLighting,
   onToggleWalkMode,
+  onToggleDriveMode,
   onToggleTraffic,
   onToggleVehicleModelMode,
   onToggleCharacterModelMode,
@@ -73,7 +77,7 @@ export function ControlDock({
       </button>
 
       {!collapsed && (
-        <div className="pointer-events-auto flex flex-wrap xl:flex-nowrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
           {/* Street Segment Toggle */}
           <div
             className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-white/10 overflow-x-auto max-w-full xl:shrink-0 dock-scroll"
@@ -185,6 +189,26 @@ export function ControlDock({
           >
             {walkMode ? <Footprints className="w-3.5 h-3.5" /> : <Orbit className="w-3.5 h-3.5" />}
             <span>{walkMode ? 'Walking (WASD)' : 'Walk Street'}</span>
+          </button>
+
+          {/* Third-Person Car Driving Mode Toggle */}
+          <button
+            type="button"
+            onClick={onToggleDriveMode}
+            aria-pressed={driveMode}
+            title={
+              driveMode
+                ? 'Exit Drive Mode (W/S throttle & brake, A/D steer, Shift boost, Space handbrake)'
+                : 'Drive a car on the active street (WASD, Shift boost, Space handbrake)'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              driveMode
+                ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            <span>{driveMode ? 'Driving (WASD)' : 'Drive Car'}</span>
           </button>
 
           {/* Autonomous Neighborhood Traffic Toggle (OFF by default) */}

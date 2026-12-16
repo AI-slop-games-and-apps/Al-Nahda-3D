@@ -1,23 +1,23 @@
 import type { KeralaRoadClass, OsmRoadRecord, RoadStandardSpec } from '../types';
 
 /**
- * Kerala PWD & Indian Roads Congress (IRC:73 / IRC:86) road width & hierarchy standards.
+ * Kerala PWD & Indian Roads Congress (IRC:73 / IRC:86) 1:1 road width & hierarchy standards.
  *
- * Reference widths (carriageway + paved/earthen shoulder):
- * - State Highway / Trunk (e.g. MC Road SH1, SH15, SH32): 12.0 m carriageway + 1.5 m shoulders (2–4 lanes)
- * - Major District Road (MDR / Secondary, e.g. Ettumanoor Bypass, Old MC Rd): 8.5 m + 1.0 m shoulders
- * - Other District Road (ODR / Tertiary, e.g. Temple Rd, CSI Rd): 6.5 m + 0.75 m shoulders
- * - Panchayat / Unclassified link road: 5.0 m + 0.5 m shoulders
- * - Kerala Residential / Living street bylane: 4.0 m + 0.35 m shoulders
- * - Service / Agricultural track: 3.2 m + 0.25 m shoulders
- * - Footpath / Steps: 2.0 m laterite/concrete walkway
+ * Calibrated for true 1:1 meters alongside 1.86 m sedans, 1.96 m SUVs, and 2.55 m buses:
+ * - State Highway / Trunk (e.g. MC Road SH1, SH15, SH32): 12.0 m carriageway + 1.75 m shoulders
+ * - Major District Road (MDR / Secondary, e.g. Ettumanoor Bypass, Old MC Rd): 9.5 m + 1.25 m shoulders
+ * - Other District Road (ODR / Tertiary, e.g. Temple Rd, CSI Rd): 7.5 m + 1.0 m shoulders (IRC 2-lane)
+ * - Panchayat / Unclassified link road: 6.5 m + 0.75 m shoulders (IRC intermediate 2-lane)
+ * - Kerala Town / Residential street (e.g. Mahadeva Temple Rd): 5.8 m + 0.55 m shoulders (2.9 m/lane)
+ * - Service / Access track: 4.5 m + 0.4 m shoulders
+ * - Footpath / Steps: 2.2 m laterite/concrete walkway
  */
 export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpec, 'totalWidthMeters'>> = {
   state_highway: {
     roadClass: 'state_highway',
     classLabel: 'State Highway (SH / MC Road)',
     carriageWidthMeters: 12.0,
-    shoulderWidthMeters: 1.5,
+    shoulderWidthMeters: 1.75,
     embankmentDepthMeters: 3.8,
     surfaceLiftMeters: 1.05,
     renderOrder: 16,
@@ -30,8 +30,8 @@ export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpe
   major_district: {
     roadClass: 'major_district',
     classLabel: 'Major District Road (MDR)',
-    carriageWidthMeters: 8.5,
-    shoulderWidthMeters: 1.0,
+    carriageWidthMeters: 9.5,
+    shoulderWidthMeters: 1.25,
     embankmentDepthMeters: 3.4,
     surfaceLiftMeters: 0.90,
     renderOrder: 14,
@@ -44,8 +44,8 @@ export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpe
   other_district: {
     roadClass: 'other_district',
     classLabel: 'Other District Road (ODR)',
-    carriageWidthMeters: 6.5,
-    shoulderWidthMeters: 0.75,
+    carriageWidthMeters: 7.5,
+    shoulderWidthMeters: 1.0,
     embankmentDepthMeters: 3.0,
     surfaceLiftMeters: 0.78,
     renderOrder: 12,
@@ -58,8 +58,8 @@ export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpe
   panchayat: {
     roadClass: 'panchayat',
     classLabel: 'Panchayat / Rural Link Road',
-    carriageWidthMeters: 5.0,
-    shoulderWidthMeters: 0.5,
+    carriageWidthMeters: 6.5,
+    shoulderWidthMeters: 0.75,
     embankmentDepthMeters: 2.7,
     surfaceLiftMeters: 0.66,
     renderOrder: 10,
@@ -71,9 +71,9 @@ export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpe
   },
   residential: {
     roadClass: 'residential',
-    classLabel: 'Kerala Residential Lane',
-    carriageWidthMeters: 4.0,
-    shoulderWidthMeters: 0.35,
+    classLabel: 'Kerala Residential / Town Road',
+    carriageWidthMeters: 5.8,
+    shoulderWidthMeters: 0.55,
     embankmentDepthMeters: 2.5,
     surfaceLiftMeters: 0.56,
     renderOrder: 8,
@@ -86,8 +86,8 @@ export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpe
   service: {
     roadClass: 'service',
     classLabel: 'Service / Access Track',
-    carriageWidthMeters: 3.2,
-    shoulderWidthMeters: 0.25,
+    carriageWidthMeters: 4.5,
+    shoulderWidthMeters: 0.4,
     embankmentDepthMeters: 2.2,
     surfaceLiftMeters: 0.48,
     renderOrder: 6,
@@ -100,8 +100,8 @@ export const KERALA_ROAD_STANDARDS: Record<KeralaRoadClass, Omit<RoadStandardSpe
   footpath: {
     roadClass: 'footpath',
     classLabel: 'Footpath / Walkway',
-    carriageWidthMeters: 2.0,
-    shoulderWidthMeters: 0.15,
+    carriageWidthMeters: 2.2,
+    shoulderWidthMeters: 0.2,
     embankmentDepthMeters: 1.8,
     surfaceLiftMeters: 0.40,
     renderOrder: 4,
@@ -144,24 +144,33 @@ export function classifyKeralaHighway(hw: string): KeralaRoadClass {
 
 /**
  * Resolves the concrete carriageway & shoulder width for an OSM road in Kerala,
- * honoring explicit OSM `width` or `lanes` tags (clamped to realistic IRC bounds)
- * while defaulting to standard Kerala PWD road widths.
+ * honoring explicit OSM `width` or `lanes` tags when wider, while enforcing
+ * realistic Kerala PWD / IRC:73 minimum carriageway widths so sparse or under-tagged
+ * OSM ways remain true 1:1 scale relative to vehicles.
  */
 export function resolveKeralaRoadSpec(road: OsmRoadRecord): RoadStandardSpec {
   const roadClass = classifyKeralaHighway(road.hw);
   const base = KERALA_ROAD_STANDARDS[roadClass];
 
+  // Floor prevents sparse OSM `lanes=1` or narrow `width` tags from making drivable roads
+  // narrower than real Kerala PWD standards; split one-way highway legs still allow half-boulevard width.
+  const minCarriage =
+    roadClass === 'footpath'
+      ? 1.8
+      : road.oneway && (roadClass === 'state_highway' || roadClass === 'major_district')
+        ? Math.max(7.2, base.carriageWidthMeters * 0.65)
+        : base.carriageWidthMeters * 0.9;
+
   let carriageWidth = base.carriageWidthMeters;
   if (typeof road.width === 'number' && Number.isFinite(road.width) && road.width >= 1.5 && road.width <= 26) {
-    carriageWidth = road.width;
+    carriageWidth = Math.max(minCarriage, road.width);
   } else if (typeof road.lanes === 'number' && Number.isFinite(road.lanes) && road.lanes >= 1 && road.lanes <= 6) {
-    // IRC standard lane width: 3.5m for highways/MDR, 3.25m for minor roads
-    const laneW = roadClass === 'state_highway' || roadClass === 'major_district' ? 3.5 : 3.25;
-    const onewayFactor = road.oneway ? 1 : 1;
-    carriageWidth = Math.max(base.carriageWidthMeters * 0.75, Math.min(22, road.lanes * laneW * onewayFactor));
+    // IRC standard lane width: 3.75m for highways/MDR (incl. kerb/shyness), 3.5m for minor roads
+    const laneW = roadClass === 'state_highway' || roadClass === 'major_district' ? 3.75 : 3.5;
+    carriageWidth = Math.max(minCarriage, Math.min(22, road.lanes * laneW));
   } else if (road.oneway && (roadClass === 'state_highway' || roadClass === 'major_district')) {
     // Split dual-carriageway one-way legs (e.g. divided SH1 junctions) use half-boulevard width
-    carriageWidth = Math.max(6.5, base.carriageWidthMeters * 0.62);
+    carriageWidth = Math.max(7.5, base.carriageWidthMeters * 0.68);
   }
 
   return {

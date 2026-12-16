@@ -67,10 +67,10 @@ test('KeralaRoadStandards resolves IRC / Kerala PWD road widths and respects exp
   const explicit = resolveKeralaRoadSpec({ id: 'ex', hw: 'secondary', width: 10.5, pts: [0, 0, 10, 0] });
 
   assert.equal(sh.carriageWidthMeters, 12.0);
-  assert.equal(mdr.carriageWidthMeters, 8.5);
-  assert.equal(odr.carriageWidthMeters, 6.5);
-  assert.equal(res.carriageWidthMeters, 4.0);
-  assert.equal(foot.carriageWidthMeters, 2.0);
+  assert.equal(mdr.carriageWidthMeters, 9.5);
+  assert.equal(odr.carriageWidthMeters, 7.5);
+  assert.equal(res.carriageWidthMeters, 5.8);
+  assert.equal(foot.carriageWidthMeters, 2.2);
   assert.equal(explicit.carriageWidthMeters, 10.5);
   assert.ok(sh.surfaceLiftMeters > mdr.surfaceLiftMeters);
   assert.ok(mdr.surfaceLiftMeters > res.surfaceLiftMeters);

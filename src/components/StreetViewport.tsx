@@ -95,6 +95,14 @@ import {
   type CharacterGlbStatus,
   type CharacterModelMode,
 } from '../scene/character/CharacterGlbLoader';
+import {
+  computeChaseCamera,
+  createInitialDriveState,
+  stepDriveController,
+  type DriveState,
+} from '../scene/character/DriveController';
+import { GeometryPool } from '../scene/core/GeometryPool';
+import { VehicleFactory } from '../scene/kits/VehicleFactory';
 
 export interface StreetViewportHandle {
   flyToPreset: (presetId: CameraPresetId) => void;
@@ -102,6 +110,7 @@ export interface StreetViewportHandle {
   focusEditableObject: (editableId: string) => void;
   focusRoadTarget: (target: SelectedRoadTarget) => void;
   enterWalkMode: (street: StreetGroupId) => void;
+  enterDriveMode: (street: StreetGroupId) => void;
   exportAssetGlb: (assetId: string) => Promise<void>;
   exportFullStreetGlb: () => Promise<void>;
   exportGodotProjectZip: (onProgress?: (pct: number, label: string) => void) => Promise<void>;
@@ -111,6 +120,7 @@ interface StreetViewportProps {
   lightingPreset: LightingPreset;
   selectedAssetId: string | null;
   walkMode: boolean;
+  driveMode: boolean;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
@@ -290,6 +300,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       lightingPreset,
       selectedAssetId,
       walkMode,
+      driveMode,
       trafficEnabled,
       vehicleModelMode,
       onVehicleGlbStatusChange,
@@ -363,6 +374,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
     const walkModeRef = useRef(walkMode);
     walkModeRef.current = walkMode;
+    const driveModeRef = useRef(driveMode);
+    driveModeRef.current = driveMode;
     const trafficEnabledRef = useRef(trafficEnabled);
     trafficEnabledRef.current = trafficEnabled;
     const editModeRef = useRef(editMode);
@@ -399,6 +412,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       focusEditableObject: (editableId: string) => void;
       focusRoadTarget: (target: SelectedRoadTarget) => void;
       enterWalkMode: (street: StreetGroupId) => void;
+      enterDriveMode: (street: StreetGroupId) => void;
+      setDriveModeVisible: (visible: boolean) => void;
       setTrafficEnabled: (enabled: boolean) => void;
       setVehicleModelMode: (mode: VehicleModelMode) => void;
       setCharacterModelMode: (mode: CharacterModelMode) => void;
@@ -439,6 +454,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         enterWalkMode: (street: StreetGroupId) => {
           sceneApiRef.current?.enterWalkMode(street);
         },
+        enterDriveMode: (street: StreetGroupId) => {
+          sceneApiRef.current?.enterDriveMode(street);
+        },
         exportAssetGlb: async (assetId: string) => {
           const meta = StreetRegistry.getAsset(assetId);
           const obj = sceneApiRef.current?.built.assetObjects.get(assetId);
@@ -477,6 +495,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     useEffect(() => {
       sceneApiRef.current?.setTrafficEnabled(trafficEnabled);
     }, [trafficEnabled]);
+
+    // Sync Drive Mode player car visibility without recreating WebGL scene
+    useEffect(() => {
+      sceneApiRef.current?.setDriveModeVisible(driveMode);
+    }, [driveMode]);
 
     // Sync Procedural vs GLB car model toggle without recreating WebGL scene
     useEffect(() => {
@@ -650,6 +673,192 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       // Autonomous neighborhood traffic fleet (OFF by default; lazily initialized on first toggle)
       const trafficRenderer = new TrafficFleetRenderer(mats, carGlbLibrary);
       scene.add(trafficRenderer.group);
+
+      // Player-drivable car (shown only in Drive Mode; shares CarGlbLibrary so 3D / GLB / GLB HD work live!)
+      const playerCarPool = new GeometryPool();
+      const playerCarFactory = new VehicleFactory(mats, playerCarPool, carGlbLibrary);
+      const playerCarRoot = playerCarFactory.createVehicle('sedan_white');
+      playerCarRoot.name = 'PlayerDrivableCar';
+      playerCarRoot.visible = driveModeRef.current;
+      scene.add(playerCarRoot);
+
+      // Dynamic player-car brake light halos + auto night headlight beams & forward road light
+      const makeRadialGlowTex = (innerRgba: string, midRgba: string, outerRgba: string): THREE.CanvasTexture => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d')!;
+        const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+        grad.addColorStop(0.0, innerRgba);
+        grad.addColorStop(0.45, midRgba);
+        grad.addColorStop(1.0, outerRgba);
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        return tex;
+      };
+
+      const playerBrakeHaloTex = makeRadialGlowTex(
+        'rgba(255, 36, 36, 0.95)',
+        'rgba(255, 16, 24, 0.45)',
+        'rgba(255, 0, 0, 0.0)',
+      );
+      const playerBrakeHaloMat = new THREE.MeshBasicMaterial({
+        map: playerBrakeHaloTex,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const playerBrakeHalos = new THREE.Group();
+      playerBrakeHalos.name = 'PlayerCarBrakeHalos';
+      for (const sx of [-0.62, 0.62]) {
+        const halo = new THREE.Mesh(playerCarPool.plane(0.56, 0.34), playerBrakeHaloMat);
+        halo.position.set(sx, 0.85, -2.38);
+        halo.renderOrder = 8;
+        playerBrakeHalos.add(halo);
+      }
+      playerBrakeHalos.visible = false;
+      playerCarRoot.add(playerBrakeHalos);
+
+      // Auto night headlight projected beams + forward road illumination light
+      const playerHeadlightBeamTex = (() => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d')!;
+        const grad = g.createRadialGradient(64, 112, 6, 64, 54, 62);
+        grad.addColorStop(0.0, 'rgba(255, 250, 232, 0.65)');
+        grad.addColorStop(0.45, 'rgba(255, 244, 210, 0.24)');
+        grad.addColorStop(1.0, 'rgba(255, 236, 190, 0.0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        return tex;
+      })();
+      const playerHeadlightBeamMat = new THREE.MeshBasicMaterial({
+        map: playerHeadlightBeamTex,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -6,
+      });
+      const playerHeadlightGroup = new THREE.Group();
+      playerHeadlightGroup.name = 'PlayerCarNightHeadlights';
+      for (const sx of [-0.62, 0.62]) {
+        const beam = new THREE.Mesh(playerCarPool.plane(2.4, 11.5), playerHeadlightBeamMat);
+        beam.rotation.x = -Math.PI / 2;
+        beam.position.set(sx, 0.065, 2.3 + 5.1);
+        beam.renderOrder = 6;
+        playerHeadlightGroup.add(beam);
+      }
+      const playerHeadlightPoint = new THREE.PointLight(0xfff4d6, 22, 26, 1.5);
+      playerHeadlightPoint.position.set(0, 1.05, 6.4);
+      playerHeadlightGroup.add(playerHeadlightPoint);
+      playerHeadlightGroup.visible = false;
+      playerCarRoot.add(playerHeadlightGroup);
+
+      let playerCarWheels: THREE.Object3D[] = [];
+      let playerCarBrakeMats: THREE.MeshStandardMaterial[] = [];
+      let playerCarHeadlightMats: THREE.MeshStandardMaterial[] = [];
+      const ownedPlayerLightMats: THREE.Material[] = [];
+      let isNightActive = LIGHTING_CONFIGS[lightingPresetRef.current].isNight;
+
+      const collectPlayerCarRig = () => {
+        playerCarWheels = [];
+        playerCarBrakeMats = [];
+        playerCarHeadlightMats = [];
+        const clonedBrakeMap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+        const clonedHeadMap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+
+        playerCarRoot.traverse((obj) => {
+          if (obj === playerBrakeHalos || obj === playerHeadlightGroup) return;
+          if (obj.userData.isTrafficWheel) {
+            playerCarWheels.push(obj);
+          }
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.material) return;
+          const objName = mesh.name || '';
+
+          const processMat = (m: THREE.Material): THREE.Material => {
+            if (!(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m;
+            const std = m as THREE.MeshStandardMaterial;
+            const mName = std.name || '';
+            const isBrake =
+              std === mats.carTaillightRed ||
+              /back\.?light|tail|red_glass|brake/i.test(mName) ||
+              (/taillight|ltl|rtl|back\.lights/i.test(objName) && /red_glass|light_map|back\.lights/i.test(mName));
+            const isHead =
+              std === mats.carHeadlightLens ||
+              /front\.?light|headlight|light_glass/i.test(mName);
+
+            if (isBrake) {
+              if (std.userData._isPlayerBrakeClone) {
+                if (!playerCarBrakeMats.includes(std)) playerCarBrakeMats.push(std);
+                return std;
+              }
+              let next = clonedBrakeMap.get(std);
+              if (!next) {
+                next = std.clone();
+                next.userData._isPlayerBrakeClone = true;
+                next.emissive.setHex(0xff1418);
+                clonedBrakeMap.set(std, next);
+                ownedPlayerLightMats.push(next);
+                playerCarBrakeMats.push(next);
+              }
+              return next;
+            }
+            if (isHead) {
+              if (std.userData._isPlayerHeadClone) {
+                if (!playerCarHeadlightMats.includes(std)) playerCarHeadlightMats.push(std);
+                return std;
+              }
+              let next = clonedHeadMap.get(std);
+              if (!next) {
+                next = std.clone();
+                next.userData._isPlayerHeadClone = true;
+                next.emissive.setHex(0xeef6ff);
+                clonedHeadMap.set(std, next);
+                ownedPlayerLightMats.push(next);
+                playerCarHeadlightMats.push(next);
+              }
+              return next;
+            }
+            return m;
+          };
+
+          if (Array.isArray(mesh.material)) {
+            mesh.material = mesh.material.map(processMat);
+          } else {
+            mesh.material = processMat(mesh.material);
+          }
+        });
+      };
+
+      const syncPlayerCarLights = (braking: boolean, night: boolean) => {
+        const showLights = driveModeRef.current;
+        playerBrakeHalos.visible = showLights && braking;
+        const brakeIntensity = braking ? 3.8 : night ? 1.55 : 0.25;
+        for (let i = 0; i < playerCarBrakeMats.length; i++) {
+          playerCarBrakeMats[i].emissiveIntensity = brakeIntensity;
+        }
+        playerHeadlightGroup.visible = showLights && night;
+        const headIntensity = night ? 3.2 : 0.25;
+        for (let i = 0; i < playerCarHeadlightMats.length; i++) {
+          playerCarHeadlightMats[i].emissiveIntensity = headIntensity;
+        }
+      };
+
+      collectPlayerCarRig();
       let trafficSim: TrafficSimulator | null = null;
       let trafficGraphRoadSig = '';
 
@@ -1416,6 +1625,18 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       }
       syncCharacterTransform(true);
 
+      // Player-drivable car state
+      let driveState: DriveState = createInitialDriveState(DEFAULT_LANDING_STREET_ID);
+      function syncPlayerCarTransform() {
+        playerCarRoot.position.set(driveState.x, driveState.y, driveState.z);
+        playerCarRoot.rotation.y = driveState.yaw;
+        for (let i = 0; i < playerCarWheels.length; i++) {
+          playerCarWheels[i].rotation.x = driveState.wheelAngle;
+        }
+        syncPlayerCarLights(driveState.braking, isNightActive);
+      }
+      syncPlayerCarTransform();
+
       function stepMotion(dt: number): boolean {
         let keepAnimating = false;
 
@@ -1441,7 +1662,58 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
         }
 
-        if (walkModeRef.current) {
+        if (driveModeRef.current) {
+          const throttle =
+            (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0) -
+            (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown') ? 1 : 0);
+          const steer =
+            (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
+            (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
+          const boost = pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight');
+          const handbrake = pressedKeys.has('Space');
+          const brakingNow = handbrake || throttle < -0.05;
+
+          if (
+            throttle !== 0 ||
+            steer !== 0 ||
+            handbrake ||
+            Math.abs(driveState.speed) > 0.03 ||
+            driveState.braking !== brakingNow
+          ) {
+            isFlying = false;
+            const curGroundY = sampleWalkableGroundY(driveState.x, driveState.z);
+            const prevX = driveState.x;
+            const prevY = driveState.y;
+            const prevZ = driveState.z;
+
+            driveState = stepDriveController(
+              driveState,
+              { throttle, steer, handbrake, boost },
+              dt,
+              streetColliders,
+              curGroundY,
+            );
+            syncPlayerCarTransform();
+
+            // Smooth trailing chase camera behind the car
+            const chase = computeChaseCamera(driveState);
+            const dx = driveState.x - prevX;
+            const dy = driveState.y - prevY;
+            const dz = driveState.z - prevZ;
+            camera.position.x += dx;
+            camera.position.y += dy;
+            camera.position.z += dz;
+            const camBlend = 1 - Math.exp(-5.2 * dt);
+            camera.position.x += (chase.position.x - camera.position.x) * camBlend;
+            camera.position.y += (chase.position.y - camera.position.y) * camBlend;
+            camera.position.z += (chase.position.z - camera.position.z) * camBlend;
+            controls.target.set(chase.target.x, chase.target.y, chase.target.z);
+
+            if (pressedKeys.size > 0 || Math.abs(driveState.speed) > 0.03) {
+              keepAnimating = true;
+            }
+          }
+        } else if (walkModeRef.current) {
           const fwdInput =
             (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0) -
             (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown') ? 1 : 0);
@@ -1527,9 +1799,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         // Advance smart autonomous neighborhood traffic (paused automatically during Edit Mode)
         if (trafficEnabledRef.current && !editModeRef.current && trafficSim) {
           trafficSim.step(dt, {
-            x: charState.x,
-            z: charState.z,
-            active: walkModeRef.current,
+            x: driveModeRef.current ? driveState.x : charState.x,
+            z: driveModeRef.current ? driveState.z : charState.z,
+            active: walkModeRef.current || driveModeRef.current,
           });
           trafficRenderer.syncFromSimulator(trafficSim);
           const lead = trafficSim.agents[0];
@@ -1594,7 +1866,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       }
 
       function applyWalkModeCulling(): void {
-        if (!walkModeRef.current || editModeRef.current) {
+        if ((!walkModeRef.current && !driveModeRef.current) || editModeRef.current) {
           restoreWalkCulledVisibility();
           return;
         }
@@ -1672,7 +1944,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const dampingActive = controls.update();
           const nextNear = computeAdaptiveNearPlane(
             camera.position.distanceTo(controls.target),
-            walkModeRef.current,
+            walkModeRef.current || driveModeRef.current,
           );
           if (Math.abs(camera.near - nextNear) > 0.05) {
             camera.near = nextNear;
@@ -2290,9 +2562,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           rimLight.position.set(...cfg.rimPos);
 
           renderer.toneMappingExposure = cfg.exposure;
+          isNightActive = cfg.isNight;
           built.setNightMode(cfg.isNight);
           nightscape?.setVisible(cfg.isNight);
           trafficRenderer.setNightMode(cfg.isNight);
+          syncPlayerCarLights(driveState.braking, cfg.isNight);
           markShadowsDirty();
           requestRender();
         },
@@ -2439,6 +2713,32 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           lastTickTime = performance.now();
           requestRender();
         },
+        enterDriveMode: (street: StreetGroupId) => {
+          const spawned = createInitialDriveState(street);
+          driveState = {
+            ...spawned,
+            y: sampleWalkableGroundY(spawned.x, spawned.z),
+          };
+          playerCarRoot.visible = true;
+          syncPlayerCarTransform();
+          const chase = computeChaseCamera(driveState);
+          camera.position.set(chase.position.x, chase.position.y, chase.position.z);
+          controls.target.set(chase.target.x, chase.target.y, chase.target.z);
+          _camGoalPos.copy(camera.position);
+          _camGoalTarget.copy(controls.target);
+          isFlying = false;
+          controls.update();
+          lastTickTime = performance.now();
+          requestRender();
+        },
+        setDriveModeVisible: (visible: boolean) => {
+          playerCarRoot.visible = visible;
+          if (!visible) {
+            driveState = { ...driveState, speed: 0, braking: false };
+          }
+          syncPlayerCarLights(driveState.braking, isNightActive);
+          requestRender();
+        },
         setTrafficEnabled: (enabled: boolean) => {
           if (enabled) {
             ensureTrafficReady();
@@ -2454,6 +2754,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           carGlbLibrary.setMode(mode);
           built.setVehicleModelMode(mode);
           trafficRenderer.setVehicleModelMode(mode);
+          playerCarFactory.setModelMode(mode);
+          collectPlayerCarRig();
+          syncPlayerCarLights(driveState.braking, isNightActive);
           const tier = modeToGlbTier(mode);
           onVehicleGlbStatusChange?.(carGlbLibrary.getStatus(tier ?? undefined));
           markShadowsDirty();
@@ -2465,6 +2768,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               if (disposed || carGlbLibrary.getMode() !== mode) return;
               built.refreshVehicleGlbModels();
               trafficRenderer.refreshVehicleGlbModels();
+              playerCarFactory.refreshGlbInstances();
+              collectPlayerCarRig();
+              syncPlayerCarLights(driveState.braking, isNightActive);
               onVehicleGlbStatusChange?.(status);
               markShadowsDirty();
               requestRender();
@@ -2657,6 +2963,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         'ArrowRight',
         'ShiftLeft',
         'ShiftRight',
+        'Space',
       ]);
 
       const onKeyDown = (e: KeyboardEvent) => {
@@ -2667,6 +2974,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           return;
         }
         if (navKeys.has(e.code)) {
+          if (e.code === 'Space' && driveModeRef.current) {
+            e.preventDefault();
+          }
           // Ignore OS key-repeat events! Resetting lastTickTime on repeat starved `dt` after
           // the ~500ms key-repeat delay and slowed down both walking and traffic.
           if (e.repeat || pressedKeys.has(e.code)) return;
@@ -2681,6 +2991,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const onKeyUp = (e: KeyboardEvent) => {
         pressedKeys.delete(e.code);
+        if (driveModeRef.current && (e.code === 'KeyS' || e.code === 'ArrowDown' || e.code === 'Space')) {
+          requestRender();
+        }
       };
 
       const onWindowBlur = () => {
@@ -2848,6 +3161,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         envRT.dispose();
         nightscape?.dispose();
         trafficRenderer.dispose();
+        playerBrakeHaloMat.dispose();
+        playerBrakeHaloTex.dispose();
+        playerHeadlightBeamMat.dispose();
+        playerHeadlightBeamTex.dispose();
+        ownedPlayerLightMats.forEach((m) => m.dispose());
+        playerCarPool.dispose();
         carGlbLibrary.dispose();
         characterGlbLoader.dispose();
         built.disposeGeometries();
@@ -2865,6 +3184,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         className="relative w-full h-full bg-sky-200"
         data-loading-state={loadProgress.ready ? 'ready' : 'loading'}
         data-walk-mode={walkMode ? 'active' : 'orbit'}
+        data-drive-mode={driveMode ? 'active' : 'off'}
         data-traffic={trafficEnabled ? (editMode ? 'paused' : 'active') : 'off'}
         data-vehicle-models={vehicleModelMode}
         data-edit-mode={editMode ? editorTab : 'off'}
