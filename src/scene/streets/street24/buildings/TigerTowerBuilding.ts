@@ -5,22 +5,93 @@ import type { StreetAssetMeta } from '../../../core/types';
 import { legacyStreet24LocalToWorld as street24LocalToWorld } from '../centerline';
 
 const WORLD_POS = street24LocalToWorld(-170, -22);
-const FOCUS_CAM = street24LocalToWorld(-140, -10);
+const FOCUS_CAM = street24LocalToWorld(-128, -42);
 const FOCUS_TGT = street24LocalToWorld(-170, -22);
 
 /**
+ * Exact 1:1 GPS OpenStreetMap 8-vertex L-shaped chamfered corner footprint (way 377464373)
+ * in building-local XZ meters (40.7 m × 53.84 m, uniformScale = 1):
+ * - V0..V1..V2..V3: Inner SW L-courtyard facing the parking yard between Tiger & Nesto
+ * - V3..V4 (18.1 m): West flank facing Nesto Hypermarket (4 fluted glass ribbons + Jupiter billboard)
+ * - V4..V5 (16.5 m): North Amman St wing (balcony bays + Kerala Castle corner wrap)
+ * - V5..V6 (31.9 m): Grand 45° NE Roundabout chamfer (central dark-glass spine, flanking balconies,
+ *                    Kerala Castle / Trio / Al Manahool ground podium, iconic TIGER · تايجر crown)
+ * - V6..V7 (31.9 m): East 19A St wing (4 balcony bays + dark-glass stairwell slit + SE corner bay + Jupiter Polyclinic)
+ * - V7..V0 (17.5 m): South Street 24 flank (4 fluted dark-glass ribbons + 5 white ACP pilasters)
+ */
+export const TIGER_TOWER_FOOTPRINT_POLY: ReadonlyArray<readonly [number, number]> = [
+  [1.14, 26.92],   // V0: SW corner of South wing
+  [1.04, 1.57],    // V1: Inner SW corner
+  [-8.67, -7.36],  // V2: Inner chamfer bend
+  [-20.24, -8.40], // V3: SW corner of West wing (Nesto side)
+  [-20.35, -26.53],// V4: NW corner (Amman St / Nesto alley)
+  [-3.82, -26.92], // V5: North corner (start of 45° Roundabout facade)
+  [20.23, -5.93],  // V6: East corner (end of 45° Roundabout facade / start of 19A St)
+  [18.62, 25.88],  // V7: SE corner (19A St / Street 24 side)
+];
+
+/**
+ * Computes an inward/outward parallel-offset version of a simple 2D polygon (XZ plane)
+ * using clean edge-normal miter intersections (positive `offset` expands outward, negative insets inward).
+ */
+function offsetPolygonXZ(
+  poly: ReadonlyArray<readonly [number, number]>,
+  offset: number,
+): [number, number][] {
+  const n = poly.length;
+  // Determine signed area in XZ to pick reliable outward normals
+  let area2 = 0;
+  for (let i = 0; i < n; i++) {
+    const [x1, z1] = poly[i];
+    const [x2, z2] = poly[(i + 1) % n];
+    area2 += x1 * z2 - x2 * z1;
+  }
+  const sign = area2 > 0 ? 1 : -1;
+
+  const lines = poly.map((p1, i) => {
+    const p2 = poly[(i + 1) % n];
+    const dx = p2[0] - p1[0];
+    const dz = p2[1] - p1[1];
+    const len = Math.hypot(dx, dz) || 1;
+    // Outward normal
+    const nx = (sign * dz) / len;
+    const nz = (-sign * dx) / len;
+    return {
+      x1: p1[0] + nx * offset,
+      z1: p1[1] + nz * offset,
+      dx,
+      dz,
+    };
+  });
+
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = lines[(i - 1 + n) % n];
+    const b = lines[i];
+    const denom = a.dx * b.dz - a.dz * b.dx;
+    if (Math.abs(denom) < 1e-6) {
+      out.push([b.x1, b.z1]);
+    } else {
+      const t = ((b.x1 - a.x1) * b.dz - (b.z1 - a.z1) * b.dx) / denom;
+      out.push([a.x1 + t * a.dx, a.z1 + t * a.dz]);
+    }
+  }
+  return out;
+}
+
+/**
  * Tiger Tower (Kerala Castle Restaurant / Jupiter Al Nahda Polyclinic / Al Manahool Pharmacy).
- * SW corner of the 19A St / Amman St Roundabout — modeled closely from reference photography:
- * - 15-story cool light-silver & pearl-white ACP gridded residential tower with bold 2-tier stepped attic cornice
- * - East (+x) 19A St elevation: 5-bay recessed balcony grid divided by slender vertical silver fins,
- *   paired dark-framed windows with crisp center piers, white slab + dark tinted glass half-railings,
- *   full-height narrow vertical dark-glass stairwell slit, and slightly projecting SE corner balcony bay
- * - South (+z) Street 24 & West (-x) flanks: 4 tall recessed vertical dark-glass window ribbons framed by
- *   5 slender full-height fluted silver-white ACP pilasters
- * - North (-z) Roundabout facade: central dark-glass spine, flanked recessed balconies, Kerala Castle podium,
- *   and iconic illuminated bilingual TIGER · تايجر rooftop crown sign
- * - Rooftop: stepped 2-tier mechanical/elevator penthouse core, water tanks, AC chiller banks, exhaust ducts,
- *   and slender vertical telecom/lightning antenna poles peeking above the stepped cornice
+ * Native 1:1 15-story L-shaped chamfered corner tower at the 19A St / Amman St Roundabout:
+ * - Follows its exact 8-vertex 40.7 m × 53.84 m OpenStreetMap L-shaped chamfered podium footprint
+ *   all the way up from the polished black granite commercial podium through all 15 residential floors
+ *   and 2-tier stepped silver-white ACP attic cornice
+ * - Grand 31.9 m NE 45° Roundabout facade: central dark blue-green glass curtain-wall spine, flanking
+ *   curved/cantilevered balconies with teal-blue tinted glass rails, iconic rooftop TIGER · [tiger emblem] · تايجر
+ *   crown centered over the spine, and Kerala Castle / Trio / Al Manahool ground-floor retail
+ * - East 19A St facade (31.9 m): 4 balcony columns + full-height dark-glass stairwell slit + SE corner
+ *   balcony column + Jupiter Al Nahda Polyclinic pink frontage & parking entrance
+ * - West (Nesto alley) & South (Street 24) end walls: 4 tall continuous vertical dark-blue glass ribbons
+ *   framed by 5 slender white/silver ACP fluted pilasters + Jupiter Polyclinic West billboard
  */
 export class TigerTowerBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
@@ -30,90 +101,267 @@ export class TigerTowerBuilding extends BaseBuilding {
     street: 'street24',
     category: 'building',
     summary:
-      '15-story cool light-silver ACP residential tower at the 19A St / Amman St Roundabout featuring a 5-bay recessed balcony grid with dark-glass half-railings, full-height dark-glass stairwell slit, fluted 4-ribbon South flank, 2-tier stepped attic cornice, stepped mechanical penthouse with roof antennas, glowing North TIGER crown sign, Kerala Castle Restaurant, Jupiter Al Nahda Polyclinic, and Al Manahool Pharmacy.',
+      '15-story L-shaped chamfered corner silver-white ACP residential tower at the 19A St / Amman St Roundabout following its exact 40.7 m × 53.84 m footprint with a grand 45° Roundabout facade, central dark-glass spine, glowing TIGER · تايجر rooftop crown, curved teal-glass balconies, fluted 4-ribbon West & South flanks, Kerala Castle Restaurant, Jupiter Al Nahda Polyclinic, and Al Manahool Pharmacy.',
     position: { x: WORLD_POS.x, y: 0, z: WORLD_POS.z },
-    rotationY: -0.26,
-    bounds: { x: 25, y: 50, z: 25 },
-    focusCamera: { x: FOCUS_CAM.x, y: 18.5, z: FOCUS_CAM.z },
-    focusTarget: { x: FOCUS_TGT.x, y: 24.5, z: FOCUS_TGT.z },
+    rotationY: -0.3389,
+    bounds: { x: 40.7, y: 58.0, z: 53.84 },
+    focusCamera: { x: FOCUS_CAM.x, y: 20.0, z: FOCUS_CAM.z },
+    focusTarget: { x: FOCUS_TGT.x, y: 26.0, z: FOCUS_TGT.z },
   };
+
+  private makeExtrudedPoly(
+    ctx: SceneBuildContext,
+    poly: ReadonlyArray<readonly [number, number]>,
+    height: number,
+    yBottom: number,
+    mat: THREE.Material,
+    castShadow = true,
+  ): THREE.Mesh {
+    const shape = new THREE.Shape();
+    poly.forEach(([px, pz], idx) => {
+      if (idx === 0) shape.moveTo(px, -pz);
+      else shape.lineTo(px, -pz);
+    });
+    shape.closePath();
+    const geo = ctx.geometries.trackUnique(
+      new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false }),
+    );
+    geo.rotateX(-Math.PI / 2);
+    // Clean world-scaled box UVs so ACP grid & granite textures tile evenly on all 8 faces
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    if (pos && norm && uv) {
+      for (let i = 0; i < pos.count; i++) {
+        const ny = Math.abs(norm.getY(i));
+        if (ny > 0.7) {
+          uv.setXY(i, pos.getX(i) / 8, pos.getZ(i) / 8);
+        } else {
+          uv.setXY(i, (pos.getX(i) + pos.getZ(i)) / 10, pos.getY(i) / 10);
+        }
+      }
+      uv.needsUpdate = true;
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = yBottom;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  /**
+   * Creates an edge-aligned `THREE.Group` centered on segment `pA -> pB` where:
+   * - Local `+Z` points directly OUTWARD along the facade normal,
+   * - Local `+X` points toward `pA` (RIGHT when standing outside looking at the facade),
+   * - Local `-X` points toward `pB` (LEFT when standing outside looking at the facade).
+   */
+  private createEdgeGroup(
+    pA: readonly [number, number],
+    pB: readonly [number, number],
+  ): { edgeGroup: THREE.Group; len: number } {
+    const dx = pB[0] - pA[0];
+    const dz = pB[1] - pA[1];
+    const len = Math.hypot(dx, dz);
+    // Polygon TIGER_TOWER_FOOTPRINT_POLY has signed area2 > 0 in XZ, so outward normal is (+dz/len, -dx/len)
+    const nx = dz / len;
+    const nz = -dx / len;
+    const yaw = Math.atan2(nx, nz);
+
+    const edgeGroup = new THREE.Group();
+    edgeGroup.position.set((pA[0] + pB[0]) * 0.5, 0, (pA[1] + pB[1]) * 0.5);
+    edgeGroup.rotation.y = yaw;
+    return { edgeGroup, len };
+  }
+
+  /**
+   * Builds a full-height vertical column of 15 curved/chamfered cantilevered residential balconies
+   * (white slab bands, dark teal-blue tinted glass railing, recessed shaded sliding doors) on an edge group.
+   */
+  private addBalconyColumn(
+    ctx: SceneBuildContext,
+    edgeGroup: THREE.Group,
+    cx: number,
+    bayW: number,
+    podiumH: number,
+    floors: number,
+    fH: number,
+    projectOut = 0.78,
+  ): void {
+    const mats = ctx.materials;
+    const towerH = floors * fH + 0.6;
+    const midY = podiumH + towerH * 0.5;
+
+    // Flanking slender vertical cream/silver structural piers framing the balcony stack
+    const pierOff = bayW * 0.5 + 0.16;
+    this.addBox(ctx, edgeGroup, 0.34, towerH, 0.55, mats.silverCompositeGrid, cx - pierOff, midY, 0.12);
+    this.addBox(ctx, edgeGroup, 0.34, towerH, 0.55, mats.silverCompositeGrid, cx + pierOff, midY, 0.12);
+
+    // Continuous dark shaded recessed backdrop behind the balcony sliding doors
+    this.addBox(ctx, edgeGroup, bayW - 0.12, towerH - 0.4, 0.14, mats.trioDarkGranite, cx, midY, 0.04, false);
+
+    for (let f = 0; f < floors; f++) {
+      const floorBaseY = podiumH + 0.3 + f * fH;
+      const winY = floorBaseY + 1.56;
+
+      // Projecting cantilevered white balcony floor slab (slightly chamfered corners feel via layered lip)
+      this.addBox(ctx, edgeGroup, bayW + 0.12, 0.32, projectOut + 0.32, mats.alNoorWhiteCladding, cx, floorBaseY + 0.16, projectOut * 0.5, false);
+
+      // Paired dark-blue sliding patio doors separated by a warm cream center mullion
+      this.addBox(ctx, edgeGroup, 0.46, 2.35, 0.18, mats.alNoorWhiteCladding, cx, floorBaseY + 1.48, 0.12, false);
+      const winHalf = bayW * 0.24;
+      const winW = bayW * 0.34;
+      this.addBox(ctx, edgeGroup, winW, 1.82, 0.18, mats.trioBlueGlass, cx - winHalf, winY, 0.12, false);
+      this.addBox(ctx, edgeGroup, winW, 1.82, 0.18, mats.trioBlueGlass, cx + winHalf, winY, 0.12, false);
+
+      // Lower solid white parapet band + signature dark teal-blue tinted glass railing + chrome top rail
+      const railZ = projectOut + 0.08;
+      this.addBox(ctx, edgeGroup, bayW + 0.06, 0.36, 0.12, mats.alNoorWhiteCladding, cx, floorBaseY + 0.48, railZ, false);
+      this.addBox(ctx, edgeGroup, bayW + 0.04, 0.58, 0.09, mats.alNoorDarkSlateParapet, cx, floorBaseY + 0.94, railZ, false);
+      this.addBox(ctx, edgeGroup, bayW + 0.08, 0.06, 0.11, mats.chromeTrim, cx, floorBaseY + 1.25, railZ + 0.01, false);
+      // Side returns of the projecting balcony railing
+      this.addBox(ctx, edgeGroup, 0.1, 0.96, projectOut, mats.alNoorWhiteCladding, cx - bayW * 0.5, floorBaseY + 0.78, projectOut * 0.5, false);
+      this.addBox(ctx, edgeGroup, 0.1, 0.96, projectOut, mats.alNoorWhiteCladding, cx + bayW * 0.5, floorBaseY + 0.78, projectOut * 0.5, false);
+    }
+  }
+
+  /**
+   * Builds the photo-accurate 4-ribbon fluted vertical dark-blue glass elevation (West & South end walls)
+   * framed by 5 slender white/silver ACP pilasters running all 15 stories.
+   */
+  private addFlutedGlassRibbonWall(
+    ctx: SceneBuildContext,
+    edgeGroup: THREE.Group,
+    edgeLen: number,
+    podiumH: number,
+    floors: number,
+    fH: number,
+  ): void {
+    const mats = ctx.materials;
+    const towerH = floors * fH + 0.6;
+    const midY = podiumH + towerH * 0.5;
+    const ribbonCount = 4;
+    const usableW = edgeLen - 2.6;
+    const pitch = usableW / ribbonCount;
+    const startX = -usableW * 0.5;
+
+    // 5 full-height protruding silver-white ACP pilasters
+    for (let i = 0; i <= ribbonCount; i++) {
+      const px = startX + i * pitch;
+      this.addBox(ctx, edgeGroup, 1.05, towerH + 0.2, 0.58, mats.silverCompositeGrid, px, midY, 0.24);
+    }
+
+    // 4 tall continuous recessed dark-blue reflective glass curtain ribbons with floor spandrels & center mullion
+    const ribbonW = pitch - 1.05;
+    for (let i = 0; i < ribbonCount; i++) {
+      const rx = startX + (i + 0.5) * pitch;
+      this.addBox(ctx, edgeGroup, ribbonW, towerH - 0.5, 0.16, mats.sapphireCurtainWall, rx, midY, 0.06, false);
+      this.addBox(ctx, edgeGroup, 0.16, towerH - 0.5, 0.24, mats.silverCompositeGrid, rx, midY, 0.14, false);
+      for (let f = 0; f < floors; f++) {
+        const sy = podiumH + 0.3 + f * fH + 0.22;
+        this.addBox(ctx, edgeGroup, ribbonW + 0.08, 0.44, 0.26, mats.silverCompositeGrid, rx, sy, 0.15, false);
+      }
+    }
+  }
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.materials;
-    const w = 23.2;
-    const d = 23.6;
-    const hw = w / 2;
-    const hd = d / 2;
     const podiumH = 5.2;
-    const floors = 14;
-    const fH = 2.86;
-    const towerH = floors * fH + 0.6; // 40.64 m shaft
-    const roofY = podiumH + towerH; // 45.84 m deck
+    const floors = 15;
+    const fH = 2.98;
+    const towerH = floors * fH + 0.6; // 45.3 m shaft
+    const roofY = podiumH + towerH;   // 50.5 m roof deck
 
-    // 1. Building-owned signage
-    const tigerCrownSignMat = ctx.signage.getOrCreate('tiger_tower_crown_sign', {
-      width: 512,
-      height: 160,
+    // ==================== 1. BUILDING-OWNED SIGNAGE ====================
+    const tigerCrownSignMat = ctx.signage.getOrCreate('tiger_tower_crown_sign_v2', {
+      width: 1024,
+      height: 224,
       roughness: 0.24,
-      metalness: 0.18,
-      emissiveColor: 0x9cd6ff,
+      metalness: 0.22,
+      emissiveColor: 0xffe4c4,
       dayEmissiveIntensity: 0.12,
-      nightEmissiveIntensity: 1.48,
+      nightEmissiveIntensity: 1.5,
       draw: (c, cw, ch) => {
-        const bg = c.createLinearGradient(0, 0, cw, ch);
-        bg.addColorStop(0, '#0f1b30');
-        bg.addColorStop(0.5, '#162844');
-        bg.addColorStop(1, '#0f1b30');
+        // Transparent-style cool silver ACP backing matching the upper parapet
+        const bg = c.createLinearGradient(0, 0, 0, ch);
+        bg.addColorStop(0, '#cfd6df');
+        bg.addColorStop(1, '#aeb8c4');
         c.fillStyle = bg;
         c.fillRect(0, 0, cw, ch);
-        c.strokeStyle = '#60a5fa';
-        c.lineWidth = 4;
-        c.strokeRect(4, 4, cw - 8, ch - 8);
 
-        // Glowing stylized orange tiger head emblem centered between TIGER and تايجر
+        // Bold orange stylized roaring tiger head emblem centered on the crown
         c.save();
-        c.translate(cw * 0.5, ch / 2);
-        c.shadowColor = '#fb923c';
-        c.shadowBlur = 14;
-        c.fillStyle = '#fb923c';
+        c.translate(cw * 0.5, ch * 0.5);
+        c.fillStyle = '#d95b26';
         c.beginPath();
-        c.arc(0, 0, 40, 0, Math.PI * 2);
-        c.fill();
-        c.beginPath();
-        c.arc(-28, -29, 12, 0, Math.PI * 2);
-        c.arc(28, -29, 12, 0, Math.PI * 2);
-        c.fill();
-        c.shadowBlur = 0;
-        c.fillStyle = '#fff7ed';
-        c.beginPath();
-        c.ellipse(0, 11, 20, 14, 0, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#0f172a';
-        for (const sx of [-21, -9, 9, 21]) {
-          c.fillRect(sx - 2.5, -28, 5, 14);
-        }
-        c.fillRect(-13, -7, 7, 6);
-        c.fillRect(6, -7, 7, 6);
-        c.beginPath();
-        c.moveTo(-8, 5);
-        c.lineTo(8, 5);
-        c.lineTo(0, 14);
+        c.moveTo(-68, -62);
+        c.lineTo(54, -76);
+        c.lineTo(82, -26);
+        c.lineTo(52, 58);
+        c.lineTo(-42, 68);
+        c.lineTo(-76, 12);
         c.closePath();
+        c.fill();
+        c.fillStyle = '#f97316';
+        c.beginPath();
+        c.moveTo(-54, -48);
+        c.lineTo(42, -58);
+        c.lineTo(64, -18);
+        c.lineTo(36, 44);
+        c.lineTo(-36, 50);
+        c.closePath();
+        c.fill();
+        // Dark tiger stripes
+        c.fillStyle = '#1e293b';
+        for (const [sx, sy, sw, sh] of [
+          [-38, -36, 26, 9],
+          [-26, -16, 32, 9],
+          [-32, 8, 28, 9],
+          [16, -24, 20, 11],
+          [4, 18, 28, 12],
+        ] as const) {
+          c.fillRect(sx, sy, sw, sh);
+        }
+        c.restore();
+
+        // Crisp dark-bordered silver/white 3D bilingual lettering: TIGER (left) & تايجر (right)
+        c.textBaseline = 'middle';
+        c.strokeStyle = '#334155';
+        c.lineWidth = 10;
+        c.fillStyle = '#f8fafc';
+        c.font = '900 108px sans-serif';
+        c.textAlign = 'left';
+        c.strokeText('TIGER', 48, ch * 0.54);
+        c.fillText('TIGER', 48, ch * 0.54);
+
+        c.font = '900 112px serif';
+        c.textAlign = 'right';
+        c.strokeText('تايجر', cw - 48, ch * 0.52);
+        c.fillText('تايجر', cw - 48, ch * 0.52);
+      },
+      drawEmissive: (c, cw, ch) => {
+        c.fillStyle = '#060a12';
+        c.fillRect(0, 0, cw, ch);
+        c.save();
+        c.translate(cw * 0.5, ch * 0.5);
+        c.shadowColor = '#fb923c';
+        c.shadowBlur = 24;
+        c.fillStyle = '#ff7b29';
+        c.beginPath();
+        c.arc(0, 0, 62, 0, Math.PI * 2);
         c.fill();
         c.restore();
 
-        // Crisp illuminated electric blue-white bilingual TIGER / تايجر channel lettering
         c.save();
-        c.shadowColor = '#60a5fa';
-        c.shadowBlur = 18;
-        c.fillStyle = '#f0f8ff';
-        c.font = '900 54px sans-serif';
-        c.textAlign = 'left';
         c.textBaseline = 'middle';
-        c.fillText('TIGER', 22, ch / 2 + 4);
-        c.font = '900 54px serif';
+        c.shadowColor = '#60a5fa';
+        c.shadowBlur = 22;
+        c.fillStyle = '#f0f8ff';
+        c.font = '900 108px sans-serif';
+        c.textAlign = 'left';
+        c.fillText('TIGER', 48, ch * 0.54);
+        c.font = '900 112px serif';
         c.textAlign = 'right';
-        c.fillText('تايجر', cw - 22, ch / 2 + 2);
+        c.fillText('تايجر', cw - 48, ch * 0.52);
         c.restore();
       },
     });
@@ -161,6 +409,28 @@ export class TigerTowerBuilding extends BaseBuilding {
       },
     });
 
+    const theTrioSignMat = ctx.signage.getOrCreate('tiger_the_trio_sign', {
+      width: 512,
+      height: 160,
+      roughness: 0.3,
+      metalness: 0.25,
+      emissiveColor: 0xe2e8f0,
+      dayEmissiveIntensity: 0.08,
+      nightEmissiveIntensity: 0.72,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#14171c';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#94a3b8';
+        c.font = '700 26px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('TO LET  •  056 4334945', cw * 0.5, 42);
+        c.fillStyle = '#f8fafc';
+        c.font = '800 44px serif';
+        c.fillText('The Trio  •  ذا تريو', cw * 0.5, 108);
+      },
+    });
+
     const jupiterPolyclinicSignMat = ctx.signage.getOrCreate('tiger_jupiter_polyclinic_sign', {
       width: 1024,
       height: 192,
@@ -171,9 +441,9 @@ export class TigerTowerBuilding extends BaseBuilding {
       nightEmissiveIntensity: 0.85,
       draw: (c, cw, ch) => {
         const grad = c.createLinearGradient(0, 0, cw, 0);
-        grad.addColorStop(0, '#86198f');
-        grad.addColorStop(0.55, '#9d174d');
-        grad.addColorStop(1, '#701a75');
+        grad.addColorStop(0, '#9d174d');
+        grad.addColorStop(0.55, '#be185d');
+        grad.addColorStop(1, '#86198f');
         c.fillStyle = grad;
         c.fillRect(0, 0, cw, ch);
         c.strokeStyle = '#f5d0fe';
@@ -203,6 +473,60 @@ export class TigerTowerBuilding extends BaseBuilding {
         c.font = '700 38px serif';
         c.textAlign = 'right';
         c.fillText('مجمع جوبيتر النهضة الطبي', cw - 36, 70);
+      },
+    });
+
+    const jupiterWestBillboardMat = ctx.signage.getOrCreate('tiger_jupiter_west_billboard', {
+      width: 512,
+      height: 512,
+      roughness: 0.34,
+      metalness: 0.08,
+      emissiveColor: 0xffe4f5,
+      dayEmissiveIntensity: 0.06,
+      nightEmissiveIntensity: 0.65,
+      draw: (c, cw, ch) => {
+        c.fillStyle = '#f8fafc';
+        c.fillRect(0, 0, cw, ch);
+        c.fillStyle = '#9d174d';
+        c.fillRect(0, 0, cw, 16);
+        c.fillRect(0, ch - 18, cw, 18);
+
+        c.fillStyle = '#86198f';
+        c.font = '900 58px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('JUPITER', cw * 0.5, 92);
+        c.fillStyle = '#475569';
+        c.font = '700 24px sans-serif';
+        c.fillText('AL NAHDA POLYCLINIC L.L.C.', cw * 0.5, 144);
+
+        // Department badges down left side (matching photo!)
+        const depts = ['GENERAL MEDICINE', 'PEDIATRIC', 'HOMEOPATHY', 'DENTISTRY', 'ORTHOPEDICS'];
+        depts.forEach((dept, idx) => {
+          const y = 200 + idx * 54;
+          c.fillStyle = '#9d174d';
+          c.fillRect(28, y, 240, 38);
+          c.fillStyle = '#ffffff';
+          c.font = '700 18px sans-serif';
+          c.textAlign = 'center';
+          c.fillText(dept, 148, y + 19);
+        });
+
+        // Stylized physician silhouette panel on right half
+        c.fillStyle = '#e2e8f0';
+        c.fillRect(292, 194, 192, 286);
+        c.fillStyle = '#cbd5e1';
+        c.beginPath();
+        c.arc(388, 266, 44, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#f1f5f9';
+        c.beginPath();
+        c.moveTo(318, 480);
+        c.lineTo(338, 336);
+        c.lineTo(438, 336);
+        c.lineTo(458, 480);
+        c.closePath();
+        c.fill();
       },
     });
 
@@ -258,277 +582,223 @@ export class TigerTowerBuilding extends BaseBuilding {
       },
     });
 
-    // 2. Ground-Floor Commercial Podium (dark charcoal granite base + aluminum transition band)
-    this.addBox(ctx, group, w + 0.7, podiumH, d + 0.7, mats.trioDarkGranite, 0, podiumH / 2, 0);
-    this.addBox(ctx, group, w + 1.25, 0.48, d + 1.25, mats.silverCompositeGrid, 0, podiumH + 0.2, 0);
+    // ==================== 2. EXACT 8-VERTEX L-SHAPED PODIUM, TOWER SHAFT & CORNICE ====================
+    // Ground-floor dark polished black granite commercial podium following the exact 8-vertex OSM polygon
+    group.add(this.makeExtrudedPoly(ctx, TIGER_TOWER_FOOTPRINT_POLY, podiumH, 0, mats.trioDarkGranite, true));
+    // Crisp silver aluminum transition cornice band between podium and residential shaft
+    const podiumBandPoly = offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, 0.28);
+    group.add(this.makeExtrudedPoly(ctx, podiumBandPoly, 0.44, podiumH - 0.04, mats.silverCompositeGrid, false));
 
-    for (const px of [-hw - 0.1, hw + 0.1]) {
-      for (const pz of [-hd - 0.1, hd + 0.1]) {
-        this.addBox(ctx, group, 1.35, podiumH + 0.35, 1.35, mats.trioDarkGranite, px, podiumH / 2, pz);
+    // Main 15-story cool light-silver / pearl-white gridded ACP residential tower following the exact L-shaped footprint!
+    const shaftPoly = offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, -0.18);
+    group.add(this.makeExtrudedPoly(ctx, shaftPoly, towerH, podiumH, mats.whiteCompositeGrid, true));
+
+    // Bold 2-tier stepped silver-white ACP attic cornice crown wrapping the entire L-shaped roof silhouette
+    group.add(this.makeExtrudedPoly(ctx, TIGER_TOWER_FOOTPRINT_POLY, 0.22, roofY, mats.trioDarkGranite, false));
+    group.add(this.makeExtrudedPoly(ctx, offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, 0.34), 1.24, roofY + 0.22, mats.silverCompositeGrid, true));
+    group.add(this.makeExtrudedPoly(ctx, offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, 0.56), 1.48, roofY + 1.46, mats.whiteCompositeGrid, true));
+    group.add(this.makeExtrudedPoly(ctx, offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, 0.68), 0.22, roofY + 2.94, mats.alNoorWhiteCladding, false));
+    group.add(this.makeExtrudedPoly(ctx, offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, -0.35), 0.16, roofY + 3.04, mats.rooftopConcrete, false));
+
+    const V = TIGER_TOWER_FOOTPRINT_POLY;
+    const coreMidY = podiumH + towerH * 0.5;
+
+    // ==================== 3. HERO NE 45° ROUNDABOUT FACADE (V5 -> V6, 31.9 m) ====================
+    // Matches image_be46d0f3.png: central dark blue-green glass spine, flanking curved balconies,
+    // ground Kerala Castle / Trio / Al Manahool storefronts, and iconic TIGER · تايجر rooftop crown!
+    {
+      const { edgeGroup } = this.createEdgeGroup(V[5], V[6]);
+      // Central tall reflective dark blue-green glass curtain-wall spine (width 5.4 m)
+      this.addBox(ctx, edgeGroup, 5.4, towerH - 0.2, 0.42, mats.sapphireCurtainWall, 0, coreMidY, 0.08, false);
+      for (const sx of [-3.15, 3.15]) {
+        this.addBox(ctx, edgeGroup, 0.92, towerH + 0.3, 0.72, mats.silverCompositeGrid, sx, coreMidY, 0.2);
       }
-    }
-
-    // North (-z) Roundabout storefront: KERALA CASTLE RESTAURANT + west pharmacy wing
-    this.addBox(ctx, group, 14.8, 1.75, 0.42, mats.trioDarkGranite, 1.4, 4.15, -hd - 0.34);
-    this.addPlane(ctx, group, 14.4, 1.56, keralaCastleSignMat, 1.4, 4.15, -hd - 0.57, Math.PI);
-    for (const gx of [-3.4, 1.4, 6.0]) {
-      this.addBox(ctx, group, 4.0, 2.95, 0.22, mats.palmInteriorGlow, gx, 1.62, -hd - 0.28, false);
-      this.addBox(ctx, group, 0.16, 3.05, 0.32, mats.trioDarkGranite, gx - 2.05, 1.62, -hd - 0.3, false);
-    }
-    this.addBox(ctx, group, 5.0, 1.6, 0.36, mats.alNoorWhiteCladding, -8.4, 4.15, -hd - 0.3);
-    this.addPlane(ctx, group, 4.6, 1.4, alManahoolPharmacyMat, -8.4, 4.15, -hd - 0.5, Math.PI);
-    this.addBox(ctx, group, 4.2, 2.85, 0.2, mats.trioBlueGlass, -8.4, 1.58, -hd - 0.26, false);
-
-    // East (+x) 19A St storefront: JUPITER AL NAHDA POLYCLINIC + AL MANAHOOL PHARMACY
-    this.addBox(ctx, group, 0.42, 1.75, 13.4, mats.trioDarkGranite, hw + 0.34, 4.15, 2.8);
-    this.addPlane(ctx, group, 13.0, 1.56, jupiterPolyclinicSignMat, hw + 0.57, 4.15, 2.8, Math.PI / 2);
-    for (const gz of [-1.4, 2.8, 7.0]) {
-      this.addBox(ctx, group, 0.22, 2.95, 3.5, mats.palmInteriorGlow, hw + 0.28, 1.62, gz, false);
-    }
-
-    // NE corner (+x, -z) Al Manahool Pharmacy + circular projecting pharmacy light-box
-    this.addBox(ctx, group, 0.38, 1.6, 6.4, mats.alNoorWhiteCladding, hw + 0.3, 4.15, -7.4);
-    this.addPlane(ctx, group, 6.0, 1.4, alManahoolPharmacyMat, hw + 0.51, 4.15, -7.4, Math.PI / 2);
-    this.addBox(ctx, group, 0.2, 2.85, 5.4, mats.trioBlueGlass, hw + 0.26, 1.58, -7.4, false);
-
-    this.addBox(ctx, group, 0.88, 0.14, 0.14, mats.darkSteel, hw + 0.78, 4.05, -11.0, false);
-    const discGeo = ctx.geometries.cylinder(0.66, 0.66, 0.22, 20);
-    const disc = new THREE.Mesh(discGeo, mats.chromeTrim);
-    disc.rotation.x = Math.PI / 2;
-    disc.position.set(hw + 1.36, 4.05, -11.0);
-    group.add(disc);
-    this.addPlane(ctx, group, 1.2, 1.2, roundPharmacyMat, hw + 1.36, 4.05, -11.14, Math.PI);
-    this.addPlane(ctx, group, 1.2, 1.2, roundPharmacyMat, hw + 1.36, 4.05, -10.86, 0);
-
-    // South (+z) podium recessed service/parking bays & dark glazed lobby strip
-    for (const sx of [-7.2, 0, 7.2]) {
-      this.addBox(ctx, group, 4.8, 2.95, 0.22, mats.trioBlueGlass, sx, 1.62, hd + 0.26, false);
-    }
-
-    // 3. Main 14-Story Cool Light-Silver / Pearl-White Gridded ACP Tower Core
-    // Inset slightly on East (+x) so the 5 recessed balcony loggias read with crisp architectural shadow depth
-    const coreMidY = podiumH + towerH / 2;
-    this.addBox(ctx, group, w - 0.9, towerH, d - 0.2, mats.whiteCompositeGrid, -0.45, coreMidY, 0);
-
-    // Corner structural silver-white ACP piers
-    for (const cx of [-hw + 0.55, hw - 0.55]) {
-      for (const cz of [-hd + 0.55, hd - 0.55]) {
-        this.addBox(ctx, group, 1.25, towerH + 0.4, 1.25, mats.silverCompositeGrid, cx, coreMidY, cz);
+      for (let f = 0; f < floors; f++) {
+        const sy = podiumH + 0.3 + f * fH + 0.14;
+        this.addBox(ctx, edgeGroup, 5.5, 0.26, 0.48, mats.silverCompositeGrid, 0, sy, 0.14, false);
       }
+
+      // Paired projecting balconies flanking BOTH sides of the central glass spine + broad corner ACP piers
+      this.addBalconyColumn(ctx, edgeGroup, -6.2, 4.6, podiumH, floors, fH, 0.85);
+      this.addBalconyColumn(ctx, edgeGroup, 6.2, 4.6, podiumH, floors, fH, 0.85);
+
+      // Broad architectural gridded silver-white corner piers framing the roundabout chamfer (matching photo!)
+      for (const px of [-12.0, 12.0]) {
+        this.addBox(ctx, edgeGroup, 4.8, towerH + 0.25, 0.58, mats.silverCompositeGrid, px, coreMidY, 0.18);
+        // Subtle recessed vertical accent slot inside each broad corner pier
+        this.addBox(ctx, edgeGroup, 0.42, towerH - 0.6, 0.62, mats.trioDarkGranite, px, coreMidY, 0.2, false);
+      }
+
+      // Ground-floor black granite storefronts along Roundabout chamfer (standing outside looking at facade):
+      // Left (-X, near V6 / 19A St): Al Manahool Pharmacy; Center: The Trio / TO LET; Right (+X, near V5 / Amman St): Kerala Castle!
+      this.addBox(ctx, edgeGroup, 6.4, 1.45, 0.36, mats.alNoorWhiteCladding, -11.4, 4.05, 0.28);
+      this.addPlane(ctx, edgeGroup, 6.0, 1.28, alManahoolPharmacyMat, -11.4, 4.05, 0.48, 0);
+      this.addBox(ctx, edgeGroup, 5.8, 2.95, 0.22, mats.trioBlueGlass, -11.4, 1.62, 0.2, false);
+
+      this.addBox(ctx, edgeGroup, 9.6, 1.5, 0.34, mats.trioDarkGranite, -2.2, 4.05, 0.28);
+      this.addPlane(ctx, edgeGroup, 9.2, 1.35, theTrioSignMat, -2.2, 4.05, 0.47, 0);
+      for (const gx of [-4.6, 0.4]) {
+        this.addBox(ctx, edgeGroup, 4.4, 2.95, 0.22, mats.palmInteriorGlow, gx, 1.62, 0.2, false);
+      }
+
+      // Iconic KERALA CASTLE RESTAURANT black & gold storefront on right side (toward V5 / Nesto)
+      this.addBox(ctx, edgeGroup, 11.8, 1.65, 0.42, mats.trioDarkGranite, 9.2, 4.05, 0.34);
+      this.addPlane(ctx, edgeGroup, 11.4, 1.48, keralaCastleSignMat, 9.2, 4.05, 0.57, 0);
+      for (const gx of [6.4, 12.2]) {
+        this.addBox(ctx, edgeGroup, 4.8, 2.95, 0.22, mats.palmInteriorGlow, gx, 1.62, 0.2, false);
+      }
+
+      // Iconic Illuminated Bilingual TIGER · [orange tiger emblem] · تايجر Rooftop Crown Sign (centered over spine!)
+      this.addBox(ctx, edgeGroup, 18.6, 3.8, 0.62, mats.silverCompositeGrid, 0, roofY + 3.8, 0.55);
+      this.addPlane(ctx, edgeGroup, 18.0, 3.55, tigerCrownSignMat, 0, roofY + 3.8, 0.89, 0);
+
+      group.add(edgeGroup);
     }
 
-    // 4. EAST (+x) 19A ST HERO ELEVATION (exact match to photo)
-    // Layout along Z from South (+hd = +11.8) to North (-hd = -11.8):
-    //   - SE protruding corner balcony bay:  z ∈ [+7.65, +11.35]  (center +9.50, width 3.70m)
-    //   - Full-height dark-glass stair slit: z ∈ [+6.05, +7.45]   (center +6.75, width 1.40m)
-    //   - Main 5-bay recessed balcony grid:  z ∈ [-11.15, +5.85]  (5 bays × 3.40m pitch)
-    const eastBayCount = 5;
-    const eastGridStartZ = -11.15;
-    const eastBayPitch = 3.4;
+    // ==================== 4. EAST 19A ST FACADE (V6 -> V7, 31.9 m) ====================
+    // Standing on 19A St looking West: LEFT (-X) is V7 (SE corner / Street 24), RIGHT (+X) is V6 (NE Roundabout).
+    // Matches photo: SE corner balcony stack (left), full-height dark-glass stairwell slit, 4 main balcony columns,
+    // Jupiter Polyclinic magenta storefront + parking entrance!
+    {
+      const { edgeGroup } = this.createEdgeGroup(V[6], V[7]);
+      // Main 4 balcony columns toward Roundabout (+X): x = -4.2, +1.0, +6.2, +11.4
+      for (const bx of [-4.2, 1.0, 6.2, 11.4]) {
+        this.addBalconyColumn(ctx, edgeGroup, bx, 4.3, podiumH, floors, fH, 0.72);
+      }
 
-    // Shaded back wall behind the 5 recessed East balconies (gives authentic deep loggia shadows)
-    this.addBox(ctx, group, 0.18, towerH - 0.6, eastBayCount * eastBayPitch, mats.silverCompositeGrid, hw - 0.88, coreMidY, eastGridStartZ + (eastBayCount * eastBayPitch) / 2, false);
+      // Full-height dark-glass stairwell slit just right of the SE corner stack
+      const stairX = -8.2;
+      this.addBox(ctx, edgeGroup, 1.75, towerH - 0.2, 0.36, mats.sapphireCurtainWall, stairX, coreMidY, 0.08, false);
+      for (const sx of [stairX - 1.08, stairX + 1.08]) {
+        this.addBox(ctx, edgeGroup, 0.42, towerH + 0.2, 0.64, mats.silverCompositeGrid, sx, coreMidY, 0.16);
+      }
+      for (let f = 0; f < floors; f++) {
+        this.addBox(ctx, edgeGroup, 1.85, 0.22, 0.42, mats.silverCompositeGrid, stairX, podiumH + 0.3 + f * fH + 0.12, 0.14, false);
+      }
 
-    // 6 slender full-height vertical silver-white structural fin piers dividing the 5 East balcony bays
-    for (let b = 0; b <= eastBayCount; b++) {
-      const fz = eastGridStartZ + b * eastBayPitch;
-      this.addBox(ctx, group, 0.96, towerH + 0.15, 0.34, mats.whiteCompositeGrid, hw - 0.42, coreMidY, fz);
+      // Proud SE corner balcony stack (far left, near V7)
+      this.addBalconyColumn(ctx, edgeGroup, -12.2, 4.5, podiumH, floors, fH, 0.95);
+
+      // Ground-floor 19A St frontage:
+      // North side (near V6, x = +12.5): Al Manahool Pharmacy + projecting circular green-cross lightbox
+      this.addBox(ctx, edgeGroup, 5.4, 1.5, 0.36, mats.alNoorWhiteCladding, 12.5, 4.05, 0.28);
+      this.addPlane(ctx, edgeGroup, 5.0, 1.32, alManahoolPharmacyMat, 12.5, 4.05, 0.48, 0);
+      this.addBox(ctx, edgeGroup, 4.6, 2.9, 0.22, mats.trioBlueGlass, 12.5, 1.6, 0.2, false);
+
+      // Circular green cross pharmacy sign projecting at NE corner (V6)
+      this.addBox(ctx, edgeGroup, 0.14, 0.14, 0.9, mats.darkSteel, 15.3, 4.05, 0.55, false);
+      const discGeo = ctx.geometries.cylinder(0.68, 0.68, 0.22, 20);
+      const disc = new THREE.Mesh(discGeo, mats.chromeTrim);
+      disc.rotation.z = Math.PI / 2;
+      disc.position.set(15.3, 4.05, 1.15);
+      edgeGroup.add(disc);
+      this.addPlane(ctx, edgeGroup, 1.24, 1.24, roundPharmacyMat, 15.18, 4.05, 1.15, -Math.PI / 2);
+      this.addPlane(ctx, edgeGroup, 1.24, 1.24, roundPharmacyMat, 15.42, 4.05, 1.15, Math.PI / 2);
+
+      // Center-North (x = +1.8): Bright magenta JUPITER AL NAHDA POLYCLINIC storefront sign (14.4 m wide!)
+      this.addBox(ctx, edgeGroup, 14.4, 1.65, 0.42, mats.trioDarkGranite, 1.8, 4.05, 0.34);
+      this.addPlane(ctx, edgeGroup, 14.0, 1.48, jupiterPolyclinicSignMat, 1.8, 4.05, 0.57, 0);
+      for (const gx of [-2.4, 1.8, 6.0]) {
+        this.addBox(ctx, edgeGroup, 3.8, 2.95, 0.22, mats.palmInteriorGlow, gx, 1.62, 0.2, false);
+      }
+
+      // South side (x = -8.2): Recessed dark parking garage entrance + service utility door at SE corner (x = -13.0)
+      this.addBox(ctx, edgeGroup, 4.8, 3.8, 0.36, mats.darkSteel, -8.2, 1.9, 0.08, false);
+      this.addBox(ctx, edgeGroup, 2.4, 3.2, 0.22, mats.louverDoor, -13.0, 1.6, 0.2, false);
+
+      group.add(edgeGroup);
     }
 
-    // Iconic Full-Height Narrow Vertical Dark-Glass Stairwell Slit (z = +6.75)
-    const stairZ = 6.75;
-    this.addBox(ctx, group, 0.52, towerH - 0.2, 1.38, mats.sapphireCurtainWall, hw - 0.45, coreMidY, stairZ, false);
-    this.addBox(ctx, group, 0.92, towerH + 0.2, 0.36, mats.silverCompositeGrid, hw - 0.32, coreMidY, stairZ - 0.84);
-    this.addBox(ctx, group, 1.15, towerH + 0.2, 0.38, mats.silverCompositeGrid, hw - 0.22, coreMidY, stairZ + 0.84);
-
-    // Slightly Protruding South-East Corner Balcony Stack (z = +9.50, proud by +0.42m)
-    const seBayZ = 9.5;
-    this.addBox(ctx, group, 0.92, towerH + 0.2, 0.52, mats.whiteCompositeGrid, hw - 0.05, coreMidY, hd - 0.22);
-
-    // 5. SOUTH (+z) STREET 24 FLANK & WEST (-x) NESTO FLANK
-    // Photo-accurate 4 tall deeply recessed vertical dark-glass window ribbons framed by 5 fluted silver-white pilasters!
-    const southRibbonXs = [-8.1, -3.5, 1.1, 5.7];
-    const southPilasterXs = [-10.4, -5.8, -1.2, 3.4, 8.0, 10.6];
-    for (const px of southPilasterXs) {
-      this.addBox(ctx, group, 1.28, towerH + 0.2, 0.62, mats.silverCompositeGrid, px, coreMidY, hd - 0.02);
-    }
-    for (const rx of southRibbonXs) {
-      // Recessed tall continuous reflective blue-grey window slot running all 14 stories
-      this.addBox(ctx, group, 2.75, towerH - 0.6, 0.22, mats.sapphireCurtainWall, rx, coreMidY, hd - 0.12, false);
-      // Center slender vertical aluminum mullion dividing each tall ribbon into twin vertical lights
-      this.addBox(ctx, group, 0.18, towerH - 0.6, 0.32, mats.silverCompositeGrid, rx, coreMidY, hd - 0.04, false);
+    // ==================== 5. SOUTH STREET 24 FLANK (V7 -> V0, 17.5 m) ====================
+    // 4 tall continuous vertical dark-blue glass ribbons + 5 white ACP pilasters!
+    {
+      const { edgeGroup, len } = this.createEdgeGroup(V[7], V[0]);
+      this.addFlutedGlassRibbonWall(ctx, edgeGroup, len, podiumH, floors, fH);
+      // Clean white-stone concrete parking ramp wall along ground floor
+      this.addBox(ctx, edgeGroup, len - 0.8, 3.2, 0.34, mats.alNoorWhiteCladding, 0, 1.6, 0.24, false);
+      this.addBox(ctx, edgeGroup, 5.2, 2.8, 0.24, mats.darkSteel, -3.6, 1.45, 0.32, false);
+      group.add(edgeGroup);
     }
 
-    // West (-x) flank facing Nesto Hypermarket: matching vertical fluted silver pilasters & 4 tall glass ribbons
-    const westRibbonZs = [-7.8, -2.6, 2.6, 7.8];
-    const westPilasterZs = [-10.4, -5.2, 0.0, 5.2, 10.4];
-    for (const pz of westPilasterZs) {
-      this.addBox(ctx, group, 0.62, towerH + 0.2, 1.32, mats.silverCompositeGrid, -hw + 0.02, coreMidY, pz);
-    }
-    for (const rz of westRibbonZs) {
-      this.addBox(ctx, group, 0.22, towerH - 0.6, 3.25, mats.sapphireCurtainWall, -hw + 0.12, coreMidY, rz, false);
-      this.addBox(ctx, group, 0.32, towerH - 0.6, 0.2, mats.silverCompositeGrid, -hw + 0.04, coreMidY, rz, false);
-    }
-
-    // 6. NORTH (-z) ROUNDABOUT / AMMAN ST FACADE
-    // Central tall recessed dark-glass spine framed by twin silver pilasters + 2+2 recessed balcony bays
-    this.addBox(ctx, group, 3.2, towerH - 0.4, 0.36, mats.sapphireCurtainWall, 0, coreMidY, -hd + 0.06, false);
-    for (const sx of [-1.85, 1.85]) {
-      this.addBox(ctx, group, 0.52, towerH + 0.2, 0.72, mats.silverCompositeGrid, sx, coreMidY, -hd - 0.05);
-    }
-    for (const nx of [-10.5, -6.15, 6.15, 10.5]) {
-      this.addBox(ctx, group, 0.38, towerH + 0.15, 0.88, mats.whiteCompositeGrid, nx, coreMidY, -hd + 0.25);
+    // ==================== 6. NORTH AMMAN ST WING (V4 -> V5, 16.5 m) ====================
+    // Standing on Amman St looking South: LEFT (-X) is V5 (Roundabout), RIGHT (+X) is V4 (NW Nesto alley corner).
+    {
+      const { edgeGroup } = this.createEdgeGroup(V[4], V[5]);
+      this.addBalconyColumn(ctx, edgeGroup, -3.4, 5.0, podiumH, floors, fH, 0.82);
+      this.addBalconyColumn(ctx, edgeGroup, 3.6, 5.0, podiumH, floors, fH, 0.82);
+      // Kerala Castle wrap-around gold-on-black canopy sign wrapping to NW corner (V4, +X)
+      this.addBox(ctx, edgeGroup, 10.6, 1.65, 0.42, mats.trioDarkGranite, 1.6, 4.05, 0.34);
+      this.addPlane(ctx, edgeGroup, 10.2, 1.48, keralaCastleSignMat, 1.6, 4.05, 0.57, 0);
+      for (const gx of [-1.2, 4.2]) {
+        this.addBox(ctx, edgeGroup, 4.4, 2.95, 0.22, mats.palmInteriorGlow, gx, 1.62, 0.2, false);
+      }
+      group.add(edgeGroup);
     }
 
-    // 7. 14 Upper Residential Floors — Crisp Recessed Balconies, Paired Windows, Dark-Glass Half-Rails & Floor Spandrels
-    const northBayXs = [-8.32, -3.98, 3.98, 8.32];
-    for (let f = 0; f < floors; f++) {
-      const floorBaseY = podiumH + 0.3 + f * fH;
-      const winY = floorBaseY + 1.56;
+    // ==================== 7. WEST NESTO ALLEY FLANK (V3 -> V4, 18.1 m) ====================
+    // Standing in alley looking East: LEFT (-X) is V4 (NW Amman St corner), RIGHT (+X) is V3 (SW corner).
+    // 4 tall continuous vertical dark-blue glass ribbons + large white JUPITER POLYCLINIC billboard on right podium!
+    {
+      const { edgeGroup, len } = this.createEdgeGroup(V[3], V[4]);
+      this.addFlutedGlassRibbonWall(ctx, edgeGroup, len, podiumH, floors, fH);
+      // Large vertical JUPITER AL NAHDA POLYCLINIC white billboard mounted on the dark granite podium wall (near V3, +X)
+      this.addBox(ctx, edgeGroup, 6.4, 4.8, 0.26, mats.alNoorWhiteCladding, 3.6, 2.75, 0.22);
+      this.addPlane(ctx, edgeGroup, 6.0, 4.5, jupiterWestBillboardMat, 3.6, 2.75, 0.37, 0);
+      // Dark glazed lobby / service wall beside billboard toward NW corner (V4, -X)
+      this.addBox(ctx, edgeGroup, 6.6, 3.6, 0.22, mats.trioBlueGlass, -4.2, 2.1, 0.16, false);
+      group.add(edgeGroup);
+    }
 
-      // --- EAST (+x) 5-bay main recessed balcony grid ---
-      // Continuous crisp white-silver floor slab spandrel across all 5 bays
-      this.addBox(
-        ctx,
-        group,
-        1.14,
-        0.3,
-        eastBayCount * eastBayPitch + 0.32,
-        mats.alNoorWhiteCladding,
-        hw - 0.38,
-        floorBaseY + 0.15,
-        eastGridStartZ + (eastBayCount * eastBayPitch) / 2,
-        false,
-      );
-
-      for (let b = 0; b < eastBayCount; b++) {
-        const bz = eastGridStartZ + (b + 0.5) * eastBayPitch;
-
-        // Deep dark recessed balcony shadow cavity on upper wall + twin dark-framed sliding windows
-        this.addBox(ctx, group, 0.16, 2.38, 3.04, mats.trioDarkGranite, hw - 0.92, floorBaseY + 1.48, bz, false);
-        // Light plaster central divider pier between twin windows (iconic paired dark-window rhythm in photo!)
-        this.addBox(ctx, group, 0.22, 2.28, 0.48, mats.alNoorWhiteCladding, hw - 0.84, floorBaseY + 1.46, bz, false);
-        for (const wzOff of [-0.78, 0.78]) {
-          this.addBox(ctx, group, 0.2, 1.72, 1.02, mats.trioBlueGlass, hw - 0.82, winY, bz + wzOff, false);
+    // ==================== 8. INNER SW COURTYARD WALLS (V0->V1, V1->V2, V2->V3) ====================
+    for (const [pA, pB] of [
+      [V[0], V[1]],
+      [V[1], V[2]],
+      [V[2], V[3]],
+    ] as const) {
+      const { edgeGroup, len } = this.createEdgeGroup(pA, pB);
+      const count = Math.max(2, Math.floor((len - 2.0) / 4.2));
+      const span = len - 2.6;
+      const pitch = span / count;
+      for (let i = 0; i < count; i++) {
+        const rx = -span * 0.5 + (i + 0.5) * pitch;
+        this.addBox(ctx, edgeGroup, pitch * 0.58, towerH - 1.0, 0.14, mats.sapphireCurtainWall, rx, coreMidY, 0.05, false);
+        for (let f = 0; f < floors; f++) {
+          this.addBox(ctx, edgeGroup, pitch * 0.62, 0.52, 0.2, mats.silverCompositeGrid, rx, podiumH + 0.3 + f * fH + 0.24, 0.1, false);
         }
-
-        // Balcony parapet: crisp lower silver-white solid band + dark blue-slate tinted glass rail + thin silver handrail
-        this.addBox(ctx, group, 0.14, 0.34, 3.04, mats.alNoorWhiteCladding, hw + 0.08, floorBaseY + 0.44, bz, false);
-        this.addBox(ctx, group, 0.1, 0.54, 3.04, mats.alNoorDarkSlateParapet, hw + 0.08, floorBaseY + 0.88, bz, false);
-        this.addBox(ctx, group, 0.12, 0.06, 3.06, mats.chromeTrim, hw + 0.09, floorBaseY + 1.18, bz, false);
-
-        // Occasional subtle outdoor AC condenser tucked cleanly inside recessed balcony corners
-        if ((f + b) % 5 === 1) {
-          this.addBox(ctx, group, 0.34, 0.56, 0.72, mats.acCondenserUnit, hw - 0.54, floorBaseY + 0.62, bz - 1.05, false);
-        }
       }
-
-      // --- EAST (+x) Full-height dark-glass stairwell horizontal transom bar ---
-      this.addBox(ctx, group, 0.66, 0.24, 1.44, mats.silverCompositeGrid, hw - 0.38, floorBaseY + 0.14, stairZ, false);
-
-      // --- EAST (+x) Protruding South-East corner balcony bay (z = +9.50) ---
-      this.addBox(ctx, group, 1.45, 0.32, 3.76, mats.alNoorWhiteCladding, hw - 0.18, floorBaseY + 0.16, seBayZ, false);
-      this.addBox(ctx, group, 0.16, 2.38, 3.3, mats.trioDarkGranite, hw - 0.86, floorBaseY + 1.48, seBayZ, false);
-      this.addBox(ctx, group, 0.22, 2.28, 0.5, mats.alNoorWhiteCladding, hw - 0.78, floorBaseY + 1.46, seBayZ, false);
-      for (const wzOff of [-0.84, 0.84]) {
-        this.addBox(ctx, group, 0.2, 1.72, 1.08, mats.trioBlueGlass, hw - 0.76, winY, seBayZ + wzOff, false);
-      }
-      this.addBox(ctx, group, 0.14, 0.34, 3.4, mats.alNoorWhiteCladding, hw + 0.46, floorBaseY + 0.44, seBayZ, false);
-      this.addBox(ctx, group, 0.1, 0.54, 3.4, mats.alNoorDarkSlateParapet, hw + 0.46, floorBaseY + 0.88, seBayZ, false);
-      this.addBox(ctx, group, 0.12, 0.06, 3.42, mats.chromeTrim, hw + 0.47, floorBaseY + 1.18, seBayZ, false);
-
-      // --- SOUTH (+z) & WEST (-x) horizontal spandrel transoms inside the 4 vertical window ribbons ---
-      for (const rx of southRibbonXs) {
-        this.addBox(ctx, group, 2.86, 0.48, 0.36, mats.silverCompositeGrid, rx, floorBaseY + 0.22, hd - 0.02, false);
-      }
-      for (const rz of westRibbonZs) {
-        this.addBox(ctx, group, 0.36, 0.48, 3.36, mats.silverCompositeGrid, -hw + 0.02, floorBaseY + 0.22, rz, false);
-      }
-
-      // --- NORTH (-z) Roundabout spine transom + 4 matching recessed balcony bays ---
-      this.addBox(ctx, group, 3.35, 0.26, 0.54, mats.silverCompositeGrid, 0, floorBaseY + 0.14, -hd - 0.04, false);
-      for (const bx of northBayXs) {
-        this.addBox(ctx, group, 3.96, 0.3, 1.08, mats.alNoorWhiteCladding, bx, floorBaseY + 0.15, -hd - 0.12, false);
-        this.addBox(ctx, group, 3.66, 2.34, 0.16, mats.trioDarkGranite, bx, floorBaseY + 1.46, -hd + 0.36, false);
-        this.addBox(ctx, group, 0.5, 2.24, 0.22, mats.alNoorWhiteCladding, bx, floorBaseY + 1.46, -hd + 0.3, false);
-        for (const wxOff of [-0.95, 0.95]) {
-          this.addBox(ctx, group, 1.2, 1.72, 0.2, mats.trioBlueGlass, bx + wxOff, winY, -hd + 0.28, false);
-        }
-        this.addBox(ctx, group, 3.88, 0.34, 0.14, mats.alNoorWhiteCladding, bx, floorBaseY + 0.44, -hd - 0.56, false);
-        this.addBox(ctx, group, 3.88, 0.54, 0.1, mats.alNoorDarkSlateParapet, bx, floorBaseY + 0.88, -hd - 0.56, false);
-        this.addBox(ctx, group, 3.9, 0.06, 0.12, mats.chromeTrim, bx, floorBaseY + 1.18, -hd - 0.57, false);
-      }
+      group.add(edgeGroup);
     }
 
-    // 8. Bold 2-Tier Stepped Silver-White ACP Attic Cornice Crown (distinctive top silhouette in photo!)
-    // Subtle recessed shadow reveal right above floor 14
-    this.addBox(ctx, group, w + 0.2, 0.22, d + 0.2, mats.trioDarkGranite, 0, roofY + 0.11, 0, false);
-    // Lower paneled silver ACP frieze band
-    this.addBox(ctx, group, w + 0.82, 1.18, d + 0.82, mats.silverCompositeGrid, 0, roofY + 0.81, 0);
-    // Crisp horizontal cornice trim lip
-    this.addBox(ctx, group, w + 1.18, 0.2, d + 1.18, mats.alNoorWhiteCladding, 0, roofY + 1.5, 0, false);
-    // Upper stepped paneled off-white ACP parapet crown (overhanging slightly like the photo)
-    this.addBox(ctx, group, w + 1.24, 1.48, d + 1.24, mats.whiteCompositeGrid, 0, roofY + 2.34, 0);
-    // Top roof coping rim + weathered waterproofing concrete roof deck
-    this.addBox(ctx, group, w + 1.42, 0.18, d + 1.42, mats.alNoorWhiteCladding, 0, roofY + 3.14, 0, false);
-    this.addBox(ctx, group, w - 0.2, 0.16, d - 0.2, mats.rooftopConcrete, 0, roofY + 3.04, 0, false);
+    // ==================== 9. L-SHAPED STEPPED ROOFTOP MECHANICAL PENTHOUSE & EQUIPMENT ====================
+    const deckY = roofY + 3.16;
+    const pent1Poly = offsetPolygonXZ(TIGER_TOWER_FOOTPRINT_POLY, -4.4);
+    group.add(this.makeExtrudedPoly(ctx, pent1Poly, 2.9, deckY, mats.silverCompositeGrid, true));
+    group.add(this.makeExtrudedPoly(ctx, offsetPolygonXZ(pent1Poly, 0.28), 0.26, deckY + 2.9, mats.alNoorWhiteCladding, false));
 
-    // 9. Stepped 2-Tier Rooftop Mechanical / Elevator Penthouse + Authentic Dubai Roof Equipment (matching upper-right of photo!)
-    const deckY = roofY + 3.12;
+    // Tier 2 elevator override core over the central NE chamfer intersection
+    this.addBox(ctx, group, 9.2, 2.3, 9.2, mats.whiteCompositeGrid, 2.5, deckY + 3.16 + 1.15, -6.5);
+    this.addBox(ctx, group, 9.6, 0.24, 9.6, mats.silverCompositeGrid, 2.5, deckY + 5.58, -6.5, false);
 
-    // Tier 1 wide mechanical service core on North-East / North half of roof
-    const pent1W = 12.4;
-    const pent1H = 2.85;
-    const pent1D = 9.2;
-    this.addBox(ctx, group, pent1W, pent1H, pent1D, mats.silverCompositeGrid, 1.6, deckY + pent1H / 2, -4.6);
-    this.addBox(ctx, group, pent1W + 0.45, 0.24, pent1D + 0.45, mats.alNoorWhiteCladding, 1.6, deckY + pent1H + 0.12, -4.6, false);
-    // Dark recessed ventilation band & louver doors on East & South faces of Tier 1 penthouse
-    this.addBox(ctx, group, 0.22, 1.1, 6.2, mats.trioDarkGranite, 1.6 + pent1W / 2 + 0.04, deckY + 1.45, -4.6, false);
-    this.addBox(ctx, group, 7.2, 1.1, 0.22, mats.louverDoor, 1.6, deckY + 1.45, -4.6 + pent1D / 2 + 0.04, false);
-
-    // Tier 2 stepped elevator override crown rising above Tier 1 (clearly visible at upper-right in photo!)
-    const pent2W = 7.4;
-    const pent2H = 2.25;
-    const pent2D = 6.0;
-    const tier2BaseY = deckY + pent1H + 0.24;
-    this.addBox(ctx, group, pent2W, pent2H, pent2D, mats.whiteCompositeGrid, 2.8, tier2BaseY + pent2H / 2, -5.2);
-    this.addBox(ctx, group, pent2W + 0.36, 0.24, pent2D + 0.36, mats.silverCompositeGrid, 2.8, tier2BaseY + pent2H + 0.12, -5.2, false);
-    this.addBox(ctx, group, 0.18, 0.72, 4.4, mats.trioDarkGranite, 2.8 + pent2W / 2 + 0.04, tier2BaseY + 1.25, -5.2, false);
-
-    // Rooftop chiller / AC condenser banks, water tanks, curved ducting & slender telecom antenna masts peeking above cornice
+    // Rooftop AC chiller units, water tanks & slender telecom antenna masts
     for (const [ax, az] of [
-      [-6.8, -6.2],
-      [-6.8, -3.4],
-      [-6.8, 1.2],
-      [-6.8, 4.2],
-      [-2.2, 4.8],
-      [2.4, 4.8],
-      [6.2, 4.6],
+      [-12.5, -18.5],
+      [-8.5, -18.5],
+      [9.5, 16.5],
+      [9.5, 20.5],
+      [13.0, 12.0],
     ] as const) {
-      this.addBox(ctx, group, 1.45, 1.15, 1.1, mats.acCondenserUnit, ax, deckY + 0.58, az, false);
+      this.addBox(ctx, group, 1.8, 1.25, 1.3, mats.acCondenserUnit, ax, deckY + 0.62, az, false);
     }
-    for (const tz of [7.6, 9.5]) {
-      this.addCylinder(ctx, group, 0.95, 0.95, 1.85, mats.damasWaterTank, -4.5, deckY + 0.92, tz, 14, false);
+    for (const tz of [14.5, 18.2]) {
+      this.addCylinder(ctx, group, 1.05, 1.05, 1.95, mats.damasWaterTank, 5.2, deckY + 0.98, tz, 14, false);
     }
-    // Horizontal steel duct manifold & rounded exhaust vents
-    this.addBox(ctx, group, 7.6, 0.55, 0.65, mats.trioAluminum, -2.5, deckY + 0.65, 2.2, false);
-    this.addCylinder(ctx, group, 0.42, 0.42, 1.2, mats.trioAluminum, 4.2, deckY + 0.6, 1.8, 10, false);
-    this.addCylinder(ctx, group, 0.38, 0.38, 1.1, mats.trioAluminum, 5.4, deckY + 0.55, 1.8, 10, false);
-
-    // Slender vertical telecom / lightning rods & antenna masts peeking above the South & East cornice like the photo
     for (const [mx, mz, mh] of [
-      [-7.8, 8.8, 2.6],
-      [-4.2, 9.6, 1.9],
-      [1.4, 8.4, 2.4],
-      [7.4, 7.2, 2.2],
-      [6.4, -7.8, 3.2],
+      [-15.0, -21.5, 3.0],
+      [14.0, 21.0, 2.6],
+      [15.5, -2.5, 3.2],
+      [-2.0, -21.0, 2.8],
     ] as const) {
-      this.addCylinder(ctx, group, 0.05, 0.07, mh, mats.darkSteel, mx, deckY + mh / 2, mz, 6, false);
+      this.addCylinder(ctx, group, 0.055, 0.075, mh, mats.darkSteel, mx, deckY + mh * 0.5, mz, 6, false);
     }
-
-    // 10. Iconic Illuminated Bilingual TIGER · تايجر Rooftop Crown Sign (North -z facing Amman St & Roundabout)
-    // Kept cleanly on the North roundabout face so East (+x) and South (+z) preserve the clean stepped ACP cornice from the photo
-    this.addBox(ctx, group, 14.2, 3.3, 0.55, mats.alNoorWhiteCladding, 0, roofY + 3.45, -hd - 0.38);
-    this.addPlane(ctx, group, 13.6, 3.0, tigerCrownSignMat, 0, roofY + 3.45, -hd - 0.68, Math.PI);
   }
 }

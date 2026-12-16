@@ -9,11 +9,12 @@ const FOCUS_CAM = street24LocalToWorld(-358.3, -28.0);
 const FOCUS_TGT = street24LocalToWorld(-358.3, 22.8);
 
 /**
- * 12-story Silver-Blue Curtain Glass Tower (AB Plaza 4) on the South side of Street 24 west of Pink-Arch Residence,
- * facing North across Street 24 and the open sandy lot toward Amman St (D97):
- * - Sleek silver-white concrete architectural grid framing wide dark blue-grey horizontal glass balconies
- * - Twin vertical stacked dark-blue square window columns along the left and right front piers
- * - Full-depth dark horizontal curtain-glass ribbon flanks & stepped white parapet cornice crown
+ * G+12 Silver-Blue Curtain Glass Tower (AB Plaza 4) on the South side of Street 24 west of Pink-Arch Residence.
+ * Built natively at its exact 1:1 GPS OpenStreetMap footprint (way 377464322: 22.64 m × 38.24 m, uniformScale = 1):
+ * - Crisp cool silver-white concrete architectural grid framing a wide central stack of 12 dark horizontal glass balconies
+ * - Flanking left & right vertical columns of deep navy-blue flush reflective square windows
+ * - Full-depth 38.24 m horizontal dark blue-grey curtain-wall ribbon side flanks
+ * - Recessed glazed ground lobby entrance & stepped white neoclassical rooftop cornice crown
  */
 export class AmmanSilverBlueTowerBuilding extends BaseBuilding {
   readonly meta: StreetAssetMeta = {
@@ -23,64 +24,77 @@ export class AmmanSilverBlueTowerBuilding extends BaseBuilding {
     street: 'street24',
     category: 'building',
     summary:
-      '12-story sleek silver-white concrete grid tower on the South side of Street 24 facing the open Amman St sandy lot with wide horizontal dark-blue glass balconies and stepped white crown.',
+      'G+12 sleek silver-white concrete grid tower (22.64 m × 38.24 m) on the South side of Street 24 with wide central dark-blue horizontal balconies, flanking navy window columns, full-depth curtain-glass flanks, and stepped white crown.',
     position: { x: WORLD_POS.x, y: 0, z: WORLD_POS.z },
-    rotationY: -0.26,
-    bounds: { x: 19, y: 41.5, z: 22 },
-    focusCamera: { x: FOCUS_CAM.x, y: 16.5, z: FOCUS_CAM.z },
-    focusTarget: { x: FOCUS_TGT.x, y: 18.0, z: FOCUS_TGT.z },
+    rotationY: -0.2682,
+    bounds: { x: 22.64, y: 46.2, z: 38.24 },
+    focusCamera: { x: FOCUS_CAM.x, y: 18.0, z: FOCUS_CAM.z },
+    focusTarget: { x: FOCUS_TGT.x, y: 20.0, z: FOCUS_TGT.z },
   };
 
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const m = ctx.materials;
-    const w = 19.0;
-    const d = 22.0;
-    const h = 39.2;
-    const hw = w * 0.5;
-    const hd = d * 0.5;
+    const w = 22.64;
+    const d = 38.24;
+    const h = 43.2;
+    const hw = w * 0.5; // 11.32 m
+    const hd = d * 0.5; // 19.12 m
 
     // 1. Main crisp silver-white composite tower massing + recessed ground lobby
     this.addBox(ctx, group, w, h, d, m.silverCompositeGrid, 0, h * 0.5, 0);
-    this.addBox(ctx, group, w + 0.16, 4.0, d + 0.16, m.alNoorWhiteCladding, 0, 2.0, 0);
-    this.addBox(ctx, group, 7.6, 3.1, 0.3, m.trioDarkGranite, 0, 1.65, -hd - 0.08);
-    this.addBox(ctx, group, 5.4, 2.6, 0.34, m.alNoorCobaltGlass, 0, 1.5, -hd - 0.1, false);
-
-    // Bold stepped white crown cornice & rooftop mechanical penthouse
-    this.addBox(ctx, group, w + 0.55, 1.45, d + 0.55, m.alNoorWhiteCladding, 0, h + 0.72, 0);
-    this.addBox(ctx, group, w - 1.6, 0.9, d - 1.6, m.silverCompositeGrid, 0, h + 1.8, 0);
-    this.addBox(ctx, group, 7.5, 2.2, 6.8, m.alNoorWhiteCladding, 0, h + 2.4, 1.5);
-
-    // 4 prominent vertical white-silver facade piers framing the central wide balcony bay & outer window stacks
-    for (const px of [-hw + 0.55, -5.6, 5.6, hw - 0.55]) {
-      this.addBox(ctx, group, 1.1, h - 3.8, 0.45, m.alNoorWhiteCladding, px, 4.0 + (h - 3.8) * 0.5, -hd - 0.16);
+    this.addBox(ctx, group, w + 0.16, 4.4, d + 0.16, m.alNoorWhiteCladding, 0, 2.2, 0);
+    this.addBox(ctx, group, 9.6, 3.4, 0.34, m.trioDarkGranite, 0, 1.75, -hd - 0.08);
+    this.addBox(ctx, group, 7.2, 2.9, 0.38, m.alNoorCobaltGlass, 0, 1.6, -hd - 0.12, false);
+    // Flanking dark ground service/garage openings
+    for (const gx of [-8.2, 8.2]) {
+      this.addBox(ctx, group, 3.4, 2.8, 0.24, m.trioDarkGranite, gx, 1.45, -hd - 0.08, false);
     }
 
-    // 2. 11 stacked residential floors (y = 5.4 .. 36.4, step 3.1m)
-    for (let fl = 0; fl < 11; fl++) {
-      const fy = 5.6 + fl * 3.05;
+    // Bold stepped white neoclassical crown cornice & rooftop mechanical penthouse (matching photo!)
+    this.addBox(ctx, group, w + 0.6, 1.55, d + 0.6, m.alNoorWhiteCladding, 0, h + 0.78, 0);
+    this.addBox(ctx, group, w + 0.9, 0.34, d + 0.9, m.alGurgCreamStucco, 0, h + 1.65, 0, false);
+    this.addBox(ctx, group, w - 2.0, 1.05, d - 2.4, m.silverCompositeGrid, 0, h + 2.15, 0);
+    this.addBox(ctx, group, 9.0, 2.4, 10.5, m.alNoorWhiteCladding, 0, h + 2.8, 2.0);
 
-      // Central wide recessed balcony bay with horizontal cobalt-blue glass railing + dark glass doors
-      this.addBox(ctx, group, 9.8, 2.35, 0.3, m.sapphireCurtainWall, 0, fy + 0.15, -hd + 0.05, false);
-      this.addBox(ctx, group, 10.2, 0.28, 0.65, m.alNoorWhiteCladding, 0, fy - 1.08, -hd - 0.16, false);
-      this.addBox(ctx, group, 9.8, 1.05, 0.1, m.alNoorCobaltGlass, 0, fy - 0.48, -hd - 0.42, false);
-      this.addBox(ctx, group, 9.9, 0.07, 0.12, m.chromeTrim, 0, fy + 0.06, -hd - 0.42, false);
+    // 4 prominent vertical white-silver facade piers framing the wide central balcony stack & outer navy window columns
+    for (const px of [-hw + 0.65, -6.2, 6.2, hw - 0.65]) {
+      this.addBox(ctx, group, 1.25, h - 4.0, 0.5, m.alNoorWhiteCladding, px, 4.4 + (h - 4.0) * 0.5, -hd - 0.18);
+    }
+    // Subtle slender center vertical mullion dividing the wide balcony bay
+    this.addBox(ctx, group, 0.36, h - 4.2, 0.28, m.alNoorWhiteCladding, 0, 4.4 + (h - 4.2) * 0.5, -hd - 0.06, false);
 
-      // Left & Right flanking dark-blue square window stacks (matching 7PNG & 8PNG)
-      for (const ox of [-7.55, 7.55]) {
-        this.addBox(ctx, group, 2.4, 2.05, 0.18, m.sapphireCurtainWall, ox, fy + 0.12, -hd - 0.06, false);
-        this.addBox(ctx, group, 2.6, 0.24, 0.26, m.alNoorWhiteCladding, ox, fy - 1.05, -hd - 0.08, false);
+    // 2. 12 stacked residential floors (y = 5.9 .. 40.6, step 3.15 m)
+    for (let fl = 0; fl < 12; fl++) {
+      const fy = 6.0 + fl * 3.14;
+
+      // Central wide recessed balcony stack (width 11.1 m) with dark horizontal glass railing + crisp white slab
+      this.addBox(ctx, group, 11.1, 2.45, 0.32, m.sapphireCurtainWall, 0, fy + 0.15, -hd + 0.05, false);
+      this.addBox(ctx, group, 11.4, 0.3, 0.68, m.alNoorWhiteCladding, 0, fy - 1.12, -hd - 0.18, false);
+      this.addBox(ctx, group, 11.0, 1.05, 0.1, m.alNoorDarkSlateParapet, 0, fy - 0.5, -hd - 0.44, false);
+      this.addBox(ctx, group, 11.1, 0.07, 0.12, m.chromeTrim, 0, fy + 0.05, -hd - 0.44, false);
+
+      // Left & Right flanking deep navy-blue flush reflective square window columns (matching photo!)
+      for (const ox of [-8.65, 8.65]) {
+        this.addBox(ctx, group, 3.1, 2.1, 0.2, m.sapphireCurtainWall, ox, fy + 0.12, -hd - 0.06, false);
+        this.addBox(ctx, group, 3.3, 0.26, 0.28, m.alNoorWhiteCladding, ox, fy - 1.08, -hd - 0.08, false);
       }
 
-      // West (-X) & East (+X) deep horizontal dark blue-grey curtain-wall ribbon strips (matching 8PNG!)
-      this.addBox(ctx, group, 0.16, 1.95, d - 2.4, m.sapphireCurtainWall, -hw - 0.04, fy + 0.1, 0, false);
-      this.addBox(ctx, group, 0.16, 1.95, d - 2.4, m.sapphireCurtainWall, hw + 0.04, fy + 0.1, 0, false);
-      this.addBox(ctx, group, 0.28, 0.35, d - 1.6, m.alNoorWhiteCladding, -hw - 0.08, fy - 1.05, 0, false);
-      this.addBox(ctx, group, 0.28, 0.35, d - 1.6, m.alNoorWhiteCladding, hw + 0.08, fy - 1.05, 0, false);
+      // West (-X) & East (+X) full-depth 38.24 m horizontal dark curtain-glass ribbon flanks!
+      this.addBox(ctx, group, 0.18, 2.05, d - 2.6, m.sapphireCurtainWall, -hw - 0.05, fy + 0.12, 0, false);
+      this.addBox(ctx, group, 0.18, 2.05, d - 2.6, m.sapphireCurtainWall, hw + 0.05, fy + 0.12, 0, false);
+      this.addBox(ctx, group, 0.3, 0.38, d - 1.4, m.alNoorWhiteCladding, -hw - 0.09, fy - 1.08, 0, false);
+      this.addBox(ctx, group, 0.3, 0.38, d - 1.4, m.alNoorWhiteCladding, hw + 0.09, fy - 1.08, 0, false);
 
       // South (+Z) rear windows
-      for (const sx of [-5.8, 0, 5.8]) {
-        this.addBox(ctx, group, 4.2, 1.9, 0.16, m.sapphireCurtainWall, sx, fy + 0.1, hd + 0.04, false);
+      for (const sx of [-7.2, 0, 7.2]) {
+        this.addBox(ctx, group, 5.2, 1.95, 0.18, m.sapphireCurtainWall, sx, fy + 0.1, hd + 0.05, false);
       }
+    }
+
+    // Vertical white structural pilasters breaking up the 38.24 m side curtain walls
+    for (const sz of [-12.0, -4.0, 4.0, 12.0]) {
+      this.addBox(ctx, group, 0.34, h - 4.0, 0.9, m.alNoorWhiteCladding, -hw - 0.1, 4.4 + (h - 4.0) * 0.5, sz, false);
+      this.addBox(ctx, group, 0.34, h - 4.0, 0.9, m.alNoorWhiteCladding, hw + 0.1, 4.4 + (h - 4.0) * 0.5, sz, false);
     }
   }
 }

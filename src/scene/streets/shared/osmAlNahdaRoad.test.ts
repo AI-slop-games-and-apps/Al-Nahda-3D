@@ -13,6 +13,7 @@ import { createDefaultRoundabouts } from '../../editor/editorTypes';
 import { AL_NAHDA_POND_PARK_SPEC } from './NeighborhoodRoadGridSpec';
 import { FILLER_BUILDING_SPECS } from '../street2/buildings/NeighborhoodFillerBlocksAsset';
 import { buildAlGurgPodiumPolygon } from '../street2/buildings/WhiteBlueSpineTowerBuilding';
+import { AL_NAHDA_PARK_OUTER_POLYGON } from '../street2/buildings/AlNahdaCommunityParkAsset';
 import {
   OSM_AL_NAHDA_WORLD_ROADS,
   clipPolylineOutsideCircles,
@@ -105,6 +106,40 @@ test('Zero registered Al Nahda buildings or filler blocks overlap any real 1:1 G
       }
       continue;
     }
+    if (m.id === 'al_nahda_community_park') {
+      // Tapered full-island park polygon: check every perimeter vertex & edge quarter-point against all OSM roads
+      const cosR = Math.cos(m.rotationY);
+      const sinR = Math.sin(m.rotationY);
+      const n = AL_NAHDA_PARK_OUTER_POLYGON.length;
+      for (let idx = 0; idx < n; idx++) {
+        const a = AL_NAHDA_PARK_OUTER_POLYGON[idx];
+        const bPt = AL_NAHDA_PARK_OUTER_POLYGON[(idx + 1) % n];
+        for (const t of [0, 0.25, 0.5, 0.75]) {
+          const lx = a[0] + (bPt[0] - a[0]) * t;
+          const lz = a[1] + (bPt[1] - a[1]) * t;
+          const wx = m.position.x + lx * cosR + lz * sinR;
+          const wz = m.position.z - lx * sinR + lz * cosR;
+          let minClear = Infinity;
+          let nearestWay = 0;
+          for (const r of OSM_AL_NAHDA_WORLD_ROADS) {
+            for (let i = 0; i < r.points.length - 1; i++) {
+              const d =
+                pointToSegmentDist2D(wx, wz, r.points[i].x, r.points[i].z, r.points[i + 1].x, r.points[i + 1].z) -
+                r.halfWidth;
+              if (d < minClear) {
+                minClear = d;
+                nearestWay = r.wayId;
+              }
+            }
+          }
+          assert.ok(
+            minClear >= 0.5,
+            `Park edge ${idx} sample (${wx.toFixed(1)}, ${wz.toFixed(1)}) clips OSM road ${nearestWay} (${minClear.toFixed(2)} m)`,
+          );
+        }
+      }
+      continue;
+    }
     const c = computeOrientedBoxOsmRoadClearance(
       m.position.x,
       m.position.z,
@@ -170,6 +205,10 @@ test('Zero solid building-on-building OBB overlaps across all registered Al Nahd
         { id: `${m.id}_bar`, cx: m.position.x + 15.2 * sinR, cz: m.position.z + 15.2 * cosR, bx: m.bounds.x, bz: 20.5, rot: m.rotationY },
         { id: `${m.id}_stem`, cx: m.position.x - 15.0 * sinR, cz: m.position.z - 15.0 * cosR, bx: 31.0, bz: 41.5, rot: m.rotationY },
       );
+      continue;
+    }
+    if (m.id === 'al_nahda_community_park') {
+      // Represent the tapered full-island park via its exact world polygon vertices checked against all building OBBs below
       continue;
     }
     footprints.push({
@@ -249,6 +288,31 @@ test('Zero solid building-on-building OBB overlaps across all registered Al Nahd
         overlaps(footprints[i], footprints[j]),
         false,
         `Building overlap detected between ${footprints[i].id} and ${footprints[j].id}`,
+      );
+    }
+  }
+
+  // Also verify every corner of every building/filler lies cleanly outside the full-island Community Park polygon
+  const parkMeta = StreetRegistry.getAsset('al_nahda_community_park')!;
+  const parkPolyWorld = AL_NAHDA_PARK_OUTER_POLYGON.map(([lx, lz]) => [
+    parkMeta.position.x + lx,
+    parkMeta.position.z + lz,
+  ]);
+  const pointInPark = (px: number, pz: number) => {
+    let inside = false;
+    for (let i = 0, j = parkPolyWorld.length - 1; i < parkPolyWorld.length; j = i++) {
+      const [xi, zi] = parkPolyWorld[i];
+      const [xj, zj] = parkPolyWorld[j];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (const fp of footprints) {
+    for (const [cx, cz] of getCorners(fp)) {
+      assert.equal(
+        pointInPark(cx, cz),
+        false,
+        `Building ${fp.id} corner (${cx.toFixed(1)}, ${cz.toFixed(1)}) overlaps Al Nahda Community Park polygon`,
       );
     }
   }

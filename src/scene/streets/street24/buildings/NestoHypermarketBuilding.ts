@@ -16,7 +16,7 @@ export interface NestoPerimeterSample {
   s: number;
 }
 
-/** Shared dimensional constants for Nesto Hypermarket's rounded North-West corner massing. */
+/** Shared dimensional constants for Nesto Hypermarket's rounded North-West corner massing (design space). */
 export const NESTO_DIMS = {
   width: 56.0,
   depth: 28.0,
@@ -24,6 +24,10 @@ export const NESTO_DIMS = {
   nwRadius: 10.5,
   swRadius: 2.6,
 } as const;
+
+/** Native 1:1 world-meter scale mapping NESTO_DIMS (56 x 28 x 18.8) to the true ~111 m x 55.4 m x 23.3 m hypermarket. */
+export const NESTO_WORLD_SCALE_XZ = 1.98;
+export const NESTO_WORLD_SCALE_Y = 1.24;
 
 const HW = NESTO_DIMS.width * 0.5; // 28.0
 const HD = NESTO_DIMS.depth * 0.5; // 14.0
@@ -522,15 +526,20 @@ export class NestoHypermarketBuilding extends BaseBuilding {
     summary:
       '4-story flagship Nesto Hypermarket along Amman St (D97) west of Tiger Tower featuring silky-smooth rounded North-West corner curves, continuous champagne-gold diamond-lattice wave ribbon, emerald-green & cyan night LED accent arcs, warm wave downlights, luminous red/white NESTO corner emblem, glowing entrance atrium, and bilingual frontage signage.',
     position: { x: WORLD_POS.x, y: 0, z: WORLD_POS.z },
-    rotationY: -0.26,
-    bounds: { x: 58, y: 23, z: 30 },
-    focusCamera: { x: FOCUS_CAM.x, y: 9.5, z: FOCUS_CAM.z },
-    focusTarget: { x: FOCUS_TGT.x, y: 9.5, z: FOCUS_TGT.z },
+    rotationY: -0.2893,
+    bounds: { x: 112.0, y: 27.0, z: 56.0 },
+    focusCamera: { x: FOCUS_CAM.x, y: 12.5, z: FOCUS_CAM.z },
+    focusTarget: { x: FOCUS_TGT.x, y: 11.5, z: FOCUS_TGT.z },
   };
 
-  protected build(group: THREE.Group, ctx: SceneBuildContext): void {
+  protected build(rootGroup: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.materials;
     const h = NESTO_DIMS.height;
+    // Build the silky-smooth rounded-corner hypermarket in design units and scale natively to true 1:1 footprint
+    // (~110.9 m x 55.4 m x 23.3 m) so the rounded NW corner sweeps cleanly from ground level to roof with no boxy podium!
+    const group = new THREE.Group();
+    group.scale.set(NESTO_WORLD_SCALE_XZ, NESTO_WORLD_SCALE_Y, NESTO_WORLD_SCALE_XZ);
+    rootGroup.add(group);
 
     // 1. Tileable Champagne-Gold Quilted Diamond-Lattice Cladding with subtle warm bronze night uplight sheen
     const diamondRibbonMat = ctx.signage.getOrCreate('nesto_gold_diamond_ribbon_v3', {
@@ -1442,44 +1451,57 @@ export class NestoHypermarketBuilding extends BaseBuilding {
       }
     }
 
-    for (const wy of [6.4, 11.2, 15.6]) {
-      this.addBox(ctx, group, 0.18, 0.85, NESTO_DIMS.depth - 7.0, mats.alNoorSlateBand, HW + 0.04, wy, 0, false);
+    // East (+HW) service/parking elevation facing Tiger Tower (matching Street View photos:
+    // multi-level rectangular parking ventilation cutouts + ground-floor diamond-clad parking ramp entry!)
+    for (const wy of [6.4, 10.6, 14.8]) {
+      for (const wz of [-8.8, -3.2, 2.4, 8.0]) {
+        this.addBox(ctx, group, 0.22, 1.35, 3.6, mats.trioDarkGranite, HW + 0.04, wy, wz, false);
+        this.addBox(ctx, group, 0.26, 0.95, 3.3, mats.louverDoor, HW + 0.05, wy, wz, false);
+      }
     }
-    for (const wy of [11.2, 15.6]) {
-      this.addBox(ctx, group, NESTO_DIMS.width - 10.0, 0.85, 0.18, mats.alNoorSlateBand, 2.0, wy, HD + 0.04, false);
+    // Ground-floor East parking garage portal with blue glass transom & quilted diamond cladding wrap
+    this.addBox(ctx, group, 0.35, 5.2, 11.2, diamondRibbonMat, HW + 0.08, 2.6, -5.2, false);
+    this.addBox(ctx, group, 0.42, 3.6, 6.8, mats.trioDarkGranite, HW + 0.14, 1.8, -5.2, false);
+    this.addBox(ctx, group, 0.46, 0.85, 7.2, mats.trioBlueGlass, HW + 0.16, 3.85, -5.2, false);
+
+    // South (+HD) service facade horizontal bands
+    for (const wy of [6.4, 11.2, 15.6]) {
+      this.addBox(ctx, group, NESTO_DIMS.width - 10.0, 0.95, 0.18, mats.alNoorSlateBand, 2.0, wy, HD + 0.04, false);
     }
 
-    // ==================== G. FRONTAGE APRON + PARKED CARS & BLUE DELIVERY TRUCKS ====================
-    const apronShape = createNestoRoundedFootprintShape(-3.6);
+    // ==================== G. ROUNDED FRONTAGE APRON + TRUE 1:1 PARKED CARS & BLUE DELIVERY TRUCKS ====================
+    const apronShape = createNestoRoundedFootprintShape(-1.6);
     const apronGeo = ctx.geometries.trackUnique(
-      new THREE.ExtrudeGeometry(apronShape, { depth: 0.08, bevelEnabled: false, curveSegments: 44 }),
+      new THREE.ExtrudeGeometry(apronShape, { depth: 0.08, bevelEnabled: false, curveSegments: 48 }),
     );
     apronGeo.rotateX(-Math.PI / 2);
     const apronMesh = new THREE.Mesh(apronGeo, mats.gravelYard);
     apronMesh.receiveShadow = true;
     group.add(apronMesh);
 
+    const worldHD = HD * NESTO_WORLD_SCALE_XZ;
+    const worldHW = HW * NESTO_WORLD_SCALE_XZ;
     const nestoCars: [number, number, number, 'sedan_white' | 'sedan_silver' | 'sedan_charcoal' | 'suv_white' | 'suv_maroon'][] = [
-      [22.5, -HD - 2.3, Math.PI / 2, 'sedan_white'],
-      [15.5, -HD - 2.3, Math.PI / 2, 'suv_white'],
-      [-2.5, -HD - 2.3, Math.PI / 2, 'sedan_silver'],
-      [-10.5, -HD - 2.3, Math.PI / 2, 'sedan_charcoal'],
-      [-17.2, -HD - 2.3, Math.PI / 2, 'suv_maroon'],
-      [-28.8, -4.5, 0.0, 'sedan_white'],
+      [40.0, -worldHD - 2.0, Math.PI / 2, 'sedan_white'],
+      [29.5, -worldHD - 2.0, Math.PI / 2, 'suv_white'],
+      [-4.0, -worldHD - 2.0, Math.PI / 2, 'sedan_silver'],
+      [-18.0, -worldHD - 2.0, Math.PI / 2, 'sedan_charcoal'],
+      [-31.0, -worldHD - 2.0, Math.PI / 2, 'suv_maroon'],
+      [-worldHW - 1.8, -6.5, 0.0, 'sedan_white'],
     ];
     nestoCars.forEach(([cx, cz, ry, variant]) => {
       const car = ctx.vehicles.createVehicle(variant);
       car.position.set(cx, 0.05, cz);
       car.rotation.y = ry;
-      group.add(car);
+      rootGroup.add(car);
     });
 
     for (const [tx, boxMat] of [
-      [8.2, mats.deliveryBoxBlue],
-      [1.8, mats.deliveryBoxBlue],
+      [16.0, mats.deliveryBoxBlue],
+      [5.5, mats.deliveryBoxBlue],
     ] as const) {
       const truck = new THREE.Group();
-      truck.position.set(tx, 0.05, -HD - 2.4);
+      truck.position.set(tx, 0.05, -worldHD - 2.1);
       truck.rotation.y = Math.PI / 2;
       this.addBox(ctx, truck, 1.95, 1.65, 1.65, mats.carWhite, 0, 1.25, -1.75);
       this.addBox(ctx, truck, 1.75, 0.65, 0.16, mats.carGlass, 0, 1.52, -2.58, false);
@@ -1493,7 +1515,7 @@ export class NestoHypermarketBuilding extends BaseBuilding {
           truck.add(wheel);
         }
       }
-      group.add(truck);
+      rootGroup.add(truck);
     }
   }
 }

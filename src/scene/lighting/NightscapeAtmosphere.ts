@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import type { BaseMaterialPalette } from '../materials/BaseMaterialPalette';
 import { StreetRegistry } from '../core/StreetRegistry';
 import { street24LocalToWorld } from '../streets/street24/centerline';
-import { sampleNestoFrontWestPerimeter } from '../streets/street24/buildings/NestoHypermarketBuilding';
+import {
+  NESTO_WORLD_SCALE_XZ,
+  NESTO_WORLD_SCALE_Y,
+  sampleNestoFrontWestPerimeter,
+} from '../streets/street24/buildings/NestoHypermarketBuilding';
 import { SURFACE_ELEVATION, SURFACE_Y_INDEX } from '../streets/shared/SurfaceLayering';
 import { clusterLampLuminaires } from './NightLightingConfig';
 import {
@@ -333,28 +337,36 @@ export function buildNightscapeAtmosphere(
       z: nestoMeta.position.z - lx * sinN + lz * cosN,
     });
 
-    // Crisp white parapet LED spots sweeping along Nesto's North & rounded NW roofline
+    // Crisp white parapet LED spots sweeping along Nesto's full 1:1 North & rounded NW roofline
     for (let s = 2; s <= 74; s += 5.5) {
       const p = sampleNestoFrontWestPerimeter(s);
-      const wp = nestoLocalToWorld(p.x + p.nx * 0.35, 18.85, p.z + p.nz * 0.35);
+      const wp = nestoLocalToWorld(
+        (p.x + p.nx * 0.35) * NESTO_WORLD_SCALE_XZ,
+        18.85 * NESTO_WORLD_SCALE_Y,
+        (p.z + p.nz * 0.35) * NESTO_WORLD_SCALE_XZ,
+      );
       const led = new THREE.Sprite(crispLedHaloMat);
       led.position.set(wp.x, wp.y, wp.z);
-      led.scale.set(3.4, 3.4, 1);
+      led.scale.set(4.2, 4.2, 1);
       led.renderOrder = 8;
       group.add(led);
     }
 
     // Subtle warm/red Nesto corner emblem & entrance halo
     const cornerP = sampleNestoFrontWestPerimeter(53.75);
-    const cornerGlowPos = nestoLocalToWorld(cornerP.x + cornerP.nx * 1.1, 10.2, cornerP.z + cornerP.nz * 1.1);
+    const cornerGlowPos = nestoLocalToWorld(
+      (cornerP.x + cornerP.nx * 1.1) * NESTO_WORLD_SCALE_XZ,
+      10.2 * NESTO_WORLD_SCALE_Y,
+      (cornerP.z + cornerP.nz * 1.1) * NESTO_WORLD_SCALE_XZ,
+    );
     const cornerGlow = new THREE.Sprite(vividNeonAccentMats[1]);
     cornerGlow.position.set(cornerGlowPos.x, cornerGlowPos.y, cornerGlowPos.z);
-    cornerGlow.scale.set(11.5, 7.5, 1);
+    cornerGlow.scale.set(16.0, 10.5, 1);
     cornerGlow.renderOrder = 8;
     group.add(cornerGlow);
   }
 
-  // 5. Tiger Tower Iconic Glowing Blue-White Rooftop Crown Halo (Photo 2 skyline focal point!)
+  // 5. Tiger Tower Iconic Glowing Blue-White Rooftop Crown Halo (centered on NE 45° Roundabout crown!)
   const tigerMeta = StreetRegistry.getAsset('tiger_tower_kerala_castle');
   if (tigerMeta) {
     const cosT = Math.cos(tigerMeta.rotationY);
@@ -365,7 +377,8 @@ export function buildNightscapeAtmosphere(
       z: tigerMeta.position.z - lx * sinT + lz * cosT,
     });
 
-    for (const [lx, ly, lz, sx, sy] of [[0, 49.3, -12.6, 19.0, 7.2]] as const) {
+    // Midpoint of V5[-3.82, -26.92] -> V6[20.23, -5.93] is (8.2, -16.4), offset slightly outward (+0.9, -1.0)
+    for (const [lx, ly, lz, sx, sy] of [[9.1, 54.3, -17.4, 22.0, 8.0]] as const) {
       const wp = tigerLocalToWorld(lx, ly, lz);
       const halo = new THREE.Sprite(blueNeonHaloMat);
       halo.position.set(wp.x, wp.y, wp.z);

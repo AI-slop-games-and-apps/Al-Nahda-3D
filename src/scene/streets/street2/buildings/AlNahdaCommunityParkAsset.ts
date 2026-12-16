@@ -4,16 +4,41 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { SceneLayerName, StreetAssetMeta } from '../../../core/types';
 
 /**
- * Al Nahda 2 Community Park & Sports Courts.
- * Trapezoidal neighborhood park bounded by 24 St, 35 St, Al Nahda Mosque, and 33 St featuring:
- * - Wide light-grey stone-paver promenade bordered by a continuous young green hedge row
- * - Continuous turquoise rubber jogging track loop
+ * Exact 1:1 GPS perimeter polygon (local XZ meters, rotationY = 0, origin = (52, 8))
+ * filling the full Al Nahda 2 Community Park island bounded by:
+ * - Street 24 (way 118346170) on the N/NE facing Al Noor Building 2 & Dar Al Sahil
+ * - Street 35 (way 118346174) on the E/SE facing Dubai Carmel School
+ * - Masjid Nahda compound north boundary on the South
+ * - Street 33 (way 118346169) on the W/SW facing Damas Building & Al Gurg Pink Tower
+ *
+ * Exported as a pure Node-safe constant so road-clearance & overlap tests validate every vertex & edge.
+ */
+export const AL_NAHDA_PARK_OUTER_POLYGON: ReadonlyArray<readonly [number, number]> = [
+  [-12.2, -66.5], // V0: NW tip west chamfer (Street 33)
+  [-8.6, -68.6],  // V1: NW tip north chamfer (Street 24)
+  [28.0, -45.8],  // V2: N bend along Street 24 (facing Al Noor Building 2)
+  [54.8, -26.0],  // V3: NE tip north chamfer (Street 24 / Dar Al Sahil)
+  [55.8, -21.4],  // V4: NE tip east chamfer (Street 35)
+  [12.0, 38.2],   // V5: E bend along Street 35 (facing Dubai Carmel School)
+  [12.0, 44.5],   // V6: SE corner (north of Masjid Nahda)
+  [-48.5, 45.8],  // V7: SW corner (north of Masjid Nahda & Palm Valley)
+  [-47.8, 30.6],  // V8: W bend along Street 33 (facing Al Gurg Pink Tower)
+];
+
+/**
+ * Al Nahda 2 Community Park & Sports Courts (full ~7,100 m² real-world island parcel).
+ * Bounded by 24 St, 35 St, Al Nahda Mosque, and 33 St featuring:
+ * - Full-island light-grey stone-paver perimeter promenade bordered by a continuous young green hedge row
+ * - Continuous turquoise rubber jogging & cycling track loop with white directional arrows
  * - Iconic teal "حدائق دبي / DUBAI PUBLIC PARKS" sign monolith, modern park bin, and mature date palms
- * - Layered mint & slate-teal triangular shade canopies on tall teal tubular steel columns
- * - Striped 4-band EPDM rubber climbing hill (green, terracotta, purple, teal), navy/red crawl-through
- *   tunnel mound, multi-level play tower with curved yellow chute slide & lime-green arch, and park kiosk
- * - Tall 5.2m teal-framed mesh multi-sport courts (volleyball + basketball) with floodlight poles
- * - Outdoor fitness zone, staked young saplings, and PK 5364 DEWA substation
+ * - Two expansive multi-petal mint & slate-teal triangular shade canopies on tall teal tubular steel columns
+ * - Striped 4-band EPDM rubber climbing hill, navy/red crawl-through tunnel mound, multi-level play tower
+ *   with curved yellow chute slide & lime-green arch, and secondary bullseye toddler playground
+ * - Full-size tall 5.2m teal-framed mesh twin multi-sport courts (volleyball + basketball) with floodlight poles
+ *   and turquoise outdoor calisthenics / fitness strip along Street 24
+ * - Modern crisp-white single-story restroom & service pavilion with vertical wood-slat screens, accessibility
+ *   doors, twin beige utility pillars, diagonal tiled entrance plaza, sculptural white benches & lawn gardens
+ * - Precast concrete PK 5364 DEWA substation at the NW corner & red/white Jersey barriers along Street 33
  */
 export class AlNahdaCommunityParkAsset extends BaseBuilding {
   readonly layer: SceneLayerName = 'infrastructure';
@@ -26,17 +51,17 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
     street: 'street2',
     category: 'infrastructure',
     summary:
-      'Trapezoidal neighborhood park bounded by 24 St, 35 St, and 33 St with grey stone-paver promenades, continuous turquoise jogging track, Dubai Public Parks teal sign monolith, layered mint-and-slate triangular shade canopies, striped EPDM climbing mound, navy/red crawl-through tunnel hill, yellow-slide play tower, park kiosk, mature date palms, young hedge borders, and tall fenced volleyball & basketball courts.',
-    position: { x: 46, y: 0, z: -12 },
+      'Full-island (~7,100 m²) neighborhood park bounded by 24 St, 35 St, Masjid Nahda, and 33 St with grey stone-paver promenades, continuous turquoise jogging track, Dubai Public Parks teal monolith, dual layered mint-and-slate triangular shade canopies, striped EPDM climbing mound, yellow-slide play tower, modern white restroom pavilion, landscaped south lawn plaza, and full-size fenced volleyball & basketball courts.',
+    position: { x: 52, y: 0, z: 8 },
     rotationY: 0,
-    bounds: { x: 62, y: 6.8, z: 74 },
-    focusCamera: { x: 60.5, y: 2.5, z: -38.5 },
-    focusTarget: { x: 38.0, y: 2.6, z: -20.5 },
+    bounds: { x: 105, y: 7.2, z: 115 },
+    focusCamera: { x: 84, y: 3.6, z: -46 },
+    focusTarget: { x: 48, y: 3.0, z: -4 },
   };
 
   private makeFlatPolygon(
     ctx: SceneBuildContext,
-    pts: [number, number][],
+    pts: ReadonlyArray<readonly [number, number]>,
     thickness: number,
     yBottom: number,
     mat: THREE.Material,
@@ -61,7 +86,7 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
 
   private makeClosedTrackRibbon(
     ctx: SceneBuildContext,
-    loopPts: [number, number][],
+    loopPts: ReadonlyArray<readonly [number, number]>,
     halfWidth: number,
     y: number,
     mat: THREE.Material,
@@ -95,10 +120,14 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       nx /= nLen;
       nz /= nLen;
 
-      const ix = curr[0] - nx * halfWidth;
-      const iz = curr[1] - nz * halfWidth;
-      const ox = curr[0] + nx * halfWidth;
-      const oz = curr[1] + nz * halfWidth;
+      // Mitre clamp to keep corners crisp without ballooning
+      const dot = -(dz1 / l1) * nx + (dx1 / l1) * nz;
+      const miter = Math.min(1.45, 1 / Math.max(0.55, Math.abs(dot)));
+
+      const ix = curr[0] - nx * halfWidth * miter;
+      const iz = curr[1] - nz * halfWidth * miter;
+      const ox = curr[0] + nx * halfWidth * miter;
+      const oz = curr[1] + nz * halfWidth * miter;
 
       positions.push(ix, y, iz, ox, y, oz);
       normals.push(0, 1, 0, 0, 1, 0);
@@ -132,11 +161,11 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   ): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
-    g.position.set(centerX, 0, centerZ);
+    g.position.set(centerX, 0.28, centerZ);
 
     // Tall vertical teal tubular steel support mast & hub ring
-    this.addCylinder(ctx, g, 0.12, 0.15, hubHeight + 0.4, mats.parkTealSteel, 0, (hubHeight + 0.4) / 2, 0, 10);
-    this.addCylinder(ctx, g, 0.44, 0.44, 0.16, mats.parkTealSteel, 0, hubHeight, 0, 12, false);
+    this.addCylinder(ctx, g, 0.13, 0.16, hubHeight + 0.4, mats.parkTealSteel, 0, (hubHeight + 0.4) / 2, 0, 10);
+    this.addCylinder(ctx, g, 0.48, 0.48, 0.16, mats.parkTealSteel, 0, hubHeight, 0, 12, false);
 
     for (let i = 0; i < petals; i++) {
       const a0 = rotOffset + (i / petals) * Math.PI * 2;
@@ -147,10 +176,10 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       const p0z = Math.sin(a0) * radius;
       const p1x = Math.cos(a1) * radius;
       const p1z = Math.sin(a1) * radius;
-      const pMx = Math.cos(aMid) * (radius * 1.14);
-      const pMz = Math.sin(aMid) * (radius * 1.14);
+      const pMx = Math.cos(aMid) * (radius * 1.15);
+      const pMz = Math.sin(aMid) * (radius * 1.15);
       const rimY = i % 2 === 0 ? rimHeight + 0.65 : rimHeight - 0.15;
-      const midY = i % 2 === 0 ? rimHeight + 1.15 : rimHeight + 0.32;
+      const midY = i % 2 === 0 ? rimHeight + 1.18 : rimHeight + 0.32;
 
       const postH = rimY + 0.35;
       this.addCylinder(
@@ -195,7 +224,6 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
     const g = new THREE.Group();
     g.name = 'DubaiPublicParksSign';
 
-    // Crisp bilingual white-and-teal sign face via building-owned SignageFactory
     const signFaceMat = ctx.signage.getOrCreate('dubai_public_parks_sign', {
       width: 512,
       height: 640,
@@ -205,16 +233,13 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       dayEmissiveIntensity: 0.04,
       nightEmissiveIntensity: 0.42,
       draw: (c, w, h) => {
-        // Off-white matte aluminum signboard
         c.fillStyle = '#e7ecef';
         c.fillRect(0, 0, w, h);
 
-        // Subtle inner border
         c.strokeStyle = '#cbd5e1';
         c.lineWidth = 4;
         c.strokeRect(10, 10, w - 20, h - 20);
 
-        // Arabic & English Dubai Public Parks header
         c.fillStyle = '#0e5854';
         c.textAlign = 'center';
         c.font = '800 46px sans-serif';
@@ -222,7 +247,6 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
         c.font = '700 22px sans-serif';
         c.fillText('DUBAI PUBLIC PARKS', w * 0.54, 108);
 
-        // Small park bench & tree icon on top-left
         c.fillStyle = '#0e5854';
         c.beginPath();
         c.arc(92, 68, 22, 0, Math.PI * 2);
@@ -230,14 +254,12 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
         c.fillRect(88, 86, 8, 26);
         c.fillRect(58, 104, 48, 8);
 
-        // Dark-teal park hours header bar
         c.fillStyle = '#0f5c59';
         c.fillRect(28, 142, w - 56, 36);
         c.fillStyle = '#ffffff';
         c.font = '700 18px sans-serif';
         c.fillText('PARK HOURS  •  ساعات العمل', w / 2, 166);
 
-        // Clock icon + hours text
         c.strokeStyle = '#0f5c59';
         c.lineWidth = 4;
         c.beginPath();
@@ -256,11 +278,9 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
         c.fillText('Sun – Wed: 08:00 AM – 10:00 PM', 114, 212);
         c.fillText('Thu – Sat: 08:00 AM – 11:00 PM', 114, 240);
 
-        // Divider line
         c.fillStyle = '#cbd5e1';
         c.fillRect(28, 268, w - 56, 2);
 
-        // 2x3 circular park etiquette icons
         const iconPositions: [number, number][] = [
           [116, 336],
           [256, 336],
@@ -283,7 +303,6 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
           c.fillRect(ix - 34, iy + 40, 68, 6);
         });
 
-        // Bottom QR code block + hotline strip
         c.fillStyle = '#0f172a';
         c.fillRect(w / 2 - 28, 526, 56, 56);
         c.fillStyle = '#ffffff';
@@ -309,16 +328,12 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       },
     });
 
-    // Main tall teal steel monolith body (clean flush rectangular profile matching Photo 1)
     this.addBox(ctx, g, 1.88, 2.68, 0.36, mats.parkTealSteel, 0, 1.34, 0);
-    // Flush side vertical decorative teal fin & darker deep-teal stepped base plinth
     this.addBox(ctx, g, 0.2, 2.68, 0.42, mats.parkTealSteel, -0.98, 1.34, 0);
     this.addBox(ctx, g, 2.12, 0.56, 0.54, deepTealPlinthMat, -0.02, 0.28, 0.05);
-    // Front & back white Dubai Public Parks graphic panels (clean proud offset, zero z-fighting)
     this.addPlane(ctx, g, 1.44, 1.76, signFaceMat, 0.02, 1.56, 0.2, 0);
     this.addPlane(ctx, g, 1.44, 1.76, signFaceMat, 0.02, 1.56, -0.2, Math.PI);
 
-    // Modern rectangular grey-and-charcoal park trash bin positioned beside the monolith
     const bin = new THREE.Group();
     bin.position.set(-2.05, 0, 0.22);
     this.addBox(ctx, bin, 0.64, 0.94, 0.52, mats.alNoorWhiteCladding, 0, 0.47, 0);
@@ -330,15 +345,13 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   }
 
   /**
-   * Signature 4-band striped EPDM rubber climbing hill seen center-left under the canopies:
-   * dark forest green base -> warm coral-terracotta middle -> deep eggplant-purple upper -> teal cap.
+   * Signature 4-band striped EPDM rubber climbing hill under Playground 1 canopies.
    */
   private buildStripedClimbingMound(ctx: SceneBuildContext): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
     g.name = 'StripedEpdmClimbingMound';
 
-    // Reusable banded materials via SignageFactory (clean disposal, zero extra palette bloat)
     const bandGreenMat = ctx.signage.getOrCreate('park_mound_green', {
       width: 64,
       height: 64,
@@ -370,20 +383,18 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       },
     });
 
-    // Stacked smooth frustum tiers forming the curved conical play hill
-    this.addCylinder(ctx, g, 2.25, 3.15, 0.74, bandGreenMat, 0, 0.37, 0, 24);
-    this.addCylinder(ctx, g, 1.48, 2.25, 0.62, bandPeachMat, 0, 1.05, 0, 24);
-    this.addCylinder(ctx, g, 0.78, 1.48, 0.48, bandPurpleMat, 0, 1.60, 0, 24);
-    this.addCylinder(ctx, g, 0.28, 0.78, 0.24, mats.parkTealSteel, 0, 1.96, 0, 20);
-    const crownCap = this.addSphere(ctx, g, 0.42, mats.parkTealSteel, 0, 2.02, 0, 14, 10, false);
+    this.addCylinder(ctx, g, 2.35, 3.25, 0.76, bandGreenMat, 0, 0.38, 0, 24);
+    this.addCylinder(ctx, g, 1.55, 2.35, 0.64, bandPeachMat, 0, 1.08, 0, 24);
+    this.addCylinder(ctx, g, 0.82, 1.55, 0.50, bandPurpleMat, 0, 1.65, 0, 24);
+    this.addCylinder(ctx, g, 0.28, 0.82, 0.26, mats.parkTealSteel, 0, 2.02, 0, 20);
+    const crownCap = this.addSphere(ctx, g, 0.44, mats.parkTealSteel, 0, 2.08, 0, 14, 10, false);
     crownCap.scale.set(1.2, 0.45, 1.2);
 
-    // Colorful EPDM climbing handhold stepping stones spiralling up the front slope
     for (let i = 0; i < 8; i++) {
       const ang = -0.7 + i * 0.48;
       const frac = (i % 4) / 4;
-      const r = 2.65 - frac * 1.45;
-      const y = 0.42 + frac * 1.15;
+      const r = 2.75 - frac * 1.5;
+      const y = 0.44 + frac * 1.18;
       this.addSphere(
         ctx,
         g,
@@ -402,8 +413,7 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   }
 
   /**
-   * Flatter navy-blue & dark-green EPDM play hill with crimson-red crawl-through tunnel portal
-   * seen on the far right under the playground sails.
+   * Flatter navy-blue & dark-green EPDM play hill with crimson-red crawl-through tunnel portal.
    */
   private buildCrawlTunnelMound(ctx: SceneBuildContext): THREE.Group {
     const mats = ctx.materials;
@@ -431,21 +441,19 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       },
     });
 
-    // Wide green base + deep navy mid-section + warm terracotta flat cap
-    this.addCylinder(ctx, g, 1.85, 2.35, 0.56, bandGreenMat, 0, 0.28, 0, 22);
-    this.addCylinder(ctx, g, 1.32, 1.85, 0.62, mats.parkEpdmNavy, 0, 0.87, 0, 22);
-    this.addCylinder(ctx, g, 0.96, 1.32, 0.22, bandTerracottaMat, 0, 1.28, 0, 20);
+    this.addCylinder(ctx, g, 1.9, 2.45, 0.56, bandGreenMat, 0, 0.28, 0, 22);
+    this.addCylinder(ctx, g, 1.35, 1.9, 0.62, mats.parkEpdmNavy, 0, 0.87, 0, 22);
+    this.addCylinder(ctx, g, 0.98, 1.35, 0.22, bandTerracottaMat, 0, 1.28, 0, 20);
 
-    // Crimson-red tunnel rim + recessed dark crawl opening
     const archGeo = ctx.geometries.trackUnique(
       new THREE.CylinderGeometry(0.68, 0.68, 0.42, 16, 1, false, 0, Math.PI),
     );
     const redRim = new THREE.Mesh(archGeo, mats.barrierRed);
     redRim.rotation.z = Math.PI / 2;
-    redRim.position.set(1.78, 0.46, 0);
+    redRim.position.set(1.82, 0.46, 0);
     g.add(redRim);
 
-    const tunnelHole = this.addCylinder(ctx, g, 0.54, 0.54, 0.55, mats.trioDarkGranite, 1.72, 0.44, 0, 14, false);
+    const tunnelHole = this.addCylinder(ctx, g, 0.54, 0.54, 0.55, mats.trioDarkGranite, 1.76, 0.44, 0, 14, false);
     tunnelHole.rotation.z = Math.PI / 2;
 
     return g;
@@ -471,44 +479,38 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       },
     });
 
-    // Main elevated play deck + bridge + secondary lower platform
-    this.addBox(ctx, g, 2.6, 0.16, 2.4, mats.darkSteel, 0, 1.75, 0);
-    this.addBox(ctx, g, 1.6, 0.14, 1.5, mats.darkSteel, -2.15, 1.25, 0.25);
-    this.addBox(ctx, g, 1.0, 0.12, 1.1, mats.darkSteel, -1.2, 1.48, 0.18);
+    this.addBox(ctx, g, 2.7, 0.16, 2.5, mats.darkSteel, 0, 1.75, 0);
+    this.addBox(ctx, g, 1.65, 0.14, 1.55, mats.darkSteel, -2.2, 1.25, 0.25);
+    this.addBox(ctx, g, 1.05, 0.12, 1.15, mats.darkSteel, -1.25, 1.48, 0.18);
 
-    // Vertical dark tubular frame posts
     for (const [px, pz, h] of [
-      [-1.25, -1.15, 3.1],
-      [1.25, -1.15, 3.1],
-      [-1.25, 1.15, 3.1],
-      [1.25, 1.15, 3.1],
-      [-2.9, -0.45, 2.45],
-      [-2.9, 0.95, 2.45],
-      [-1.4, -0.45, 2.55],
-      [-1.4, 0.95, 2.55],
+      [-1.3, -1.2, 3.15],
+      [1.3, -1.2, 3.15],
+      [-1.3, 1.2, 3.15],
+      [1.3, 1.2, 3.15],
+      [-2.95, -0.45, 2.45],
+      [-2.95, 0.95, 2.45],
+      [-1.45, -0.45, 2.55],
+      [-1.45, 0.95, 2.55],
     ] as [number, number, number][]) {
       this.addCylinder(ctx, g, 0.065, 0.065, h, mats.darkSteel, px, h / 2, pz, 8);
     }
 
-    // Slatted safety guardrails around upper deck
-    this.addBox(ctx, g, 2.5, 0.08, 0.08, mats.darkSteel, 0, 2.62, -1.15, false);
-    this.addBox(ctx, g, 2.5, 0.08, 0.08, mats.darkSteel, 0, 2.62, 1.15, false);
+    this.addBox(ctx, g, 2.6, 0.08, 0.08, mats.darkSteel, 0, 2.62, -1.2, false);
+    this.addBox(ctx, g, 2.6, 0.08, 0.08, mats.darkSteel, 0, 2.62, 1.2, false);
     for (let sx = -1.0; sx <= 1.0; sx += 0.34) {
-      this.addBox(ctx, g, 0.05, 0.85, 0.05, mats.darkSteel, sx, 2.2, -1.15, false);
-      this.addBox(ctx, g, 0.05, 0.85, 0.05, mats.darkSteel, sx, 2.2, 1.15, false);
+      this.addBox(ctx, g, 0.05, 0.85, 0.05, mats.darkSteel, sx, 2.2, -1.2, false);
+      this.addBox(ctx, g, 0.05, 0.85, 0.05, mats.darkSteel, sx, 2.2, 1.2, false);
     }
 
-    // Bright curved golden-yellow chute slide sweeping forward-right
     const slideBase = new THREE.Group();
-    slideBase.position.set(1.3, 1.72, 0.15);
+    slideBase.position.set(1.35, 1.72, 0.15);
     slideBase.rotation.y = 0.25;
-    // Slide portal arch
     this.addBox(ctx, slideBase, 0.12, 1.05, 1.12, mats.schoolBusYellow, 0, 0.45, 0);
-    // Smooth stepped curved slide chute segments
     const chuteSteps = 6;
     for (let i = 0; i < chuteSteps; i++) {
       const t = i / (chuteSteps - 1);
-      const sx = 0.35 + t * 2.15;
+      const sx = 0.35 + t * 2.2;
       const sy = -0.15 - Math.pow(t, 1.18) * 1.48;
       const sz = Math.sin(t * 1.1) * 0.42;
       const pitch = -0.58 + t * 0.25;
@@ -519,46 +521,145 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
       const wallR = this.addBox(ctx, slideBase, 0.56, 0.32, 0.08, mats.schoolBusYellow, sx, sy + 0.14, sz + 0.38, false);
       wallR.rotation.z = pitch;
     }
-    this.addCylinder(ctx, slideBase, 0.06, 0.06, 0.72, mats.darkSteel, 2.35, -1.35, 0.36, 8);
+    this.addCylinder(ctx, slideBase, 0.06, 0.06, 0.72, mats.darkSteel, 2.4, -1.35, 0.36, 8);
     g.add(slideBase);
 
-    // Lime-green arched climbing panel & play portal on the left wing
-    this.addBox(ctx, g, 0.14, 1.65, 1.42, limePanelMat, -2.92, 1.02, 0.25);
-    this.addBox(ctx, g, 0.18, 0.85, 0.62, mats.trioDarkGranite, -2.92, 0.62, 0.25, false);
-    // Sloped climbing ramp with yellow grips
-    const ramp = this.addBox(ctx, g, 1.55, 0.1, 0.96, mats.darkSteel, -3.55, 0.65, 0.25);
+    this.addBox(ctx, g, 0.14, 1.65, 1.42, limePanelMat, -2.96, 1.02, 0.25);
+    this.addBox(ctx, g, 0.18, 0.85, 0.62, mats.trioDarkGranite, -2.96, 0.62, 0.25, false);
+    const ramp = this.addBox(ctx, g, 1.55, 0.1, 0.96, mats.darkSteel, -3.58, 0.65, 0.25);
     ramp.rotation.z = 0.68;
     for (let r = 0; r < 4; r++) {
-      this.addBox(ctx, g, 0.1, 0.08, 0.76, mats.schoolBusYellow, -3.15 - r * 0.28, 0.95 - r * 0.22, 0.25, false);
+      this.addBox(ctx, g, 0.1, 0.08, 0.76, mats.schoolBusYellow, -3.18 - r * 0.28, 0.95 - r * 0.22, 0.25, false);
     }
 
     return g;
   }
 
   /**
-   * Small modern glass-and-charcoal park service kiosk visible behind the play hills.
+   * Modern crisp-white single-story park restroom & service pavilion along Street 33
+   * featuring an overhanging white parapet roof fascia, recessed dark-charcoal accessible
+   * doors & glazed side room, vertical warm wood-slat architectural screens, and twin
+   * beige utility pillars standing immediately beside it.
    */
-  private buildParkKiosk(ctx: SceneBuildContext): THREE.Group {
+  private buildRestroomPavilion(ctx: SceneBuildContext): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
-    g.name = 'ParkServiceKiosk';
-    this.addBox(ctx, g, 4.4, 2.7, 2.8, mats.darkSteel, 0, 1.35, 0);
-    this.addBox(ctx, g, 3.6, 2.05, 2.9, mats.trioBlueGlass, 0, 1.25, 0, false);
-    this.addBox(ctx, g, 5.1, 0.28, 3.5, mats.alNoorWhiteCladding, 0, 2.84, 0);
-    this.addBox(ctx, g, 4.95, 0.14, 3.35, mats.darkSteel, 0, 2.66, 0, false);
+    g.name = 'ParkRestroomPavilion';
+
+    // Crisp white accessibility door graphic (dark charcoal door with white wheelchair icon)
+    const accessibleDoorMat = ctx.signage.getOrCreate('park_accessible_restroom_door', {
+      width: 256,
+      height: 384,
+      roughness: 0.42,
+      metalness: 0.15,
+      draw: (c, w, h) => {
+        c.fillStyle = '#242c33';
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#334155';
+        c.lineWidth = 6;
+        c.strokeRect(10, 10, w - 20, h - 20);
+        // Clean white accessibility pictogram
+        c.strokeStyle = '#f8fafc';
+        c.fillStyle = '#f8fafc';
+        c.lineWidth = 10;
+        c.beginPath();
+        c.arc(w * 0.5, h * 0.34, 18, 0, Math.PI * 2);
+        c.fill();
+        c.beginPath();
+        c.moveTo(w * 0.48, h * 0.40);
+        c.lineTo(w * 0.48, h * 0.56);
+        c.lineTo(w * 0.66, h * 0.56);
+        c.lineTo(w * 0.72, h * 0.70);
+        c.stroke();
+        c.beginPath();
+        c.arc(w * 0.47, h * 0.63, 34, 0.4, Math.PI * 1.45);
+        c.stroke();
+        // Silver handle
+        c.fillStyle = '#cbd5e1';
+        c.fillRect(w * 0.16, h * 0.52, 26, 8);
+      },
+    });
+
+    const woodSlatMat = ctx.signage.getOrCreate('park_pavilion_wood_slat', {
+      width: 128,
+      height: 128,
+      roughness: 0.62,
+      metalness: 0.05,
+      draw: (c) => {
+        c.fillStyle = '#7c4e2d';
+        c.fillRect(0, 0, 128, 128);
+        c.fillStyle = '#5c361c';
+        for (let x = 0; x < 128; x += 16) {
+          c.fillRect(x, 0, 4, 128);
+        }
+      },
+    });
+
+    // Main recessed crisp-white architectural volume (long axis along local Z = 11.4m, depth X = 4.8m)
+    const bodyW = 4.8;
+    const bodyH = 2.75;
+    const bodyD = 11.4;
+    this.addBox(ctx, g, bodyW, bodyH, bodyD, mats.alNoorWhiteCladding, 0, bodyH / 2, 0);
+
+    // Tall overhanging crisp-white flat fascia parapet (signature clean modernist brow)
+    this.addBox(ctx, g, bodyW + 0.9, 0.85, bodyD + 1.0, mats.alNoorWhiteCladding, -0.15, bodyH + 0.42, 0);
+    // Dark recessed soffit shadow strip under the overhang
+    this.addBox(ctx, g, bodyW + 0.7, 0.08, bodyD + 0.8, mats.trioDarkGranite, -0.1, bodyH - 0.02, 0, false);
+
+    // Street-facing (-X) elevation: recessed glazed service room (left / -Z), accessible door (center),
+    // men/women dark entry doors + vertical slatted privacy screen (right / +Z)
+    this.addBox(ctx, g, 0.14, 2.38, 2.35, mats.darkSteel, -bodyW / 2 - 0.02, 1.2, -3.75, false);
+    this.addBox(ctx, g, 0.16, 2.12, 1.98, mats.trioBlueGlass, -bodyW / 2 - 0.04, 1.22, -3.75, false);
+
+    // Accessible restroom recessed dark door + white pictogram on proud plane
+    this.addBox(ctx, g, 0.14, 2.32, 1.65, mats.darkSteel, -bodyW / 2 - 0.02, 1.16, -0.95, false);
+    this.addPlane(ctx, g, 1.45, 2.15, accessibleDoorMat, -bodyW / 2 - 0.11, 1.16, -0.95, -Math.PI / 2);
+
+    // Secondary dark restroom doors + dark slatted privacy vestibule screen
+    this.addBox(ctx, g, 0.14, 2.32, 1.45, mats.darkSteel, -bodyW / 2 - 0.02, 1.16, 1.45, false);
+    for (let sz = 2.55; sz <= 3.85; sz += 0.22) {
+      this.addBox(ctx, g, 0.16, 2.68, 0.08, mats.trioDarkGranite, -bodyW / 2 - 0.04, 1.34, sz, false);
+    }
+
+    // Warm vertical wood-slat architectural corner accents (front-right & south corner)
+    this.addBox(ctx, g, 0.22, bodyH, 0.62, woodSlatMat, -bodyW / 2 - 0.04, bodyH / 2, bodyD / 2 - 0.35, false);
+    this.addBox(ctx, g, 0.56, bodyH, 0.22, woodSlatMat, -bodyW / 2 + 0.35, bodyH / 2, bodyD / 2 + 0.04, false);
+    this.addBox(ctx, g, 0.22, bodyH, 0.52, woodSlatMat, bodyW / 2 + 0.04, bodyH / 2, bodyD / 2 - 0.32, false);
+
+    // Subtle dark wall sconces between doors
+    for (const lz of [-2.25, 0.25]) {
+      this.addBox(ctx, g, 0.12, 0.3, 0.14, mats.darkSteel, -bodyW / 2 - 0.06, 1.78, lz, false);
+      this.addBox(ctx, g, 0.08, 0.1, 0.1, mats.lampEmissive, -bodyW / 2 - 0.09, 1.66, lz, false);
+    }
+
+    // Rear park-facing (+X) service louver doors & drinking fountain niche
+    this.addBox(ctx, g, 0.14, 2.1, 1.8, mats.louverDoor, bodyW / 2 + 0.02, 1.05, -2.2, false);
+    this.addBox(ctx, g, 0.14, 2.1, 1.8, mats.louverDoor, bodyW / 2 + 0.02, 1.05, 2.2, false);
+
+    return g;
+  }
+
+  /**
+   * Sculptural curved modern white precast concrete park bench (seen along the south tiled plaza).
+   */
+  private buildModernWhiteBench(ctx: SceneBuildContext): THREE.Group {
+    const mats = ctx.materials;
+    const g = new THREE.Group();
+    this.addBox(ctx, g, 2.6, 0.46, 0.68, mats.alNoorWhiteCladding, 0, 0.23, 0);
+    this.addBox(ctx, g, 2.48, 0.06, 0.6, mats.parkGreyPaver, 0, 0.48, 0, false);
     return g;
   }
 
   private buildBasketballHoop(ctx: SceneBuildContext, rimGeo: THREE.TorusGeometry): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
-    this.addCylinder(ctx, g, 0.08, 0.1, 3.35, mats.alNoorWhiteCladding, 0, 1.68, 0, 10);
-    this.addBox(ctx, g, 0.14, 0.14, 1.25, mats.alNoorWhiteCladding, 0, 3.25, 0.58);
-    this.addBox(ctx, g, 1.85, 1.15, 0.07, mats.alNoorWhiteCladding, 0, 3.35, 1.22, false);
-    this.addBox(ctx, g, 1.65, 0.95, 0.09, mats.trioBlueGlass, 0, 3.35, 1.22, false);
+    this.addCylinder(ctx, g, 0.085, 0.11, 3.45, mats.alNoorWhiteCladding, 0, 1.72, 0, 10);
+    this.addBox(ctx, g, 0.14, 0.14, 1.35, mats.alNoorWhiteCladding, 0, 3.32, 0.62);
+    this.addBox(ctx, g, 1.9, 1.18, 0.07, mats.alNoorWhiteCladding, 0, 3.42, 1.28, false);
+    this.addBox(ctx, g, 1.7, 0.98, 0.09, mats.trioBlueGlass, 0, 3.42, 1.28, false);
     const rim = new THREE.Mesh(rimGeo, mats.coneOrange);
     rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, 3.05, 1.5);
+    rim.position.set(0, 3.1, 1.56);
     g.add(rim);
     return g;
   }
@@ -566,40 +667,38 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   private buildParkPathLight(ctx: SceneBuildContext): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
-    this.addCylinder(ctx, g, 0.045, 0.065, 3.6, mats.trioAluminum, 0, 1.8, 0, 8);
-    this.addBox(ctx, g, 0.55, 0.08, 0.16, mats.trioAluminum, 0.22, 3.58, 0, false);
-    this.addBox(ctx, g, 0.32, 0.05, 0.12, mats.lampEmissive, 0.3, 3.53, 0, false);
+    this.addCylinder(ctx, g, 0.045, 0.065, 3.7, mats.parkTealSteel, 0, 1.85, 0, 8);
+    this.addBox(ctx, g, 0.56, 0.08, 0.16, mats.parkTealSteel, 0.22, 3.68, 0, false);
+    this.addBox(ctx, g, 0.34, 0.05, 0.12, mats.lampEmissive, 0.3, 3.63, 0, false);
     return g;
   }
 
   /**
    * Realistic tall mature Date Palm with segmented ringed trunk and multi-tier arched fronds.
    */
-  private buildParkPalm(ctx: SceneBuildContext, h = 6.8): THREE.Group {
+  private buildParkPalm(ctx: SceneBuildContext, h = 7.4): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
-    // Ringed date-palm trunk
-    this.addCylinder(ctx, g, 0.22, 0.32, h, mats.treeTrunk, 0, h / 2, 0, 10);
+    this.addCylinder(ctx, g, 0.22, 0.34, h, mats.treeTrunk, 0, h / 2, 0, 10);
     for (let ry = 0.6; ry < h - 0.5; ry += 0.55) {
-      this.addCylinder(ctx, g, 0.31 - (ry / h) * 0.08, 0.33 - (ry / h) * 0.08, 0.14, mats.kallosBrownStone, 0, ry, 0, 9, false);
+      this.addCylinder(ctx, g, 0.32 - (ry / h) * 0.08, 0.34 - (ry / h) * 0.08, 0.14, mats.kallosBrownStone, 0, ry, 0, 9, false);
     }
-    // Crown base + 2 tiers of arched green palm fronds
-    this.addSphere(ctx, g, 0.36, mats.treeTrunk, 0, h, 0, 8, 6, false);
+    this.addSphere(ctx, g, 0.38, mats.treeTrunk, 0, h, 0, 8, 6, false);
     for (let tier = 0; tier < 2; tier++) {
       const count = tier === 0 ? 8 : 6;
       const tilt = tier === 0 ? 0.36 : -0.18;
-      const len = tier === 0 ? 2.45 : 1.95;
+      const len = tier === 0 ? 2.55 : 2.05;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + tier * 0.42;
         const frond = this.addBox(
           ctx,
           g,
-          0.42,
+          0.44,
           0.09,
           len,
           tier === 0 ? mats.treeFoliage : mats.treeFoliageLight,
           Math.cos(a) * (len * 0.46),
-          h + (tier === 0 ? 0.05 : 0.42),
+          h + (tier === 0 ? 0.05 : 0.44),
           Math.sin(a) * (len * 0.46),
           false,
           -a + Math.PI / 2,
@@ -611,23 +710,21 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   }
 
   /**
-   * Slender staked young Neem/Delonix sapling (visible along the promenade & playground islands).
+   * Slender staked young Neem/Delonix sapling.
    */
   private buildStakedSapling(ctx: SceneBuildContext, h = 4.2): THREE.Group {
     const mats = ctx.materials;
     const g = new THREE.Group();
-    // Slender trunk + wooden support stake
     this.addCylinder(ctx, g, 0.038, 0.055, h, mats.treeTrunk, 0, h / 2, 0, 7);
     this.addCylinder(ctx, g, 0.022, 0.026, h * 0.72, mats.woodPost, 0.13, h * 0.36, 0.03, 6, false);
-    // Airy feathery layered foliage tufts (smaller, lighter clusters matching Photo 1 saplings)
     const puffs: [number, number, number, number][] = [
-      [0, h * 0.95, 0, 0.42],
-      [-0.36, h * 0.84, 0.2, 0.34],
-      [0.38, h * 0.86, -0.18, 0.36],
-      [0.14, h * 0.76, 0.28, 0.32],
-      [-0.24, h * 0.72, -0.24, 0.3],
-      [0.24, h * 0.98, 0.14, 0.3],
-      [-0.18, h * 0.92, -0.22, 0.28],
+      [0, h * 0.95, 0, 0.44],
+      [-0.38, h * 0.84, 0.22, 0.36],
+      [0.4, h * 0.86, -0.18, 0.38],
+      [0.14, h * 0.76, 0.3, 0.34],
+      [-0.26, h * 0.72, -0.24, 0.32],
+      [0.24, h * 0.98, 0.14, 0.32],
+      [-0.18, h * 0.92, -0.22, 0.3],
     ];
     puffs.forEach(([px, py, pz, r], idx) => {
       const s = this.addSphere(
@@ -647,7 +744,7 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   }
 
   /**
-   * Bushy multi-stem upright young border hedge plant lining the 24 St promenade edge.
+   * Bushy multi-stem upright young border hedge plant lining the Street 24 promenade edge.
    */
   private buildHedgeShrub(ctx: SceneBuildContext, hScale = 1): THREE.Group {
     const mats = ctx.materials;
@@ -680,285 +777,396 @@ export class AlNahdaCommunityParkAsset extends BaseBuilding {
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.materials;
 
-    // 1. Wide light-grey rectangular stone-paver perimeter promenade (extending cleanly to 24 St)
-    const outerPromenade: [number, number][] = [
-      [-24, -42.0],
-      [32, -26.8],
-      [16, 34],
-      [-31, 34],
-    ];
-    group.add(this.makeFlatPolygon(ctx, outerPromenade, 0.16, 0.0, mats.parkGreyPaver, true));
+    // 1. Full-island light-grey rectangular interlocking stone-paver perimeter promenade
+    // Sits cleanly at yTop = 0.245 (above SIDEWALK_Y = 0.22, flush with CURB_Y = 0.24, zero Z-fighting)
+    group.add(this.makeFlatPolygon(ctx, AL_NAHDA_PARK_OUTER_POLYGON, 0.285, -0.04, mats.parkGreyPaver, true));
 
-    // Inner park mulch beds recessed inside the track loop (leaving clean grey stone pavers outside!)
-    const curbInner: [number, number][] = [
-      [-20.2, -32.2],
-      [25.2, -20.2],
-      [13.5, 29.0],
-      [-26.2, 29.0],
+    // Inner park landscaped mulch & earth island bed inside the jogging track loop
+    const innerParkBed: [number, number][] = [
+      [-10.2, -52.5],
+      [-8.5, -55.2],
+      [-4.2, -55.8],
+      [23.5, -39.5],
+      [43.8, -24.5],
+      [45.6, -21.0],
+      [43.5, -16.8],
+      [7.4, 33.4],
+      [5.5, 37.2],
+      [1.2, 37.8],
+      [-37.2, 38.8],
+      [-40.8, 37.0],
+      [-40.5, 29.5],
+      [-37.0, 16.5],
+      [-24.8, -17.5],
+      [-14.5, -43.5],
     ];
-    group.add(this.makeFlatPolygon(ctx, curbInner, 0.03, 0.16, mats.parkGreyPaver, true));
+    group.add(this.makeFlatPolygon(ctx, innerParkBed, 0.025, 0.245, mats.parkMulchSoil, true));
 
-    // Narrow sandy-mulch planting strip directly along the north hedge & promenade edge
-    const mulchStrip: [number, number][] = [
-      [-17.2, -35.8],
-      [23.5, -24.8],
-      [23.0, -23.0],
-      [-17.6, -34.0],
+    // Clean grey stone-paver inner plaza & diagonal walkways connecting playgrounds, courts & south entrance
+    const centralPlaza: [number, number][] = [
+      [-30.0, 14.0],
+      [14.0, -4.0],
+      [33.5, -1.0],
+      [6.0, 36.5],
+      [-37.5, 37.5],
     ];
-    group.add(this.makeFlatPolygon(ctx, mulchStrip, 0.04, 0.16, mats.parkMulchSoil, true));
+    group.add(this.makeFlatPolygon(ctx, centralPlaza, 0.028, 0.248, mats.parkGreyPaver, true));
 
-    // 2. Continuous turquoise-cyan rubber jogging & cycling track loop
+    // Lush green manicured grass lawns in the SE & S landscaped park garden
+    const parkLawnMat = ctx.signage.getOrCreate('park_manicured_lawn', {
+      width: 128,
+      height: 128,
+      roughness: 0.92,
+      metalness: 0.0,
+      draw: (c) => {
+        c.fillStyle = '#3d7c3f';
+        c.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 420; i++) {
+          c.fillStyle = i % 2 === 0 ? '#498b47' : '#316a35';
+          c.fillRect((i * 37) % 128, (i * 53) % 128, 3, 3);
+        }
+      },
+    });
+    const southEastLawn: [number, number][] = [
+      [-14.0, 18.0],
+      [16.0, 6.0],
+      [25.5, 8.5],
+      [5.0, 35.2],
+      [-16.5, 36.2],
+    ];
+    group.add(this.makeFlatPolygon(ctx, southEastLawn, 0.032, 0.252, parkLawnMat, true));
+
+    // Wide diagonal grey tiled walkway cutting through the south lawn toward Street 35 / Masjid Nahda
+    const diagWalk = this.addBox(ctx, group, 4.4, 0.038, 34.0, mats.parkGreyPaver, -4.5, 0.275, 22.0, false, -0.52);
+    diagWalk.receiveShadow = true;
+
+    // 2. Continuous turquoise-cyan rubber jogging & cycling track loop (with white chevron arrows)
     const trackLoop: [number, number][] = [
-      [-19.5, -31.0],
-      [-16.0, -33.2],
-      [22.5, -22.8],
-      [25.5, -19.5],
-      [12.5, 25.5],
-      [9.0, 28.0],
-      [-21.5, 28.0],
-      [-24.8, 24.5],
+      [-12.0, -52.5],
+      [-9.8, -56.6],
+      [-4.6, -57.4],
+      [24.8, -41.4],
+      [45.6, -26.0],
+      [48.0, -21.4],
+      [45.6, -16.4],
+      [8.4, 34.8],
+      [6.4, 39.0],
+      [2.0, 39.6],
+      [-38.8, 40.6],
+      [-42.8, 38.5],
+      [-42.6, 30.0],
+      [-39.0, 16.5],
+      [-26.2, -18.5],
+      [-15.8, -44.5],
     ];
-    group.add(this.makeClosedTrackRibbon(ctx, trackLoop, 1.35, 0.22, mats.parkTurquoiseTrack));
+    group.add(this.makeClosedTrackRibbon(ctx, trackLoop, 1.48, 0.292, mats.parkTurquoiseTrack));
 
-    // 2b. Neat continuous low bushy green hedge row bordering the 24 St promenade edge of the track
-    for (let i = 0; i < 30; i++) {
-      const t = i / 29;
-      const hx = -16.2 + t * 39.2;
-      const hz = -35.0 + t * 10.6;
-      const shrub = this.buildHedgeShrub(ctx, 0.88 + (i % 3) * 0.16);
-      shrub.position.set(hx, 0.19, hz);
-      shrub.rotation.y = i * 0.85;
-      group.add(shrub);
+    // 2b. Neat continuous low bushy green hedge row bordering the Street 24 promenade edge of the track
+    const hedgeSegments: [[number, number], [number, number], number][] = [
+      [[-4.0, -61.8], [26.8, -43.5], 24],
+      [[27.6, -42.9], [49.0, -27.2], 18],
+    ];
+    let hIdx = 0;
+    for (const [p0, p1, count] of hedgeSegments) {
+      for (let i = 0; i < count; i++) {
+        const t = i / (count - 1);
+        const hx = p0[0] + (p1[0] - p0[0]) * t;
+        const hz = p0[1] + (p1[1] - p0[1]) * t;
+        const shrub = this.buildHedgeShrub(ctx, 0.88 + (hIdx % 3) * 0.16);
+        shrub.position.set(hx, 0.245, hz);
+        shrub.rotation.y = hIdx * 0.85;
+        group.add(shrub);
+        hIdx++;
+      }
     }
 
-    // 3. West / Center-West EPDM rubber playgrounds + layered mint/slate tensile canopies
-    const mainPlayX = -6.0;
-    const mainPlayZ = -10.5;
-    const mainPad = this.addCylinder(ctx, group, 12.2, 12.4, 0.06, mats.parkEpdmGreen, mainPlayX, 0.22, mainPlayZ, 28, false);
-    mainPad.scale.set(1.12, 1, 0.92);
-    const mainWhiteRing = this.addCylinder(ctx, group, 8.6, 8.6, 0.065, mats.alNoorWhiteCladding, mainPlayX + 0.4, 0.225, mainPlayZ + 0.5, 24, false);
-    mainWhiteRing.scale.set(1.14, 1, 0.74);
-    const mainNavyIsland = this.addCylinder(ctx, group, 8.0, 8.0, 0.07, mats.parkEpdmNavy, mainPlayX + 0.4, 0.23, mainPlayZ + 0.5, 24, false);
-    mainNavyIsland.scale.set(1.14, 1, 0.74);
+    // 3. Playground 1 (NW Sector directly across from Al Noor Building 2)
+    // Expansive green & navy EPDM safety pad + 4-band striped climbing mound + yellow-slide tower
+    // + crimson crawl tunnel + triple-cluster layered mint/slate tensile canopies
+    const play1X = -6.0;
+    const play1Z = -26.5;
+    const mainPad = this.addCylinder(ctx, group, 13.4, 13.6, 0.055, mats.parkEpdmGreen, play1X, 0.275, play1Z, 30, false);
+    mainPad.scale.set(1.16, 1, 0.94);
+    mainPad.rotation.y = 0.34;
 
-    // Hero Striped 4-Band EPDM Climbing Mound (center-left from 24 St promenade)
+    const mainWhiteRing = this.addCylinder(ctx, group, 9.2, 9.2, 0.06, mats.alNoorWhiteCladding, play1X + 0.6, 0.28, play1Z + 0.4, 26, false);
+    mainWhiteRing.scale.set(1.16, 1, 0.76);
+    mainWhiteRing.rotation.y = 0.34;
+
+    const mainNavyIsland = this.addCylinder(ctx, group, 8.6, 8.6, 0.065, mats.parkEpdmNavy, play1X + 0.6, 0.284, play1Z + 0.4, 26, false);
+    mainNavyIsland.scale.set(1.16, 1, 0.76);
+    mainNavyIsland.rotation.y = 0.34;
+
+    // Hero Striped 4-Band EPDM Climbing Mound (visible immediately behind the Dubai Public Parks sign)
     const stripedMound = this.buildStripedClimbingMound(ctx);
-    stripedMound.position.set(mainPlayX + 2.8, 0.25, mainPlayZ - 4.0);
+    stripedMound.position.set(play1X + 4.4, 0.31, play1Z - 5.2);
     group.add(stripedMound);
 
-    // Multi-Level Playground Structure with Curved Yellow Chute Slide & Lime-Green Arch (right of mound)
+    // Multi-Level Playground Structure with Curved Yellow Chute Slide & Lime-Green Arch
     const playTower = this.buildMainPlayStructure(ctx);
-    playTower.position.set(mainPlayX - 3.2, 0.26, mainPlayZ - 1.2);
-    playTower.rotation.y = 0.52;
+    playTower.position.set(play1X - 2.4, 0.31, play1Z - 1.2);
+    playTower.rotation.y = 0.58;
     group.add(playTower);
 
-    // Navy-Blue & Forest-Green Crawl-Through Tunnel Mound (far right under sails)
+    // Navy-Blue & Forest-Green Crawl-Through Tunnel Mound
     const tunnelMound = this.buildCrawlTunnelMound(ctx);
-    tunnelMound.position.set(mainPlayX - 7.8, 0.25, mainPlayZ - 6.8);
+    tunnelMound.position.set(play1X - 7.8, 0.31, play1Z - 8.0);
     tunnelMound.rotation.y = -0.35;
     group.add(tunnelMound);
 
-    // Smaller yellow-and-green toddler crawl dome behind the hero climbing mound
+    // Smaller yellow-and-green toddler crawl dome
     const miniDome = new THREE.Group();
-    miniDome.position.set(mainPlayX + 1.4, 0.25, mainPlayZ + 3.2);
-    this.addCylinder(ctx, miniDome, 0.82, 1.15, 0.78, mats.schoolBusYellow, 0, 0.39, 0, 14);
-    this.addCylinder(ctx, miniDome, 0.46, 0.46, 0.9, mats.trioDarkGranite, 0.65, 0.34, 0, 10, false);
+    miniDome.position.set(play1X + 2.8, 0.31, play1Z + 4.2);
+    this.addCylinder(ctx, miniDome, 0.85, 1.18, 0.78, mats.schoolBusYellow, 0, 0.39, 0, 14);
+    this.addCylinder(ctx, miniDome, 0.48, 0.48, 0.92, mats.trioDarkGranite, 0.66, 0.34, 0, 10, false);
     group.add(miniDome);
 
-    // Modern glass-and-steel park kiosk visible behind the play hills
-    const kiosk = this.buildParkKiosk(ctx);
-    kiosk.position.set(mainPlayX - 0.8, 0.22, mainPlayZ + 8.6);
-    kiosk.rotation.y = -0.26;
-    group.add(kiosk);
+    // Triple-cluster layered mint & slate-teal triangular tensile canopies over Playground 1
+    group.add(this.buildStarburstCanopy(ctx, play1X + 4.4, play1Z - 4.8, 8.2, 6, 5.5, 4.0, 0.22));
+    group.add(this.buildStarburstCanopy(ctx, play1X - 2.8, play1Z - 0.6, 8.6, 6, 5.7, 4.1, 0.68));
+    group.add(this.buildStarburstCanopy(ctx, play1X - 7.4, play1Z - 8.2, 7.2, 6, 5.2, 3.85, 0.44));
 
-    // Main triple-cluster layered mint & slate-teal triangular tensile canopies (Photo 1!)
-    group.add(this.buildStarburstCanopy(ctx, mainPlayX + 3.4, mainPlayZ - 4.2, 7.2, 6, 5.3, 3.85, 0.18));
-    group.add(this.buildStarburstCanopy(ctx, mainPlayX - 3.6, mainPlayZ - 0.6, 7.8, 6, 5.5, 3.95, 0.65));
-    group.add(this.buildStarburstCanopy(ctx, mainPlayX - 7.6, mainPlayZ - 6.6, 6.4, 6, 5.1, 3.75, 0.42));
-
-    // Secondary South Playground Pad
-    const secPlayX = -6.8;
-    const secPlayZ = 14.2;
-    const secPad = this.addCylinder(ctx, group, 9.6, 9.8, 0.06, mats.parkEpdmGreen, secPlayX, 0.22, secPlayZ, 26, false);
-    secPad.scale.set(1.18, 1, 0.86);
+    // 3b. Playground 2 (West-Central Sector facing Al Gurg Pink Tower along Street 33)
+    const play2X = -18.5;
+    const play2Z = 3.0;
+    const secPad = this.addCylinder(ctx, group, 11.0, 11.2, 0.055, mats.parkEpdmGreen, play2X, 0.275, play2Z, 28, false);
+    secPad.scale.set(1.18, 1, 0.88);
+    secPad.rotation.y = 0.34;
     for (const [ox, oz, sc] of [
-      [-4.2, 0.4, 1.0],
-      [4.4, 1.2, 1.12],
+      [-4.6, -0.6, 1.05],
+      [4.6, 1.4, 1.16],
     ] as [number, number, number][]) {
-      this.addCylinder(ctx, group, 3.4 * sc, 3.4 * sc, 0.064, mats.alNoorWhiteCladding, secPlayX + ox, 0.225, secPlayZ + oz, 22, false);
-      this.addCylinder(ctx, group, 3.15 * sc, 3.15 * sc, 0.068, mats.parkEpdmNavy, secPlayX + ox, 0.228, secPlayZ + oz, 22, false);
-      this.addCylinder(ctx, group, 1.85 * sc, 1.85 * sc, 0.072, mats.coneOrange, secPlayX + ox, 0.231, secPlayZ + oz, 20, false);
-      this.addCylinder(ctx, group, 0.85 * sc, 0.85 * sc, 0.076, mats.schoolBusYellow, secPlayX + ox, 0.234, secPlayZ + oz, 16, false);
+      this.addCylinder(ctx, group, 3.6 * sc, 3.6 * sc, 0.06, mats.alNoorWhiteCladding, play2X + ox, 0.28, play2Z + oz, 22, false);
+      this.addCylinder(ctx, group, 3.35 * sc, 3.35 * sc, 0.064, mats.parkEpdmNavy, play2X + ox, 0.283, play2Z + oz, 22, false);
+      this.addCylinder(ctx, group, 1.95 * sc, 1.95 * sc, 0.068, mats.coneOrange, play2X + ox, 0.286, play2Z + oz, 20, false);
+      this.addCylinder(ctx, group, 0.92 * sc, 0.92 * sc, 0.072, mats.schoolBusYellow, play2X + ox, 0.289, play2Z + oz, 16, false);
     }
-    const tunnel = this.addCylinder(ctx, group, 0.62, 0.62, 3.2, mats.parkTealSteel, secPlayX - 3.2, 0.82, secPlayZ + 0.5, 12);
+    const tunnel = this.addCylinder(ctx, group, 0.64, 0.64, 3.4, mats.parkTealSteel, play2X - 3.6, 0.92, play2Z - 0.2, 12);
     tunnel.rotation.z = Math.PI / 2;
-    tunnel.rotation.y = 0.25;
+    tunnel.rotation.y = 0.28;
 
-    group.add(this.buildStarburstCanopy(ctx, secPlayX + 0.6, secPlayZ - 0.6, 8.2, 6, 5.1, 3.65, 0.12));
+    // Dual-cluster mint/slate tensile canopies over Playground 2
+    group.add(this.buildStarburstCanopy(ctx, play2X - 2.0, play2Z - 1.2, 8.6, 6, 5.4, 3.9, 0.14));
+    group.add(this.buildStarburstCanopy(ctx, play2X + 5.2, play2Z + 2.0, 7.2, 6, 5.1, 3.7, 0.56));
 
-    // Connecting tiled crosswalk bridge between playgrounds
-    this.addBox(ctx, group, 4.2, 0.06, 6.2, mats.parkGreyPaver, -6.2, 0.225, 2.6, false);
+    // Crisp grey stone-paver promenade crosswalk linking Playground 1, Playground 2 & Sports Courts
+    const midWalk = this.addBox(ctx, group, 4.6, 0.04, 15.0, mats.parkGreyPaver, -12.0, 0.28, -11.5, false, -0.35);
+    midWalk.receiveShadow = true;
 
-    // 3b. Iconic Teal "حدائق دبي / DUBAI PUBLIC PARKS" Sign Monolith + Bin + Mature Date Palm (NE promenade gateway)
+    // 3c. Iconic Teal "حدائق دبي / DUBAI PUBLIC PARKS" Sign Monolith + Bin + Mature Date Palm on Street 24 promenade
     const parksMonolith = this.buildDubaiPublicParksMonolith(ctx);
-    parksMonolith.position.set(6.5, 0.19, -21.9);
-    parksMonolith.rotation.y = Math.PI - 0.26;
+    parksMonolith.position.set(11.8, 0.245, -52.2);
+    parksMonolith.rotation.y = Math.PI - 0.58;
     group.add(parksMonolith);
 
-    // 4. Tall Fenced Twin Multi-Sport Courts & Outdoor Fitness Zone
+    // 4. Full-Size Tall Fenced Twin Multi-Sport Courts & Outdoor Fitness Strip (NE Sector along Street 24 / Dar Al Sahil)
     const courtsGroup = new THREE.Group();
-    courtsGroup.position.set(10.2, 0, -0.4);
-    courtsGroup.rotation.y = -0.26;
+    courtsGroup.position.set(22.2, 0, -16.8);
+    courtsGroup.rotation.y = 0.94; // Local +Z runs parallel to Street 24 (NW -> SE); Local +X faces NE toward Street 24
 
-    const courtW = 13.0;
-    const courtD = 27.6;
-    this.addBox(ctx, courtsGroup, courtW, 0.08, courtD, mats.parkCourtAcrylic, 0, 0.22, 0, false);
+    const courtW = 15.4;
+    const courtD = 35.0;
+    this.addBox(ctx, courtsGroup, courtW, 0.06, courtD, mats.parkCourtAcrylic, 0, 0.275, 0, false);
 
-    // North Court (Volleyball / Badminton)
-    const cw = courtW - 2.0;
-    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.265, -12.4, false);
-    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.265, -1.4, false);
-    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.265, -6.9, false);
-    this.addBox(ctx, courtsGroup, 0.12, 0.02, 11.0, mats.roadMarkingWhite, -cw / 2, 0.265, -6.9, false);
-    this.addBox(ctx, courtsGroup, 0.12, 0.02, 11.0, mats.roadMarkingWhite, cw / 2, 0.265, -6.9, false);
-    this.addCylinder(ctx, courtsGroup, 0.06, 0.06, 2.45, mats.alNoorWhiteCladding, -cw / 2 + 0.5, 1.45, -6.9, 8);
-    this.addCylinder(ctx, courtsGroup, 0.06, 0.06, 2.45, mats.alNoorWhiteCladding, cw / 2 - 0.5, 1.45, -6.9, 8);
-    this.addBox(ctx, courtsGroup, cw - 1.1, 0.85, 0.05, mats.alNoorWhiteCladding, 0, 2.15, -6.9, false);
+    // NW Half-Court (Volleyball / Multi-Sport / Badminton)
+    const cw = courtW - 2.2;
+    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.31, -15.8, false);
+    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.31, -1.6, false);
+    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.31, -8.7, false);
+    this.addBox(ctx, courtsGroup, 0.12, 0.02, 14.2, mats.roadMarkingWhite, -cw / 2, 0.31, -8.7, false);
+    this.addBox(ctx, courtsGroup, 0.12, 0.02, 14.2, mats.roadMarkingWhite, cw / 2, 0.31, -8.7, false);
+    this.addCylinder(ctx, courtsGroup, 0.065, 0.065, 2.55, mats.alNoorWhiteCladding, -cw / 2 + 0.55, 1.55, -8.7, 8);
+    this.addCylinder(ctx, courtsGroup, 0.065, 0.065, 2.55, mats.alNoorWhiteCladding, cw / 2 - 0.55, 1.55, -8.7, 8);
+    this.addBox(ctx, courtsGroup, cw - 1.2, 0.88, 0.05, mats.alNoorWhiteCladding, 0, 2.25, -8.7, false);
 
-    // South Court (Basketball)
-    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.265, 1.4, false);
-    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.265, 12.6, false);
-    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.265, 7.0, false);
-    this.addBox(ctx, courtsGroup, 0.12, 0.02, 11.2, mats.roadMarkingWhite, -cw / 2, 0.265, 7.0, false);
-    this.addBox(ctx, courtsGroup, 0.12, 0.02, 11.2, mats.roadMarkingWhite, cw / 2, 0.265, 7.0, false);
-    const centerCircleGeo = ctx.geometries.trackUnique(new THREE.RingGeometry(1.55, 1.68, 24));
+    // SE Half-Court (Full Basketball Court)
+    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.31, 1.6, false);
+    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.31, 15.8, false);
+    this.addBox(ctx, courtsGroup, cw, 0.02, 0.12, mats.roadMarkingWhite, 0, 0.31, 8.7, false);
+    this.addBox(ctx, courtsGroup, 0.12, 0.02, 14.2, mats.roadMarkingWhite, -cw / 2, 0.31, 8.7, false);
+    this.addBox(ctx, courtsGroup, 0.12, 0.02, 14.2, mats.roadMarkingWhite, cw / 2, 0.31, 8.7, false);
+    const centerCircleGeo = ctx.geometries.trackUnique(new THREE.RingGeometry(1.75, 1.88, 28));
     const centerCircle = new THREE.Mesh(centerCircleGeo, mats.roadMarkingWhite);
     centerCircle.rotation.x = -Math.PI / 2;
-    centerCircle.position.set(0, 0.27, 7.0);
+    centerCircle.position.set(0, 0.316, 8.7);
     courtsGroup.add(centerCircle);
 
     const rimGeo = ctx.geometries.trackUnique(new THREE.TorusGeometry(0.24, 0.035, 8, 16));
-    const hoopNorth = this.buildBasketballHoop(ctx, rimGeo);
-    hoopNorth.position.set(0, 0.26, 1.8);
-    courtsGroup.add(hoopNorth);
-    const hoopSouth = this.buildBasketballHoop(ctx, rimGeo);
-    hoopSouth.position.set(0, 0.26, 12.2);
-    hoopSouth.rotation.y = Math.PI;
-    courtsGroup.add(hoopSouth);
+    const hoopNW = this.buildBasketballHoop(ctx, rimGeo);
+    hoopNW.position.set(0, 0.30, 2.1);
+    courtsGroup.add(hoopNW);
+    const hoopSE = this.buildBasketballHoop(ctx, rimGeo);
+    hoopSE.position.set(0, 0.30, 15.3);
+    hoopSE.rotation.y = Math.PI;
+    courtsGroup.add(hoopSE);
 
-    // Tall 5.2m teal-framed dark-green mesh sports enclosure + 6.8m corner floodlight poles
+    // Tall 5.2m teal-framed dark-green mesh sports enclosure + 6.9m corner floodlight poles
     const fenceH = 5.2;
     const fhw = courtW / 2 + 0.15;
     const fhd = courtD / 2 + 0.15;
-    this.addBox(ctx, courtsGroup, courtW + 0.3, fenceH, 0.06, mats.parkSportsFence, 0, 0.22 + fenceH / 2, -fhd, false);
-    this.addBox(ctx, courtsGroup, courtW + 0.3, fenceH, 0.06, mats.parkSportsFence, 0, 0.22 + fenceH / 2, fhd, false);
-    this.addBox(ctx, courtsGroup, 0.06, fenceH, courtD + 0.3, mats.parkSportsFence, -fhw, 0.22 + fenceH / 2, 0, false);
-    this.addBox(ctx, courtsGroup, 0.06, fenceH, courtD + 0.3, mats.parkSportsFence, fhw, 0.22 + fenceH / 2, 0, false);
-    this.addBox(ctx, courtsGroup, courtW + 0.2, fenceH, 0.06, mats.parkSportsFence, 0, 0.22 + fenceH / 2, -0.1, false);
+    this.addBox(ctx, courtsGroup, courtW + 0.3, fenceH, 0.06, mats.parkSportsFence, 0, 0.28 + fenceH / 2, -fhd, false);
+    this.addBox(ctx, courtsGroup, courtW + 0.3, fenceH, 0.06, mats.parkSportsFence, 0, 0.28 + fenceH / 2, fhd, false);
+    this.addBox(ctx, courtsGroup, 0.06, fenceH, courtD + 0.3, mats.parkSportsFence, -fhw, 0.28 + fenceH / 2, 0, false);
+    this.addBox(ctx, courtsGroup, 0.06, fenceH, courtD + 0.3, mats.parkSportsFence, fhw, 0.28 + fenceH / 2, 0, false);
+    this.addBox(ctx, courtsGroup, courtW + 0.2, fenceH, 0.06, mats.parkSportsFence, 0, 0.28 + fenceH / 2, 0.0, false);
 
     for (let fx = -fhw; fx <= fhw + 0.05; fx += fhw / 2) {
-      this.addCylinder(ctx, courtsGroup, 0.06, 0.06, fenceH + 0.15, mats.parkTealSteel, fx, 0.22 + fenceH / 2, -fhd, 6, false);
-      this.addCylinder(ctx, courtsGroup, 0.06, 0.06, fenceH + 0.15, mats.parkTealSteel, fx, 0.22 + fenceH / 2, fhd, 6, false);
+      this.addCylinder(ctx, courtsGroup, 0.065, 0.065, fenceH + 0.15, mats.parkTealSteel, fx, 0.28 + fenceH / 2, -fhd, 6, false);
+      this.addCylinder(ctx, courtsGroup, 0.065, 0.065, fenceH + 0.15, mats.parkTealSteel, fx, 0.28 + fenceH / 2, fhd, 6, false);
     }
-    for (let fz = -fhd; fz <= fhd + 0.05; fz += 3.8) {
-      this.addCylinder(ctx, courtsGroup, 0.06, 0.06, fenceH + 0.15, mats.parkTealSteel, -fhw, 0.22 + fenceH / 2, fz, 6, false);
-      this.addCylinder(ctx, courtsGroup, 0.06, 0.06, fenceH + 0.15, mats.parkTealSteel, fhw, 0.22 + fenceH / 2, fz, 6, false);
+    for (let fz = -fhd; fz <= fhd + 0.05; fz += 4.35) {
+      this.addCylinder(ctx, courtsGroup, 0.065, 0.065, fenceH + 0.15, mats.parkTealSteel, -fhw, 0.28 + fenceH / 2, fz, 6, false);
+      this.addCylinder(ctx, courtsGroup, 0.065, 0.065, fenceH + 0.15, mats.parkTealSteel, fhw, 0.28 + fenceH / 2, fz, 6, false);
     }
     for (const [cx, cz] of [[-fhw, -fhd], [fhw, -fhd], [-fhw, fhd], [fhw, fhd]]) {
-      this.addCylinder(ctx, courtsGroup, 0.085, 0.11, 6.8, mats.parkTealSteel, cx, 3.62, cz, 8);
-      this.addBox(ctx, courtsGroup, 0.52, 0.2, 0.26, mats.lampEmissive, cx, 6.95, cz, false);
+      this.addCylinder(ctx, courtsGroup, 0.09, 0.115, 6.9, mats.parkTealSteel, cx, 3.72, cz, 8);
+      this.addBox(ctx, courtsGroup, 0.56, 0.22, 0.28, mats.lampEmissive, cx, 7.08, cz, false);
     }
-    this.addBox(ctx, courtsGroup, courtW + 0.4, 0.1, 0.1, mats.parkTealSteel, 0, 0.22 + fenceH, -fhd, false);
-    this.addBox(ctx, courtsGroup, courtW + 0.4, 0.1, 0.1, mats.parkTealSteel, 0, 0.22 + fenceH, fhd, false);
-    this.addBox(ctx, courtsGroup, 0.1, 0.1, courtD + 0.4, mats.parkTealSteel, -fhw, 0.22 + fenceH, 0, false);
-    this.addBox(ctx, courtsGroup, 0.1, 0.1, courtD + 0.4, mats.parkTealSteel, fhw, 0.22 + fenceH, 0, false);
+    this.addBox(ctx, courtsGroup, courtW + 0.4, 0.1, 0.1, mats.parkTealSteel, 0, 0.28 + fenceH, -fhd, false);
+    this.addBox(ctx, courtsGroup, courtW + 0.4, 0.1, 0.1, mats.parkTealSteel, 0, 0.28 + fenceH, fhd, false);
+    this.addBox(ctx, courtsGroup, 0.1, 0.1, courtD + 0.4, mats.parkTealSteel, -fhw, 0.28 + fenceH, 0, false);
+    this.addBox(ctx, courtsGroup, 0.1, 0.1, courtD + 0.4, mats.parkTealSteel, fhw, 0.28 + fenceH, 0, false);
 
-    // Outdoor fitness / calisthenics pad
-    this.addBox(ctx, courtsGroup, courtW + 0.4, 0.07, 6.2, mats.parkTurquoiseTrack, 0, 0.22, -fhd - 3.3, false);
-    for (const fx of [-4.2, -1.0, 2.2, 5.0]) {
-      this.addCylinder(ctx, courtsGroup, 0.06, 0.06, 2.1, mats.barrierRed, fx, 1.25, -fhd - 3.3, 8, false);
-      this.addBox(ctx, courtsGroup, 1.1, 0.08, 0.08, mats.darkSteel, fx + 0.5, 2.25, -fhd - 3.3, false);
-      this.addCylinder(ctx, courtsGroup, 0.06, 0.06, 2.1, mats.barrierRed, fx + 1.0, 1.25, -fhd - 3.3, 8, false);
+    // Turquoise outdoor fitness & calisthenics zone along the Street 24 flank (+X side of courts)
+    this.addBox(ctx, courtsGroup, 3.8, 0.065, 14.0, mats.parkTurquoiseTrack, fhw + 2.1, 0.28, -8.5, false);
+    for (const fz of [-13.2, -10.2, -7.2, -4.2]) {
+      this.addCylinder(ctx, courtsGroup, 0.055, 0.055, 2.15, mats.barrierRed, fhw + 2.1, 1.32, fz - 0.5, 8, false);
+      this.addBox(ctx, courtsGroup, 0.08, 0.08, 1.1, mats.darkSteel, fhw + 2.1, 2.34, fz, false);
+      this.addCylinder(ctx, courtsGroup, 0.055, 0.055, 2.15, mats.barrierRed, fhw + 2.1, 1.32, fz + 0.5, 8, false);
     }
 
     group.add(courtsGroup);
 
-    // 5. Precast Concrete DEWA Park Substation (PK 5364, IMG_155706 & IMG_155709) + 33 St jersey barriers
+    // 5. Modern Crisp-White Single-Story Restroom & Service Pavilion + Twin Utility Pillars (SW Street 33 frontage)
+    const restroom = this.buildRestroomPavilion(ctx);
+    restroom.position.set(-29.8, 0.27, 23.8);
+    restroom.rotation.y = -0.34;
+    group.add(restroom);
+
+    // Two tan/beige concrete utility/meter pillars just north-west of the restroom pavilion along Street 33
+    const pillar1 = new THREE.Group();
+    pillar1.position.set(-37.8, 0.245, 11.5);
+    pillar1.rotation.y = -0.34;
+    this.addBox(ctx, pillar1, 0.92, 2.35, 1.55, mats.damasIvoryStucco, 0, 1.18, 0);
+    this.addBox(ctx, pillar1, 0.08, 1.25, 0.88, mats.trioAluminum, -0.46, 1.35, 0, false);
+    group.add(pillar1);
+
+    const pillar2 = new THREE.Group();
+    pillar2.position.set(-35.4, 0.245, 16.5);
+    pillar2.rotation.y = -0.34;
+    this.addBox(ctx, pillar2, 0.72, 1.95, 0.96, mats.damasIvoryStucco, 0, 0.98, 0);
+    this.addBox(ctx, pillar2, 0.08, 0.95, 0.52, mats.trioAluminum, -0.36, 1.15, 0, false);
+    group.add(pillar2);
+
+    // Modern sculptural white concrete park benches along the south diagonal plaza & promenade
+    for (const [bx, bz, brot] of [
+      [-12.5, 29.5, 0.52],
+      [-5.8, 25.0, -0.52],
+      [2.5, 20.0, 0.52],
+      [8.5, 12.5, -0.95],
+      [-17.0, 34.0, 0.05],
+      [16.0, -35.5, -0.58],
+    ] as [number, number, number][]) {
+      const bench = this.buildModernWhiteBench(ctx);
+      bench.position.set(bx, 0.28, bz);
+      bench.rotation.y = brot;
+      group.add(bench);
+    }
+
+    // 6. Precast Concrete DEWA Park Substation (PK 5364) tucked cleanly at the NW corner outside the track hairpin
     const pk5364 = new THREE.Group();
     pk5364.name = 'ParkDewaSubstation_PK5364';
-    pk5364.position.set(-22.2, 0.16, -26.8);
-    pk5364.rotation.y = -0.26;
-    // Plinth, recessed precast concrete body, corner pilasters & overhanging roof slab
-    this.addBox(ctx, pk5364, 5.9, 0.24, 4.7, mats.alNoorSlateBand, 0, 0.12, 0);
-    this.addBox(ctx, pk5364, 5.4, 3.05, 4.2, mats.compoundWallConcrete, 0, 1.72, 0);
-    for (const px of [-2.55, -0.85, 0.85, 2.55]) {
-      this.addBox(ctx, pk5364, 0.34, 3.05, 4.34, mats.damasIvoryStucco, px, 1.72, 0, false);
+    pk5364.position.set(-9.6, 0.245, -62.2);
+    pk5364.rotation.y = -0.34;
+    this.addBox(ctx, pk5364, 4.7, 0.24, 5.9, mats.alNoorSlateBand, 0, 0.12, 0);
+    this.addBox(ctx, pk5364, 4.2, 3.05, 5.4, mats.compoundWallConcrete, 0, 1.72, 0);
+    for (const pz of [-2.55, -0.85, 0.85, 2.55]) {
+      this.addBox(ctx, pk5364, 4.34, 3.05, 0.34, mats.damasIvoryStucco, 0, 1.72, pz, false);
     }
-    this.addBox(ctx, pk5364, 5.85, 0.28, 4.65, mats.damasIvoryStucco, 0, 3.36, 0);
-    this.addBox(ctx, pk5364, 5.3, 0.1, 4.1, mats.rooftopConcrete, 0, 3.52, 0, false);
-    // Twin raised precast concrete transformer roof hatches (visible from balcony in IMG_155706 & IMG_155709)
-    for (const hx of [-1.35, 1.35]) {
-      this.addBox(ctx, pk5364, 1.85, 0.26, 2.6, mats.compoundWallConcrete, hx, 3.66, 0, false);
-      this.addBox(ctx, pk5364, 1.98, 0.08, 2.74, mats.damasIvoryStucco, hx, 3.82, 0, false);
+    this.addBox(ctx, pk5364, 4.65, 0.28, 5.85, mats.damasIvoryStucco, 0, 3.36, 0);
+    this.addBox(ctx, pk5364, 4.1, 0.1, 5.3, mats.rooftopConcrete, 0, 3.52, 0, false);
+    for (const hz of [-1.35, 1.35]) {
+      this.addBox(ctx, pk5364, 2.6, 0.26, 1.85, mats.compoundWallConcrete, 0, 3.66, hz, false);
+      this.addBox(ctx, pk5364, 2.74, 0.08, 1.98, mats.damasIvoryStucco, 0, 3.82, hz, false);
     }
-    for (const lx of [-1.65, 0, 1.65]) {
-      this.addBox(ctx, pk5364, 1.18, 1.72, 0.14, mats.louverDoor, lx, 1.42, 2.12, false);
-      this.addBox(ctx, pk5364, 1.18, 1.72, 0.14, mats.louverDoor, lx, 1.42, -2.12, false);
+    for (const lz of [-1.65, 0, 1.65]) {
+      this.addBox(ctx, pk5364, 0.14, 1.72, 1.18, mats.louverDoor, 2.12, 1.42, lz, false);
+      this.addBox(ctx, pk5364, 0.14, 1.72, 1.18, mats.louverDoor, -2.12, 1.42, lz, false);
     }
     group.add(pk5364);
 
-    for (let i = 0; i < 16; i++) {
-      const t = i / 15;
-      const bx = -25.2 - t * 6.8;
-      const bz = -34.0 + t * 62.0;
-      const b = ctx.furniture.createJerseyBarrier(i % 2 === 0);
-      b.position.set(bx, 0.14, bz);
-      b.rotation.y = 0.11;
-      group.add(b);
+    // Alternating Red & White Jersey barriers along the Street 33 outer edge
+    const barrierSegments: [[number, number], [number, number], number, number][] = [
+      [[-13.8, -64.0], [-48.2, 29.0], 24, -0.35],
+      [[-48.6, 31.5], [-49.2, 44.5], 5, -0.04],
+    ];
+    let bIdx = 0;
+    for (const [p0, p1, count, rot] of barrierSegments) {
+      for (let i = 0; i < count; i++) {
+        const t = i / Math.max(1, count - 1);
+        const bx = p0[0] + (p1[0] - p0[0]) * t;
+        const bz = p0[1] + (p1[1] - p0[1]) * t;
+        const b = ctx.furniture.createJerseyBarrier(bIdx % 2 === 0);
+        b.position.set(bx, 0.22, bz);
+        b.rotation.y = rot;
+        group.add(b);
+        bIdx++;
+      }
     }
 
-    // 6. Slender staked saplings, mature Date Palms & modern park path lights
+    // 7. Mature Date Palms, Slender Staked Saplings & Modern Park Path Lights across the full park
+    for (const [px, pz, ph] of [
+      [14.2, -50.6, 8.2],  // Hero mature palm right beside the Dubai Public Parks monolith
+      [-1.0, -56.0, 6.8],  // NW corner palm
+      [-21.5, 34.5, 7.6],  // South entrance palm 1 (right of white restroom pavilion)
+      [-27.5, 38.2, 7.2],  // South entrance palm 2
+      [2.5, 31.5, 7.4],    // SE lawn garden palm
+      [39.5, -24.5, 7.0],  // NE corner palm near courts
+    ] as [number, number, number][]) {
+      const palm = this.buildParkPalm(ctx, ph);
+      palm.position.set(px, 0.26, pz);
+      group.add(palm);
+    }
+
     const stakedSaplingSpecs: [number, number, number][] = [
-      [-1.0, -26.5, 4.4],
-      [-5.6, -24.0, 4.1],
-      [2.6, -24.2, 3.9],
-      [11.6, -21.8, 4.0],
-      [-14.8, -26.8, 3.8],
-      [-19.5, -18.0, 4.0],
-      [-20.8, -4.0, 4.2],
-      [-21.5, 10.5, 3.9],
-      [-19.2, 23.5, 4.1],
-      [-8.5, 26.2, 4.0],
-      [3.5, 26.0, 3.9],
-      [22.0, -18.5, 3.8],
-      [-15.5, 2.8, 3.7],
-      [1.8, 1.5, 3.8],
+      [4.0, -49.5, 4.4],
+      [-4.2, -48.0, 4.1],
+      [20.2, -39.2, 4.0],
+      [34.0, -30.5, 3.9],
+      [-17.2, -39.0, 3.9],
+      [-23.5, -21.5, 4.1],
+      [-31.2, -4.5, 4.0],
+      [-35.0, 8.2, 3.8],
+      [-34.2, 18.8, 4.0],
+      [-26.5, 32.0, 4.2],
+      [-10.2, 34.8, 4.1],
+      [3.8, 36.0, 3.9],
+      [15.5, 19.5, 4.0],
+      [26.5, 4.5, 3.9],
+      [40.2, -13.5, 3.8],
+      [-3.5, -6.5, 3.9],
+      [6.2, 6.5, 4.1],
+      [-10.5, 16.5, 4.0],
     ];
     stakedSaplingSpecs.forEach(([tx, tz, sh], idx) => {
       const sapling = this.buildStakedSapling(ctx, sh);
-      sapling.position.set(tx, 0.2, tz);
+      sapling.position.set(tx, 0.26, tz);
       sapling.rotation.y = idx * 1.1;
       group.add(sapling);
     });
 
-    // Mature Date Palms (hero tall palm right beside the Dubai Public Parks monolith + companion palm)
-    for (const [px, pz, ph] of [
-      [8.9, -21.5, 7.8],
-      [-12.2, -28.6, 6.4],
-    ] as [number, number, number][]) {
-      const palm = this.buildParkPalm(ctx, ph);
-      palm.position.set(px, 0.2, pz);
-      group.add(palm);
-    }
-
     for (const [lx, lz, rot] of [
-      [-19.0, -12.0, 0],
-      [-20.5, 14.0, 0],
-      [-4.0, 26.8, -Math.PI / 2],
-      [15.0, -21.0, Math.PI / 2],
+      [-17.5, -40.5, 0.34],
+      [-28.0, -12.0, 0.34],
+      [-37.5, 14.0, 0.34],
+      [-35.0, 37.5, -Math.PI / 2],
+      [-8.0, 37.5, -Math.PI / 2],
+      [14.0, 26.0, 2.2],
+      [34.0, -3.0, 2.2],
+      [22.0, -40.5, -0.58],
     ] as [number, number, number][]) {
       const l = this.buildParkPathLight(ctx);
-      l.position.set(lx, 0.2, lz);
+      l.position.set(lx, 0.26, lz);
       l.rotation.y = rot;
       group.add(l);
     }

@@ -43,13 +43,13 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
   },
   // Street 24 promenade looking south into Al Nahda Community Park
   park_promenade: {
-    position: { x: 76, y: 4.2, z: -38 },
-    target: { x: 46, y: 4.5, z: 14 },
+    position: { x: 84, y: 4.0, z: -48 },
+    target: { x: 52, y: 3.5, z: -4 },
   },
   // Elevated balcony view across Al Nahda Community Park toward Al Noor 2 & Dar Al Sahil
   east_construction: {
-    position: { x: 6, y: 28, z: 42 },
-    target: { x: 112, y: 10, z: -48 },
+    position: { x: -4, y: 28, z: 22 },
+    target: { x: 86, y: 8, z: -26 },
   },
   // Street 35 curving south between Al Nahda Park / Mosque and Dubai Carmel School
   street_35: {
@@ -121,7 +121,7 @@ export const OSM_BUILDING_PLOT_OVERRIDES: Readonly<Record<string, OsmBuildingPlo
 
   // ==================== AL NAHDA COMMUNITY PARK + MOSQUE + PALM VALLEY BLOCK ====================
   // Bounded by Street 33 (118346169), Street 24 (118346170), Street 35 (118346174), Street 26 (118142811).
-  al_nahda_community_park: { x: 44.0, z: 12.0, rotationY: -0.35 },
+  al_nahda_community_park: { x: 52.0, z: 8.0, rotationY: 0 },
   al_nahda_mosque_canopy: { x: 42.0, z: 88.0, rotationY: 0.03 },
   palm_valley_pavilion: { x: 9.0, z: 88.0, rotationY: -1.54 },
 
