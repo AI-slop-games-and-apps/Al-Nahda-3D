@@ -58,10 +58,22 @@ export function buildDubaiSetbackForecourts(
     plotGroup.position.set(meta.position.x, 0, meta.position.z);
     plotGroup.rotation.y = meta.rotationY;
 
-    const brickPad = new THREE.Mesh(
-      ctx.geometries.box(apronW, slabThickness, apronD),
-      mats.brickSidewalk,
-    );
+    const brickGeo = ctx.geometries.trackUnique(new THREE.BoxGeometry(apronW, slabThickness, apronD));
+    const bPos = brickGeo.getAttribute('position');
+    const bNorm = brickGeo.getAttribute('normal');
+    const bUv = brickGeo.getAttribute('uv');
+    if (bPos && bNorm && bUv) {
+      for (let i = 0; i < bPos.count; i++) {
+        if (Math.abs(bNorm.getY(i)) > 0.5) {
+          bUv.setXY(i, (bPos.getX(i) + apronW * 0.5) / 3.0, (bPos.getZ(i) + apronD * 0.5) / 33.0);
+        } else {
+          bUv.setXY(i, (bPos.getX(i) + bPos.getZ(i)) / 3.0, (bPos.getY(i) + slabThickness * 0.5) / 2.2);
+        }
+      }
+      bUv.needsUpdate = true;
+    }
+
+    const brickPad = new THREE.Mesh(brickGeo, mats.brickSidewalk);
     brickPad.position.set(0, slabCenterY, 0);
     brickPad.receiveShadow = true;
     brickPad.castShadow = false;
@@ -91,8 +103,13 @@ export function buildDubaiSetbackForecourts(
     }
 
     // Add paved asphalt setback parking bay + white stall markings along the wider side setback
-    // of mid/large towers (sits cleanly beneath any adjacent asphalt road!)
-    if (meta.bounds.x >= 16 && meta.bounds.z >= 14) {
+    // of mid/large towers ONLY when there is generous setback clearance from adjacent roads
+    if (
+      meta.bounds.x >= 16 &&
+      meta.bounds.z >= 14 &&
+      roadClear >= 7.5 &&
+      meta.id !== 'street24_twin_podium_towers'
+    ) {
       const bayW = Math.min(20, meta.bounds.x * 0.72);
       const bayD = 5.4;
       const bayOffsetZ = meta.bounds.z * 0.5 + 3.4;

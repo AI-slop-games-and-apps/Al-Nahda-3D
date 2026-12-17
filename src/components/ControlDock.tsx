@@ -65,16 +65,38 @@ export function ControlDock({
       }`}
       data-testid="control-dock"
     >
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? 'Show camera and lighting controls' : 'Hide camera and lighting controls'}
-        className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-      >
-        {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        <span>{collapsed ? 'Show Controls' : 'Hide Controls'}</span>
-      </button>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Show camera and lighting controls' : 'Hide camera and lighting controls'}
+          className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        >
+          {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <span>{collapsed ? 'Show Controls' : 'Hide Controls'}</span>
+        </button>
+        {collapsed && walkMode && (
+          <button
+            type="button"
+            onClick={onToggleWalkMode}
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-semibold text-amber-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          >
+            <Footprints className="w-3.5 h-3.5" />
+            <span>Exit Walk</span>
+          </button>
+        )}
+        {collapsed && driveMode && (
+          <button
+            type="button"
+            onClick={onToggleDriveMode}
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-xs font-semibold text-cyan-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            <span>Exit Drive</span>
+          </button>
+        )}
+      </div>
 
       {!collapsed && (
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
@@ -188,7 +210,16 @@ export function ControlDock({
             }`}
           >
             {walkMode ? <Footprints className="w-3.5 h-3.5" /> : <Orbit className="w-3.5 h-3.5" />}
-            <span>{walkMode ? 'Walking (WASD)' : 'Walk Street'}</span>
+            <span>
+              {walkMode ? (
+                <>
+                  <span className="lg:hidden">Walking</span>
+                  <span className="hidden lg:inline">Walking (WASD)</span>
+                </>
+              ) : (
+                'Walk Street'
+              )}
+            </span>
           </button>
 
           {/* Third-Person Car Driving Mode Toggle */}
@@ -208,7 +239,16 @@ export function ControlDock({
             }`}
           >
             <Gauge className="w-3.5 h-3.5" />
-            <span>{driveMode ? 'Driving (WASD)' : 'Drive Car'}</span>
+            <span>
+              {driveMode ? (
+                <>
+                  <span className="lg:hidden">Driving</span>
+                  <span className="hidden lg:inline">Driving (WASD)</span>
+                </>
+              ) : (
+                'Drive Car'
+              )}
+            </span>
           </button>
 
           {/* Autonomous Neighborhood Traffic Toggle (OFF by default) */}

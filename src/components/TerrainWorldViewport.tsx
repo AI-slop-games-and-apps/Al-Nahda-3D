@@ -30,6 +30,8 @@ import {
 export interface TerrainWorldViewportHandle {
   flyToPreset: (presetId: string) => void;
   enterDriveMode: () => void;
+  setVirtualKey: (code: string, pressed: boolean) => void;
+  clearVirtualKeys: () => void;
 }
 
 interface TerrainWorldViewportProps {
@@ -149,6 +151,8 @@ export const TerrainWorldViewport = forwardRef<
     setRadiusRingVisible: (visible: boolean) => void;
     enterDriveMode: () => void;
     setDriveModeVisible: (visible: boolean) => void;
+    setVirtualKey: (code: string, pressed: boolean) => void;
+    clearVirtualKeys: () => void;
     setTrafficEnabled: (enabled: boolean) => void;
     setVehicleModelMode: (mode: VehicleModelMode) => void;
   } | null>(null);
@@ -161,6 +165,12 @@ export const TerrainWorldViewport = forwardRef<
       },
       enterDriveMode: () => {
         actionsRef.current?.enterDriveMode();
+      },
+      setVirtualKey: (code: string, pressed: boolean) => {
+        actionsRef.current?.setVirtualKey(code, pressed);
+      },
+      clearVirtualKeys: () => {
+        actionsRef.current?.clearVirtualKeys();
       },
     }),
     [],
@@ -474,6 +484,9 @@ export const TerrainWorldViewport = forwardRef<
     };
 
     const pressedKeys = new Set<string>();
+    const virtualKeys = new Set<string>();
+    const isKeyDown = (code: string) => pressedKeys.has(code) || virtualKeys.has(code);
+    const hasAnyDriveKey = () => pressedKeys.size > 0 || virtualKeys.size > 0;
     const driveKeys = new Set([
       'KeyW',
       'KeyA',
@@ -533,13 +546,13 @@ export const TerrainWorldViewport = forwardRef<
 
         if (driveModeRef.current) {
           const throttle =
-            (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0) -
-            (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown') ? 1 : 0);
+            (isKeyDown('KeyW') || isKeyDown('ArrowUp') ? 1 : 0) -
+            (isKeyDown('KeyS') || isKeyDown('ArrowDown') ? 1 : 0);
           const steer =
-            (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
-            (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
-          const boost = pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight');
-          const handbrake = pressedKeys.has('Space');
+            (isKeyDown('KeyD') || isKeyDown('ArrowRight') ? 1 : 0) -
+            (isKeyDown('KeyA') || isKeyDown('ArrowLeft') ? 1 : 0);
+          const boost = isKeyDown('ShiftLeft') || isKeyDown('ShiftRight');
+          const handbrake = isKeyDown('Space');
           const brakingNow = handbrake || throttle < -0.05;
 
           if (
@@ -573,7 +586,7 @@ export const TerrainWorldViewport = forwardRef<
             camera.position.z += (chase.position.z - camera.position.z) * camBlend;
             controls.target.set(chase.target.x, chase.target.y, chase.target.z);
 
-            if (pressedKeys.size > 0 || Math.abs(driveState.speed) > 0.03) {
+            if (hasAnyDriveKey() || Math.abs(driveState.speed) > 0.03) {
               renderDirty = true;
             }
           }
@@ -750,6 +763,7 @@ export const TerrainWorldViewport = forwardRef<
     };
     const onWindowBlur = () => {
       pressedKeys.clear();
+      virtualKeys.clear();
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -831,9 +845,28 @@ export const TerrainWorldViewport = forwardRef<
         camera.near = visible ? 0.35 : 2;
         camera.updateProjectionMatrix();
         if (!visible) {
+          virtualKeys.clear();
           driveState = { ...driveState, speed: 0, braking: false };
         }
         syncPlayerCar();
+        requestRender();
+      },
+      setVirtualKey: (code: string, pressed: boolean) => {
+        if (pressed) {
+          if (virtualKeys.has(code)) return;
+          const wasIdle = !hasAnyDriveKey() && !renderBusy;
+          virtualKeys.add(code);
+          if (wasIdle) lastFrameTime = performance.now();
+          requestRender();
+        } else {
+          if (!virtualKeys.has(code)) return;
+          virtualKeys.delete(code);
+          requestRender();
+        }
+      },
+      clearVirtualKeys: () => {
+        if (virtualKeys.size === 0) return;
+        virtualKeys.clear();
         requestRender();
       },
       setTrafficEnabled: (enabled: boolean) => {

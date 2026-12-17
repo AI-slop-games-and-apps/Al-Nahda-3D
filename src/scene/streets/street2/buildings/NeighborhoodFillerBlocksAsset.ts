@@ -4,6 +4,8 @@ import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
 import type { BaseMaterialPalette } from '../../../materials/BaseMaterialPalette';
 import { legacyToRealAngleY, legacyToRealXZ } from '../../../editor/alNahdaScaleTransform';
+import { buildGhantootTower } from './buildGhantootTower';
+import { buildAlDonaBuilding } from './buildAlDonaBuilding';
 
 export type FillerFootprintShape =
   | 'l_shape'
@@ -49,28 +51,28 @@ const LEGACY_FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
   // ================= SOUTH OF 26 ST — FRONT ROW BEHIND MOSQUE, PALM VALLEY & TRIO 2 =================
   {
     id: 'Al_Dona_Building',
-    label: 'Al Dona Building (Curved Terracotta Balcony & Arch Crown)',
+    label: 'Al Dona Building (Golden Marble Base, Curved Terracotta Balconies & Oculus Crown)',
     zone: 'south_row1',
     shape: 'stepped_t',
     x: 48,
     z: 95,
-    width: 20,
-    depth: 24,
-    height: 41,
+    width: 24,
+    depth: 42,
+    height: 46,
     rotationY: 0,
     tone: 'alabaster',
     facadeStyle: 'terracotta_niche',
   },
   {
     id: 'South_26St_Mosque_Block',
-    label: 'Ghantoot Tower (Royal-Blue Islamic Arch Behind Palm Valley)',
+    label: 'Ghantoot Tower (Emirati Barjeel & Royal-Blue Islamic Arch Behind Palm Valley)',
     zone: 'south_row1',
     shape: 'twin_slab',
     x: 21,
     z: 95,
-    width: 20,
-    depth: 24,
-    height: 42,
+    width: 26,
+    depth: 42,
+    height: 44.5,
     rotationY: 0,
     tone: 'sandstone',
     facadeStyle: 'royal_blue_arch',
@@ -232,6 +234,8 @@ const LEGACY_FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
 ];
 
 const OSM_FILLER_OVERRIDES: Readonly<Record<string, { x: number; z: number }>> = {
+  Al_Dona_Building: { x: 68.5, z: 151.0 },
+  South_26St_Mosque_Block: { x: 28.5, z: 152.0 },
   Saeed_Tower: { x: 129.9, z: 244.0 },
   Dar_Al_Barakah_Building: { x: 220.0, z: 248.0 },
   Block_28St_South: { x: 50.5, z: 252.0 },
@@ -452,125 +456,12 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
     const hd = d / 2;
 
     if (spec.facadeStyle === 'royal_blue_arch') {
-      this.addBox(ctx, group, w + 0.5, 4.4, d + 0.5, mats.kallosBrownStone, 0, 2.2, 0);
-      this.addBox(ctx, group, w, h - 4.4, d, mats.jawaherSandStucco, 0, 4.4 + (h - 4.4) / 2, 0);
-
-      const baseArchGeo = ctx.geometries.trackUnique(
-        new THREE.CylinderGeometry(2.6, 2.6, 0.4, 16, 1, false, Math.PI / 2, Math.PI),
-      );
-      for (const faceSign of [-1, 1]) {
-        const fz = faceSign * (hd + 0.08);
-        this.addBox(ctx, group, 5.2, 7.6, 0.36, mats.alNoorCobaltGlass, 0, 3.8, fz, false);
-        const baseArch = new THREE.Mesh(baseArchGeo, mats.alNoorCobaltGlass);
-        baseArch.rotation.x = Math.PI / 2;
-        baseArch.position.set(0, 7.6, fz);
-        group.add(baseArch);
-
-        for (let f = 0; f < 5; f++) {
-          const y = 9.2 + f * 3.0;
-          this.addBox(ctx, group, w + 0.3, 0.45, 0.36, mats.fillerSandstone, 0, y - 0.9, fz, false);
-          for (const cx of [-2.4, 0, 2.4]) {
-            this.addBox(ctx, group, 1.5, 1.85, 0.24, mats.alGurgWindowBrown, cx, y + 0.2, fz, false);
-          }
-          for (const bx of [-7.4, -5.0, 5.0, 7.4]) {
-            this.addBox(ctx, group, 1.75, 1.85, 0.24, mats.jawaherBlueGlass, bx, y + 0.2, fz, false);
-          }
-        }
-
-        for (let f = 0; f < 6; f++) {
-          const y = 24.2 + f * 2.9;
-          this.addBox(ctx, group, 5.8, 2.35, 0.28, mats.alNoorCobaltGlass, 0, y + 0.35, fz, false);
-          this.addBox(ctx, group, 3.4, 0.95, 0.85, mats.jawaherSandStucco, 0, y - 0.55, fz + faceSign * 0.28, false);
-          this.addBox(ctx, group, 0.55, 2.4, 0.36, mats.jawaherSandStucco, -1.9, y + 0.35, fz + faceSign * 0.06, false);
-          this.addBox(ctx, group, 0.55, 2.4, 0.36, mats.jawaherSandStucco, 1.9, y + 0.35, fz + faceSign * 0.06, false);
-          for (const bx of [-7.4, -4.8, 4.8, 7.4]) {
-            this.addBox(ctx, group, 1.9, 2.2, 0.26, mats.alNoorCobaltGlass, bx, y + 0.35, fz, false);
-            this.addBox(ctx, group, 2.2, 0.55, 0.48, mats.jawaherSandStucco, bx, y - 0.72, fz + faceSign * 0.12, false);
-          }
-        }
-      }
-
-      for (const sideSign of [-1, 1]) {
-        const fx = sideSign * (hw + 0.08);
-        for (let f = 0; f < 11; f++) {
-          const y = 6.5 + f * 3.1;
-          this.addBox(ctx, group, 0.32, 0.38, d + 0.3, mats.fillerSandstone, fx, y - 0.9, 0, false);
-          for (const bz of [-8.8, -5.2, -1.6, 2.0, 5.6, 9.0]) {
-            this.addBox(ctx, group, 0.22, 1.7, 2.1, mats.alGurgWindowBrown, fx, y + 0.2, bz, false);
-          }
-        }
-      }
-
-      this.addBox(ctx, group, w + 0.7, 1.2, d + 0.7, mats.jawaherSandStucco, 0, h + 0.6, 0);
-      this.addBox(ctx, group, 7.0, 2.0, d - 1.0, mats.jawaherSandStucco, 0, h + 2.0, 0);
-      this.addBox(ctx, group, 4.8, 1.2, 0.35, mats.alNoorCobaltGlass, 0, h + 1.9, -hd - 0.12, false);
-      for (const cx of [-hw + 1.3, hw - 1.3]) {
-        for (const cz of [-hd + 1.3, hd - 1.3]) {
-          this.addBox(ctx, group, 2.6, 2.2, 2.6, mats.jawaherSandStucco, cx, h + 2.1, cz);
-        }
-      }
+      buildGhantootTower(group, { width: w, depth: d, height: h }, ctx);
       return group;
     }
 
     if (spec.facadeStyle === 'terracotta_niche') {
-      this.addBox(ctx, group, w + 0.5, 4.4, d + 0.5, mats.kallosBrownStone, 0, 2.2, 0);
-      this.addBox(ctx, group, 4.8, 3.2, 0.35, mats.trioDarkGranite, 0, 1.6, -hd - 0.26, false);
-      this.addBox(ctx, group, w, h - 4.4, d, mats.damasIvoryStucco, 0, 4.4 + (h - 4.4) / 2, 0);
-
-      const fz = -hd - 0.08;
-      const curvedBalcGeo = ctx.geometries.trackUnique(
-        new THREE.CylinderGeometry(2.75, 2.75, 1.08, 18, 1, false, Math.PI / 2, Math.PI),
-      );
-      const curvedRailGeo = ctx.geometries.trackUnique(
-        new THREE.CylinderGeometry(2.82, 2.82, 0.22, 18, 1, false, Math.PI / 2, Math.PI),
-      );
-      for (let f = 0; f < 10; f++) {
-        const y = 6.0 + f * 3.05;
-        const balc = new THREE.Mesh(curvedBalcGeo, mats.kallosBrownStone);
-        balc.position.set(0, y - 0.55, fz + 1.15);
-        balc.castShadow = true;
-        group.add(balc);
-        const rail = new THREE.Mesh(curvedRailGeo, mats.darkSteel);
-        rail.position.set(0, y + 0.18, fz + 1.15);
-        group.add(rail);
-        this.addBox(ctx, group, 4.2, 1.9, 0.24, mats.alGurgWindowBrown, 0, y + 0.35, fz, false);
-
-        for (const bx of [-7.6, -4.8, 4.8, 7.6]) {
-          this.addBox(ctx, group, 1.75, 1.7, 0.24, mats.alGurgWindowBrown, bx, y + 0.3, fz, false);
-        }
-        this.addBox(ctx, group, w + 0.25, 0.28, 0.24, mats.damasIvoryStucco, 0, y - 1.1, fz, false);
-      }
-
-      this.addBox(ctx, group, 5.6, 6.2, 0.55, mats.kallosBrownStone, 0, h - 2.6, fz - 0.12, false);
-      this.addBox(ctx, group, 3.2, 5.0, 0.65, mats.trioBlueGlass, 0, h - 2.8, fz - 0.18, false);
-      const nicheTopArchGeo = ctx.geometries.trackUnique(
-        new THREE.CylinderGeometry(1.6, 1.6, 0.68, 16, 1, false, Math.PI / 2, Math.PI),
-      );
-      const nicheTopArch = new THREE.Mesh(nicheTopArchGeo, mats.trioBlueGlass);
-      nicheTopArch.rotation.x = Math.PI / 2;
-      nicheTopArch.position.set(0, h - 0.3, fz - 0.18);
-      group.add(nicheTopArch);
-
-      const archCrownGeo = ctx.geometries.trackUnique(
-        new THREE.CylinderGeometry(3.0, 3.0, 0.72, 18, 1, false, Math.PI / 2, Math.PI),
-      );
-      const archCrown = new THREE.Mesh(archCrownGeo, mats.kallosBrownStone);
-      archCrown.rotation.x = Math.PI / 2;
-      archCrown.position.set(0, h + 0.45, fz - 0.12);
-      group.add(archCrown);
-
-      for (const sideSign of [-1, 1]) {
-        const fx = sideSign * (hw + 0.08);
-        for (let f = 0; f < 11; f++) {
-          const y = 6.2 + f * 3.05;
-          for (const bz of [-8.4, -4.2, 0, 4.2, 8.4]) {
-            this.addBox(ctx, group, 0.22, 1.65, 2.2, mats.alGurgWindowBrown, fx, y + 0.2, bz, false);
-          }
-        }
-      }
-
-      this.addBox(ctx, group, w + 0.7, 1.1, d + 0.7, mats.damasIvoryStucco, 0, h + 0.55, 0);
-      this.addBox(ctx, group, 6.4, 1.8, 8.0, mats.damasIvoryStucco, 0, h + 1.8, 2.5);
+      buildAlDonaBuilding(group, { width: w, depth: d, height: h }, ctx);
       return group;
     }
 

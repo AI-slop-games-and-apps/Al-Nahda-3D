@@ -24,6 +24,8 @@ import {
   type TerrainWorldViewportHandle,
 } from './components/TerrainWorldViewport';
 import { TerrainControlDock } from './components/TerrainControlDock';
+import { TouchControlPad } from './components/TouchControlPad';
+import type { TouchKeyCode } from './components/touchControlState';
 import { SceneLoadingBadge } from './components/SceneLoadingBadge';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
 import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
@@ -384,7 +386,12 @@ export default function App() {
         setDriveMode(false);
         setEditMode(false);
         setSelectedAssetId(null);
+        if (window.innerWidth < 1024) {
+          setDockCollapsed(true);
+        }
         viewportRef.current?.enterWalkMode(activeStreet);
+      } else {
+        viewportRef.current?.clearVirtualKeys();
       }
       return next;
     });
@@ -397,15 +404,37 @@ export default function App() {
         setWalkMode(false);
         setEditMode(false);
         setSelectedAssetId(null);
+        if (window.innerWidth < 1024) {
+          setDockCollapsed(true);
+        }
         if (activeWorld.engineKind === 'urban_street_builder') {
           viewportRef.current?.enterDriveMode(activeStreet);
         } else {
           terrainViewportRef.current?.enterDriveMode();
         }
+      } else {
+        viewportRef.current?.clearVirtualKeys();
+        terrainViewportRef.current?.clearVirtualKeys();
       }
       return next;
     });
   }, [activeStreet, activeWorld.engineKind]);
+
+  const handleTouchKeyChange = useCallback(
+    (code: TouchKeyCode, pressed: boolean) => {
+      if (activeWorld.engineKind === 'urban_street_builder') {
+        viewportRef.current?.setVirtualKey(code, pressed);
+      } else {
+        terrainViewportRef.current?.setVirtualKey(code, pressed);
+      }
+    },
+    [activeWorld.engineKind],
+  );
+
+  const handleClearTouchKeys = useCallback(() => {
+    viewportRef.current?.clearVirtualKeys();
+    terrainViewportRef.current?.clearVirtualKeys();
+  }, []);
 
   const handleFocusAsset = useCallback((assetId: string) => {
     setSelectedAssetId(assetId);
@@ -1456,6 +1485,21 @@ export default function App() {
             </div>
           </div>
         )}
+
+      {/* On-Screen Multi-Touch Controls for Small & Touch Screens (Walk Street & Drive Car) */}
+      <TouchControlPad
+        mode={
+          driveMode
+            ? 'drive'
+            : walkMode && activeWorld.engineKind === 'urban_street_builder'
+              ? 'walk'
+              : null
+        }
+        hidden={editMode || activePanel !== 'none'}
+        dockCollapsed={dockCollapsed}
+        onKeyChange={handleTouchKeyChange}
+        onClearAll={handleClearTouchKeys}
+      />
 
       {/* Collapsible Bottom Control Dock (switches cleanly by active world engine) */}
       {activeWorld.engineKind === 'urban_street_builder' ? (

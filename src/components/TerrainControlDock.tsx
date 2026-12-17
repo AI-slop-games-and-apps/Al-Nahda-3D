@@ -49,16 +49,28 @@ export function TerrainControlDock({
       className="fixed bottom-4 left-3 right-3 z-20 flex flex-col items-center pointer-events-none"
       data-testid="terrain-control-dock"
     >
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? 'Show terrain and camera controls' : 'Hide terrain and camera controls'}
-        className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-      >
-        {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        <span>{collapsed ? 'Show Controls' : 'Hide Controls'}</span>
-      </button>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Show terrain and camera controls' : 'Hide terrain and camera controls'}
+          className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        >
+          {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <span>{collapsed ? 'Show Controls' : 'Hide Controls'}</span>
+        </button>
+        {collapsed && driveMode && (
+          <button
+            type="button"
+            onClick={onToggleDriveMode}
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-xs font-semibold text-cyan-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            <span>Exit Drive</span>
+          </button>
+        )}
+      </div>
 
       {!collapsed && (
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-2 max-w-full rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl">
@@ -204,7 +216,16 @@ export function TerrainControlDock({
             }`}
           >
             <Gauge className="w-3.5 h-3.5" />
-            <span>{driveMode ? 'Driving (WASD)' : 'Drive Car'}</span>
+            <span>
+              {driveMode ? (
+                <>
+                  <span className="lg:hidden">Driving</span>
+                  <span className="hidden lg:inline">Driving (WASD)</span>
+                </>
+              ) : (
+                'Drive Car'
+              )}
+            </span>
           </button>
 
           {/* Autonomous Kerala Left-Hand Traffic Toggle */}

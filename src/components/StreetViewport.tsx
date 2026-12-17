@@ -111,6 +111,8 @@ export interface StreetViewportHandle {
   focusRoadTarget: (target: SelectedRoadTarget) => void;
   enterWalkMode: (street: StreetGroupId) => void;
   enterDriveMode: (street: StreetGroupId) => void;
+  setVirtualKey: (code: string, pressed: boolean) => void;
+  clearVirtualKeys: () => void;
   exportAssetGlb: (assetId: string) => Promise<void>;
   exportFullStreetGlb: () => Promise<void>;
   exportGodotProjectZip: (onProgress?: (pct: number, label: string) => void) => Promise<void>;
@@ -418,6 +420,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       enterWalkMode: (street: StreetGroupId) => void;
       enterDriveMode: (street: StreetGroupId) => void;
       setDriveModeVisible: (visible: boolean) => void;
+      setVirtualKey: (code: string, pressed: boolean) => void;
+      clearVirtualKeys: () => void;
       setTrafficEnabled: (enabled: boolean) => void;
       setVehicleModelMode: (mode: VehicleModelMode) => void;
       setCharacterModelMode: (mode: CharacterModelMode) => void;
@@ -460,6 +464,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
         enterDriveMode: (street: StreetGroupId) => {
           sceneApiRef.current?.enterDriveMode(street);
+        },
+        setVirtualKey: (code: string, pressed: boolean) => {
+          sceneApiRef.current?.setVirtualKey(code, pressed);
+        },
+        clearVirtualKeys: () => {
+          sceneApiRef.current?.clearVirtualKeys();
         },
         exportAssetGlb: async (assetId: string) => {
           const meta = StreetRegistry.getAsset(assetId);
@@ -1464,6 +1474,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       let lastGizmoDragEnd = 0;
       let lastRoadSignature = '';
       const pressedKeys = new Set<string>();
+      const virtualKeys = new Set<string>();
+      const isKeyDown = (code: string) => pressedKeys.has(code) || virtualKeys.has(code);
+      const hasAnyNavKey = () => pressedKeys.size > 0 || virtualKeys.size > 0;
 
       function afterDraw(cb: () => void) {
         const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1672,13 +1685,13 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
         if (driveModeRef.current) {
           const throttle =
-            (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0) -
-            (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown') ? 1 : 0);
+            (isKeyDown('KeyW') || isKeyDown('ArrowUp') ? 1 : 0) -
+            (isKeyDown('KeyS') || isKeyDown('ArrowDown') ? 1 : 0);
           const steer =
-            (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
-            (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
-          const boost = pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight');
-          const handbrake = pressedKeys.has('Space');
+            (isKeyDown('KeyD') || isKeyDown('ArrowRight') ? 1 : 0) -
+            (isKeyDown('KeyA') || isKeyDown('ArrowLeft') ? 1 : 0);
+          const boost = isKeyDown('ShiftLeft') || isKeyDown('ShiftRight');
+          const handbrake = isKeyDown('Space');
           const brakingNow = handbrake || throttle < -0.05;
 
           if (
@@ -1717,18 +1730,18 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             camera.position.z += (chase.position.z - camera.position.z) * camBlend;
             controls.target.set(chase.target.x, chase.target.y, chase.target.z);
 
-            if (pressedKeys.size > 0 || Math.abs(driveState.speed) > 0.03) {
+            if (hasAnyNavKey() || Math.abs(driveState.speed) > 0.03) {
               keepAnimating = true;
             }
           }
         } else if (walkModeRef.current) {
           const fwdInput =
-            (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0) -
-            (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown') ? 1 : 0);
+            (isKeyDown('KeyW') || isKeyDown('ArrowUp') ? 1 : 0) -
+            (isKeyDown('KeyS') || isKeyDown('ArrowDown') ? 1 : 0);
           const rightInput =
-            (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
-            (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
-          const sprint = pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight');
+            (isKeyDown('KeyD') || isKeyDown('ArrowRight') ? 1 : 0) -
+            (isKeyDown('KeyA') || isKeyDown('ArrowLeft') ? 1 : 0);
+          const sprint = isKeyDown('ShiftLeft') || isKeyDown('ShiftRight');
           const curGroundY = sampleWalkableGroundY(charState.x, charState.z);
           const needsElevationSettle = Math.abs(charState.y - curGroundY) > 0.003;
 
@@ -1775,7 +1788,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             controls.target.set(charState.x, charState.y + 1.48, charState.z);
 
             if (
-              pressedKeys.size > 0 ||
+              hasAnyNavKey() ||
               charState.speed > 0.02 ||
               Math.abs(charState.y - landedGroundY) > 0.003
             ) {
@@ -2756,9 +2769,30 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         setDriveModeVisible: (visible: boolean) => {
           playerCarRoot.visible = visible;
           if (!visible) {
+            virtualKeys.clear();
             driveState = { ...driveState, speed: 0, braking: false };
           }
           syncPlayerCarLights(driveState.braking, isNightActive);
+          requestRender();
+        },
+        setVirtualKey: (code: string, pressed: boolean) => {
+          if (pressed) {
+            if (virtualKeys.has(code)) return;
+            const wasIdle = !hasAnyNavKey() && !renderBusy;
+            virtualKeys.add(code);
+            if (wasIdle) {
+              lastTickTime = performance.now();
+            }
+            requestRender();
+          } else {
+            if (!virtualKeys.has(code)) return;
+            virtualKeys.delete(code);
+            requestRender();
+          }
+        },
+        clearVirtualKeys: () => {
+          if (virtualKeys.size === 0) return;
+          virtualKeys.clear();
           requestRender();
         },
         setTrafficEnabled: (enabled: boolean) => {
@@ -3020,6 +3054,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const onWindowBlur = () => {
         pressedKeys.clear();
+        virtualKeys.clear();
       };
 
       window.addEventListener('keydown', onKeyDown);

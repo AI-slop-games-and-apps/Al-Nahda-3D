@@ -33,6 +33,7 @@ import { KallosStudioTowerBuilding } from './buildings/KallosStudioTowerBuilding
 import { DubaiCarmelSchoolBuilding } from './buildings/DubaiCarmelSchoolBuilding';
 import { AlNahdaMosqueCanopyBuilding } from './buildings/AlNahdaMosqueCanopyBuilding';
 import { Street35CornerTowerBuilding } from './buildings/Street35CornerTowerBuilding';
+import { Hassani4Building } from './buildings/Hassani4Building';
 import { AlNahdaCommunityParkAsset } from './buildings/AlNahdaCommunityParkAsset';
 import { NeighborhoodFillerBlocksAsset } from './buildings/NeighborhoodFillerBlocksAsset';
 import { SalmaTowerBuilding } from './buildings/SalmaTowerBuilding';
@@ -73,6 +74,7 @@ export class Street2Module extends BaseStreetModule {
     new DubaiCarmelSchoolBuilding(),
     new AlNahdaMosqueCanopyBuilding(),
     new Street35CornerTowerBuilding(),
+    new Hassani4Building(),
     new NeighborhoodFillerBlocksAsset(),
   ];
 

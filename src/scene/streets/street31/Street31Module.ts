@@ -107,12 +107,12 @@ export class Street31Module extends BaseStreetModule {
     {
       id: 'street31_north',
       street: 'street31',
-      label: '31 St North (P527 & Al Wasl P526)',
-      shortLabel: 'P527 & P526',
+      label: '31 St North (P526 & Andalusian P531)',
+      shortLabel: 'P526 & P531',
       description:
-        'Entering Street 31 south from Street 24 past Al Nahda Building (P527) arched Mashrabiya screens, porthole windows, Al Wasl P526 terracotta eaves & shade tree, toward Al Nahda Building (P531).',
-      position: { x: -49.5, y: 3.5, z: -74.0 },
-      target: { x: -53.5, y: 7.5, z: -26.0 },
+        'Entering Street 31 south past Mashrabiya Residence and Al Nahda Building (P526) with X-railed balconies, vertical & curved blue-green glass bays, and SS 5356 shade tree toward the 4-story terracotta-roofed Andalusian P531 residence.',
+      position: { x: -88.0, y: 4.5, z: -76.0 },
+      target: { x: -64.0, y: 7.5, z: -32.0 },
     },
     {
       id: 'street31_west',
@@ -121,28 +121,28 @@ export class Street31Module extends BaseStreetModule {
       shortLabel: 'West Side',
       description:
         'Looking across and south along the West side of Street 31 featuring the cool slate-blue chrome-ribbon tower, camel-tan Mohammad Omar Al Jabri Building, terracotta-stone Al Wadi Residence, apricot-peach curved-balcony building, and 5-story Novo Pharmacy corner.',
-      position: { x: -58.5, y: 3.8, z: -30.0 },
-      target: { x: -84.5, y: 10.5, z: 16.0 },
+      position: { x: -102.0, y: 5.0, z: -18.0 },
+      target: { x: -145.0, y: 12.0, z: 22.0 },
     },
     {
       id: 'street31_mid',
       street: 'street31',
-      label: '31 St Mid (P531 & Hassani 16)',
-      shortLabel: 'P531 & Hassani',
+      label: '31 St Mid (Bldg 7 Silver ACP & P557 Pink)',
+      shortLabel: 'Bldg 7 & P557',
       description:
-        'Looking south down Street 31 past Al Nahda Building (P531) vertical glass spine & parked SUVs, salmon-pink Hassani 16 blue-glass balconies, and Al Wasl P557 toward Star Residence ahead.',
-      position: { x: -62.2, y: 3.6, z: -24.0 },
-      target: { x: -63.0, y: 11.0, z: 32.0 },
+        'Looking along mid-Street 31 past Building 7 (14-story silver-grey ACP tower on warm brown striated granite podium) and the 5-story dusty rose-pink Building 9 (P557) with SS 11481 annex.',
+      position: { x: -115.0, y: 5.5, z: 6.0 },
+      target: { x: -88.0, y: 14.0, z: 38.0 },
     },
     {
       id: 'street31_south',
       street: 'street31',
-      label: '31 St South (P557, Ahmad N2 & Star Res.)',
-      shortLabel: 'P557 & Star Res',
+      label: '31 St South (P557 & Ahmad Building N2)',
+      shortLabel: 'P557 & Ahmad N2',
       description:
-        'Approaching the Street 31 / Street 26 T-junction past Al Wasl P557 (left), stepped cream-peach Ahmad Building N2, Novo Pharmacy corner (right), and Star Residence cream-and-terracotta pointed-arch landmark tower dead ahead.',
-      position: { x: -67.8, y: 3.6, z: 30.0 },
-      target: { x: -68.5, y: 13.0, z: 94.0 },
+        'Approaching the Street 31 / Street 26 intersection past Al Wasl P557 (Building 9), 14-story brutalist camel-sand Ahmad Building N2 (TO LET 050-4524764), and Novo Pharmacy Corner.',
+      position: { x: -116.0, y: 5.5, z: 68.0 },
+      target: { x: -94.0, y: 15.0, z: 98.0 },
     },
   ];
 

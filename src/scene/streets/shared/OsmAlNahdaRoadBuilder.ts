@@ -43,6 +43,7 @@ import {
   LOCAL_PARALLEL_RTA_PARKING_WAYS,
   OSM_SURFACE_PARKING_LOTS,
 } from './OsmRoadRtaMeta';
+import { OSM_BUILDING_FOOTPRINTS } from './OsmBuildingFootprints';
 import {
   OSM_CURB_WIDTH,
   SIDEWALK_WIDTH_BY_TIER,
@@ -83,6 +84,51 @@ function distSqToNearestArterial(px: number, pz: number): number {
     }
   }
   return best;
+}
+
+interface OsmBuildingObb {
+  readonly cx: number;
+  readonly cz: number;
+  readonly hw: number;
+  readonly hd: number;
+  readonly cos: number;
+  readonly sin: number;
+  readonly radiusSq: number;
+}
+
+const OSM_BUILDING_OBBS: readonly OsmBuildingObb[] = Object.values(OSM_BUILDING_FOOTPRINTS).map((spec) => {
+  const hw = spec.footprintW * 0.5;
+  const hd = spec.footprintD * 0.5;
+  const r = Math.hypot(hw, hd);
+  return {
+    cx: spec.x,
+    cz: spec.z,
+    hw,
+    hd,
+    cos: Math.cos(-spec.rotationY),
+    sin: Math.sin(-spec.rotationY),
+    radiusSq: r * r,
+  };
+});
+
+/**
+ * Returns true if `(wx, wz)` falls inside (or within `margin` meters of) any verified OSM building footprint.
+ * Prevents recessed parallel parking bays from pushing sidewalks & curbs inside roadside building plinths.
+ */
+function isPointInsideAnyOsmBuilding(wx: number, wz: number, margin = 0.2): boolean {
+  for (let i = 0; i < OSM_BUILDING_OBBS.length; i++) {
+    const b = OSM_BUILDING_OBBS[i];
+    const dx = wx - b.cx;
+    const dz = wz - b.cz;
+    const maxR = Math.sqrt(b.radiusSq) + margin;
+    if (dx * dx + dz * dz > maxR * maxR) continue;
+    const lx = dx * b.cos + dz * b.sin;
+    const lz = -dx * b.sin + dz * b.cos;
+    if (Math.abs(lx) <= b.hw + margin && Math.abs(lz) <= b.hd + margin) {
+      return true;
+    }
+  }
+  return false;
 }
 
 class DynamicMeshAccumulator {
@@ -635,7 +681,8 @@ export function buildOsmAlNahdaRoadNetwork(
       0,
       Math.max(walkW0, walkW1) / 3.0,
       0,
-      spanLen / 3.0,
+      // brickSidewalkMap has repeat (2, 22) -> 11:1 ratio, so divide V by 33.0 for true 18.8cm x 9.4cm Dubai pavers
+      spanLen / 33.0,
     );
     sidewalkAcc.addVerticalFace(
       wo0x,
@@ -814,8 +861,8 @@ export function buildOsmAlNahdaRoadNetwork(
         SURFACE_ELEVATION.SIDEWALK_Y,
         0,
         Math.max(sol.walkWidth1, sol.walkWidth2) / 3.0,
-        u0 * arcLen / 3.0,
-        u1 * arcLen / 3.0,
+        (u0 * arcLen) / 33.0,
+        (u1 * arcLen) / 33.0,
       );
     }
 
@@ -947,8 +994,8 @@ export function buildOsmAlNahdaRoadNetwork(
         SURFACE_ELEVATION.SIDEWALK_Y,
         0,
         Math.max(walkW0, walkW1) / 3.0,
-        u0 * arcLen / 3.0,
-        u1 * arcLen / 3.0,
+        (u0 * arcLen) / 33.0,
+        (u1 * arcLen) / 33.0,
       );
       sidewalkAcc.addVerticalFace(
         wx0,
@@ -1146,12 +1193,16 @@ export function buildOsmAlNahdaRoadNetwork(
             }
           } else if (parkingDepth > 0) {
             const parkOuterTest = road.halfWidth + parkingDepth + walkW * 0.5;
+            const parkBuildingTest = road.halfWidth + parkingDepth + CURB_WIDTH + 0.65;
             const parkBlocked =
               isPointNearAnyOsmRoad(p0x + nx * parkOuterTest, p0z + nz * parkOuterTest, 1.4, road.id) ||
               isPointNearAnyOsmRoad(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4, road.id) ||
               isPointNearAnyOsmRoad(p1x + nx * parkOuterTest, p1z + nz * parkOuterTest, 1.4, road.id) ||
               isPointInAnyRoundabout(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, activeRoundabouts, 5.0) ||
-              isPointInsidePondPark(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4);
+              isPointInsidePondPark(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.4) ||
+              isPointInsideAnyOsmBuilding(p0x + nx * parkBuildingTest, p0z + nz * parkBuildingTest, 0.25) ||
+              isPointInsideAnyOsmBuilding(pmx + nx * parkBuildingTest, pmz + nz * parkBuildingTest, 0.25) ||
+              isPointInsideAnyOsmBuilding(p1x + nx * parkBuildingTest, p1z + nz * parkBuildingTest, 0.25);
             if (parkBlocked) {
               parkingDepth = 0;
               parkingKind = 'none';
