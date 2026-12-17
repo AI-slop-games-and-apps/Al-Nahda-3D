@@ -26,6 +26,7 @@ import {
   createTerrainDriveSpawn,
   TerrainTrafficSimulator,
 } from '../scene/worlds/roads/TerrainTrafficSimulator';
+import type { ViewportFpsStats } from './FpsCounterHud';
 
 export interface TerrainWorldViewportHandle {
   flyToPreset: (presetId: string) => void;
@@ -42,6 +43,8 @@ interface TerrainWorldViewportProps {
   driveMode: boolean;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
+  showFps: boolean;
+  onFpsUpdate?: (stats: ViewportFpsStats) => void;
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
   onSelectRoad: (pick: RoadPickResult | null) => void;
 }
@@ -124,6 +127,8 @@ export const TerrainWorldViewport = forwardRef<
     driveMode,
     trafficEnabled,
     vehicleModelMode,
+    showFps,
+    onFpsUpdate,
     onVehicleGlbStatusChange,
     onSelectRoad,
   },
@@ -139,6 +144,10 @@ export const TerrainWorldViewport = forwardRef<
   onSelectRoadRef.current = onSelectRoad;
   const onVehicleGlbStatusChangeRef = useRef(onVehicleGlbStatusChange);
   onVehicleGlbStatusChangeRef.current = onVehicleGlbStatusChange;
+  const onFpsUpdateRef = useRef(onFpsUpdate);
+  onFpsUpdateRef.current = onFpsUpdate;
+  const showFpsRef = useRef(showFps);
+  showFpsRef.current = showFps;
   const driveModeRef = useRef(driveMode);
   driveModeRef.current = driveMode;
   const trafficEnabledRef = useRef(trafficEnabled);
@@ -155,6 +164,7 @@ export const TerrainWorldViewport = forwardRef<
     clearVirtualKeys: () => void;
     setTrafficEnabled: (enabled: boolean) => void;
     setVehicleModelMode: (mode: VehicleModelMode) => void;
+    refreshFpsLoop: () => void;
   } | null>(null);
 
   useImperativeHandle(
@@ -530,6 +540,11 @@ export const TerrainWorldViewport = forwardRef<
       frameId = window.setTimeout(poll, 5);
     };
 
+    let fpsWindowStart = performance.now();
+    let fpsFrameCount = 0;
+    let lastFpsEmitAt = 0;
+    let smoothedFps = 0;
+
     const requestRender = () => {
       if (disposed) return;
       if (renderBusy) {
@@ -624,7 +639,28 @@ export const TerrainWorldViewport = forwardRef<
         }
 
         const paintedWithCompleteScene = streamCompleted;
+        const renderStart = performance.now();
         renderer.render(scene, camera);
+        const frameMs = performance.now() - renderStart;
+
+        fpsFrameCount += 1;
+        const elapsed = now - fpsWindowStart;
+        if (elapsed >= 450) {
+          const rawFps = (fpsFrameCount * 1000) / elapsed;
+          smoothedFps = smoothedFps === 0 ? rawFps : smoothedFps * 0.45 + rawFps * 0.55;
+          fpsFrameCount = 0;
+          fpsWindowStart = now;
+        }
+        if (showFpsRef.current && onFpsUpdateRef.current && now - lastFpsEmitAt >= 320) {
+          lastFpsEmitAt = now;
+          onFpsUpdateRef.current({
+            fps: Math.max(1, Math.round(smoothedFps || 1000 / Math.max(1, frameMs))),
+            frameMs: Number(frameMs.toFixed(1)),
+            drawCalls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            idle: false,
+          });
+        }
 
         const done = () => {
           renderBusy = false;
@@ -633,7 +669,7 @@ export const TerrainWorldViewport = forwardRef<
             readyNotified = true;
             setLoadState({ ready: true, percent: 100, detail: '' });
           }
-          if (renderDirty) {
+          if (renderDirty || (!isSoftwareGl && showFpsRef.current)) {
             requestRender();
           }
         };
@@ -904,6 +940,12 @@ export const TerrainWorldViewport = forwardRef<
           });
         }
       },
+      refreshFpsLoop: () => {
+        fpsWindowStart = performance.now();
+        fpsFrameCount = 0;
+        lastFpsEmitAt = 0;
+        requestRender();
+      },
     };
 
     return () => {
@@ -967,6 +1009,10 @@ export const TerrainWorldViewport = forwardRef<
   useEffect(() => {
     actionsRef.current?.setVehicleModelMode(vehicleModelMode);
   }, [vehicleModelMode]);
+
+  useEffect(() => {
+    actionsRef.current?.refreshFpsLoop();
+  }, [showFps]);
 
   const elevRange = `${worldModule.terrain.data.minElevationMeters}-${worldModule.terrain.data.maxElevationMeters}m`;
 

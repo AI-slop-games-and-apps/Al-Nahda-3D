@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Package, Pencil, X } from 'lucide-react';
+import { Download, Package, Pencil, Settings, X } from 'lucide-react';
 import {
   DEFAULT_LANDING_PRESET_ID,
   DEFAULT_LANDING_STREET_ID,
@@ -27,6 +27,13 @@ import { TerrainControlDock } from './components/TerrainControlDock';
 import { TouchControlPad } from './components/TouchControlPad';
 import type { TouchKeyCode } from './components/touchControlState';
 import { SceneLoadingBadge } from './components/SceneLoadingBadge';
+import { SettingsPopover } from './components/SettingsPopover';
+import { FpsCounterHud, type ViewportFpsStats } from './components/FpsCounterHud';
+import {
+  loadPerformanceSettings,
+  savePerformanceSettings,
+  type ViewportPerformanceSettings,
+} from './scene/core/BuildingLodSystem';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
 import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult, WorldId } from './scene/worlds/types';
@@ -156,6 +163,17 @@ export default function App() {
   const [vehicleGlbStatus, setVehicleGlbStatus] = useState<VehicleGlbStatus | undefined>(undefined);
   const [characterModelMode, setCharacterModelMode] = useState<CharacterModelMode>('procedural');
   const [characterGlbStatus, setCharacterGlbStatus] = useState<CharacterGlbStatus | undefined>(undefined);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [performanceSettings, setPerformanceSettings] = useState<ViewportPerformanceSettings>(
+    loadPerformanceSettings,
+  );
+  const [fpsStats, setFpsStats] = useState<ViewportFpsStats>({
+    fps: 0,
+    frameMs: 0,
+    drawCalls: 0,
+    triangles: 0,
+    idle: true,
+  });
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
 
@@ -230,6 +248,11 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [editorState]);
+
+  // Persist viewport performance settings (LOD draw distance, lazy loading, FPS counter)
+  useEffect(() => {
+    savePerformanceSettings(performanceSettings);
+  }, [performanceSettings]);
 
   const applyEditorMutation = useCallback(
     (updater: (prev: SceneEditorState) => SceneEditorState, commitHistory = true) => {
@@ -1298,8 +1321,46 @@ export default function App() {
               </span>
             </span>
           )}
+          <button
+            type="button"
+            data-settings-trigger="true"
+            data-testid="settings-toggle-btn"
+            aria-label="Open viewport settings"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((prev) => !prev)}
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              settingsOpen
+                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                : 'bg-slate-800 text-slate-200 border-white/15 hover:bg-slate-700 hover:text-white'
+            }`}
+          >
+            <Settings className="w-4 h-4" />
+          </button>
         </div>
       </header>
+
+      {/* Top-Right Compact Settings Popover (LOD Draw Distance, Lazy Loading, Car/Character 3-step Sliders, FPS Toggle) */}
+      <SettingsPopover
+        open={settingsOpen}
+        isUrbanWorld={activeWorld.engineKind === 'urban_street_builder'}
+        performanceSettings={performanceSettings}
+        vehicleModelMode={vehicleModelMode}
+        vehicleGlbStatus={vehicleGlbStatus}
+        characterModelMode={characterModelMode}
+        characterGlbStatus={characterGlbStatus}
+        onClose={() => setSettingsOpen(false)}
+        onChangePerformanceSettings={setPerformanceSettings}
+        onChangeVehicleModelMode={setVehicleModelMode}
+        onChangeCharacterModelMode={setCharacterModelMode}
+      />
+
+      {/* Live FPS Counter Overlay (toggled inside Settings) */}
+      <FpsCounterHud
+        visible={performanceSettings.showFps}
+        stats={fpsStats}
+        drawerOpen={activePanel !== 'none' || editMode}
+        settingsOpen={settingsOpen}
+      />
 
       {/* Main Full-Viewport 3D Canvas (100% Unobstructed Center) */}
       <main className="w-full h-full pt-14">
@@ -1315,6 +1376,8 @@ export default function App() {
             onVehicleGlbStatusChange={setVehicleGlbStatus}
             characterModelMode={characterModelMode}
             onCharacterGlbStatusChange={setCharacterGlbStatus}
+            performanceSettings={performanceSettings}
+            onFpsUpdate={setFpsStats}
             editMode={editMode}
             editorTab={editorTab}
             gizmoMode={gizmoMode}
@@ -1347,6 +1410,8 @@ export default function App() {
             driveMode={driveMode}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
+            showFps={performanceSettings.showFps}
+            onFpsUpdate={setFpsStats}
             onVehicleGlbStatusChange={setVehicleGlbStatus}
             onSelectRoad={setSelectedTerrainRoad}
           />
@@ -1510,10 +1575,6 @@ export default function App() {
           walkMode={walkMode}
           driveMode={driveMode}
           trafficEnabled={trafficEnabled}
-          vehicleModelMode={vehicleModelMode}
-          vehicleGlbStatus={vehicleGlbStatus}
-          characterModelMode={characterModelMode}
-          characterGlbStatus={characterGlbStatus}
           collapsed={dockCollapsed}
           drawerOpen={activePanel !== 'none' || editMode}
           onSelectStreet={handleSelectStreet}
@@ -1522,14 +1583,6 @@ export default function App() {
           onToggleWalkMode={handleToggleWalkMode}
           onToggleDriveMode={handleToggleDriveMode}
           onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
-          onToggleVehicleModelMode={() =>
-            setVehicleModelMode((prev) =>
-              prev === 'procedural' ? 'glb' : prev === 'glb' ? 'glb_hd' : 'procedural',
-            )
-          }
-          onToggleCharacterModelMode={() =>
-            setCharacterModelMode((prev) => (prev === 'procedural' ? 'glb' : 'procedural'))
-          }
           onToggleCollapsed={() => setDockCollapsed((c) => !c)}
         />
       ) : (
@@ -1541,8 +1594,6 @@ export default function App() {
           showRadiusRing={showRadiusRing}
           driveMode={driveMode}
           trafficEnabled={trafficEnabled}
-          vehicleModelMode={vehicleModelMode}
-          vehicleGlbStatus={vehicleGlbStatus}
           collapsed={dockCollapsed}
           onSelectPreset={handleSelectTerrainPreset}
           onSelectLighting={setLightingPreset}
@@ -1550,11 +1601,6 @@ export default function App() {
           onToggleRadiusRing={() => setShowRadiusRing((v) => !v)}
           onToggleDriveMode={handleToggleDriveMode}
           onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
-          onToggleVehicleModelMode={() =>
-            setVehicleModelMode((prev) =>
-              prev === 'procedural' ? 'glb' : prev === 'glb' ? 'glb_hd' : 'procedural',
-            )
-          }
           onToggleCollapsed={() => setDockCollapsed((c) => !c)}
         />
       )}

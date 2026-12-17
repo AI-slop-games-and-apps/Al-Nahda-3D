@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { CHARACTER_LEG_METRICS, type CharacterPose } from './CharacterController';
 
-export type CharacterModelMode = 'procedural' | 'glb';
+export type CharacterModelMode = 'procedural' | 'glb' | 'glb_hd';
+export type CharacterGlbTier = 'standard' | 'hd';
 
 export interface CharacterGlbStatus {
   mode: CharacterModelMode;
@@ -14,9 +15,16 @@ export interface CharacterGlbStatus {
 
 export interface CharacterGlbLoaderOptions {
   url?: string;
+  hdUrl?: string;
   targetHeight?: number;
   yawOffset?: number;
   dracoDecoderPath?: string;
+}
+
+export function characterModeToGlbTier(mode: CharacterModelMode): CharacterGlbTier | null {
+  if (mode === 'glb') return 'standard';
+  if (mode === 'glb_hd') return 'hd';
+  return null;
 }
 
 interface BoundBone {
@@ -33,6 +41,7 @@ export interface CharacterGlbRig {
 }
 
 const DEFAULT_CHARACTER_URL = '/models/character/walker.glb';
+const DEFAULT_CHARACTER_HD_URL = '/models/character/hd/walker.glb';
 const DEFAULT_TARGET_HEIGHT = 1.76;
 const DEFAULT_DRACO_DECODER_PATH = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
 
@@ -318,24 +327,27 @@ export function buildCharacterGlbRig(
 
 /**
  * Modular, Node-safe GLB humanoid character loader.
- * Loads `/models/character/walker.glb` lazily on first toggle to GLB mode.
+ * Supports 3 modes: 'procedural' (built-in 3D rig), 'glb' (/models/character/walker.glb),
+ * and 'glb_hd' (/models/character/hd/walker.glb), loaded lazily per tier.
  */
 export class CharacterGlbLoader {
   private readonly url: string;
+  private readonly hdUrl: string;
   private readonly targetHeight: number;
   private readonly yawOffset: number;
   private readonly dracoDecoderPath: string;
 
   private loader: GLTFLoader | null = null;
   private dracoLoader: DRACOLoader | null = null;
-  private loadPromise: Promise<CharacterGlbRig | null> | null = null;
-  private rig: CharacterGlbRig | null = null;
+  private readonly loadPromises: Partial<Record<CharacterGlbTier, Promise<CharacterGlbRig | null>>> = {};
+  private readonly rigs: Partial<Record<CharacterGlbTier, CharacterGlbRig>> = {};
+  private readonly loadingByTier: Record<CharacterGlbTier, boolean> = { standard: false, hd: false };
+  private readonly errorByTier: Record<CharacterGlbTier, string | null> = { standard: null, hd: null };
   private mode: CharacterModelMode = 'procedural';
-  private loading = false;
-  private error: string | null = null;
 
   constructor(options: CharacterGlbLoaderOptions = {}) {
     this.url = options.url ?? DEFAULT_CHARACTER_URL;
+    this.hdUrl = options.hdUrl ?? DEFAULT_CHARACTER_HD_URL;
     this.targetHeight = options.targetHeight ?? DEFAULT_TARGET_HEIGHT;
     this.yawOffset = options.yawOffset ?? 0;
     this.dracoDecoderPath = options.dracoDecoderPath ?? DEFAULT_DRACO_DECODER_PATH;
@@ -361,75 +373,86 @@ export class CharacterGlbLoader {
     return this.mode;
   }
 
-  getRig(): CharacterGlbRig | null {
-    return this.rig;
+  getRig(tier?: CharacterGlbTier): CharacterGlbRig | null {
+    const resolvedTier = tier ?? characterModeToGlbTier(this.mode) ?? 'standard';
+    return this.rigs[resolvedTier] ?? null;
   }
 
-  getStatus(): CharacterGlbStatus {
+  getStatus(tier?: CharacterGlbTier): CharacterGlbStatus {
+    const resolvedTier = tier ?? characterModeToGlbTier(this.mode) ?? 'standard';
     return {
       mode: this.mode,
-      loading: this.loading,
-      loaded: this.rig !== null,
-      error: this.error,
+      loading: this.loadingByTier[resolvedTier],
+      loaded: Boolean(this.rigs[resolvedTier]),
+      error: this.errorByTier[resolvedTier],
     };
   }
 
-  async load(): Promise<CharacterGlbRig | null> {
-    if (this.rig) return this.rig;
-    if (this.loadPromise) return this.loadPromise;
+  async load(tier?: CharacterGlbTier): Promise<CharacterGlbRig | null> {
+    const resolvedTier = tier ?? characterModeToGlbTier(this.mode) ?? 'standard';
+    if (this.rigs[resolvedTier]) return this.rigs[resolvedTier]!;
+    if (this.loadPromises[resolvedTier]) return this.loadPromises[resolvedTier]!;
 
-    this.loading = true;
-    this.error = null;
-    this.loadPromise = (async () => {
+    const targetUrl = resolvedTier === 'hd' ? this.hdUrl : this.url;
+    this.loadingByTier[resolvedTier] = true;
+    this.errorByTier[resolvedTier] = null;
+
+    const promise = (async () => {
       try {
         if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-          this.error = 'No browser environment';
+          this.errorByTier[resolvedTier] = 'No browser environment';
           return null;
         }
 
-        const res = await fetch(this.url, { method: 'GET' });
+        const res = await fetch(targetUrl, { method: 'GET' });
         if (!res.ok) {
-          this.error = `Character GLB not found (${this.url})`;
+          this.errorByTier[resolvedTier] = `Character GLB not found (${targetUrl})`;
           return null;
         }
         const contentType = res.headers.get('content-type') ?? '';
         if (contentType.includes('text/html')) {
-          this.error = `Missing GLB file at ${this.url}`;
+          this.errorByTier[resolvedTier] = `Missing GLB file at ${targetUrl}`;
           return null;
         }
         const buffer = await res.arrayBuffer();
         if (buffer.byteLength < 12 || new DataView(buffer).getUint32(0, true) !== 0x46546c67) {
-          this.error = `Invalid GLB binary at ${this.url}`;
+          this.errorByTier[resolvedTier] = `Invalid GLB binary at ${targetUrl}`;
           return null;
         }
 
         const loader = this.ensureLoader();
         const gltf = await loader.parseAsync(buffer, '');
-        this.rig = buildCharacterGlbRig(gltf.scene, {
+        const rig = buildCharacterGlbRig(gltf.scene, {
           targetHeight: this.targetHeight,
           yawOffset: this.yawOffset,
         });
-        return this.rig;
+        this.rigs[resolvedTier] = rig;
+        return rig;
       } catch (err) {
-        this.error = err instanceof Error ? err.message : 'Failed to load character GLB';
+        this.errorByTier[resolvedTier] =
+          err instanceof Error ? err.message : 'Failed to load character GLB';
         return null;
       } finally {
-        this.loading = false;
-        if (!this.rig) {
-          this.loadPromise = null;
+        this.loadingByTier[resolvedTier] = false;
+        if (!this.rigs[resolvedTier]) {
+          delete this.loadPromises[resolvedTier];
         }
       }
     })();
 
-    return this.loadPromise;
+    this.loadPromises[resolvedTier] = promise;
+    return promise;
   }
 
   dispose(): void {
-    this.rig?.dispose();
-    this.rig = null;
+    this.rigs.standard?.dispose();
+    this.rigs.hd?.dispose();
+    delete this.rigs.standard;
+    delete this.rigs.hd;
     this.dracoLoader?.dispose();
     this.dracoLoader = null;
     this.loader = null;
-    this.loadPromise = null;
+    delete this.loadPromises.standard;
+    delete this.loadPromises.hd;
   }
 }
