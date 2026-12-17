@@ -233,7 +233,12 @@ const LEGACY_FILLER_BUILDING_SPECS: FillerBuildingSpec[] = [
   },
 ];
 
-const OSM_FILLER_OVERRIDES: Readonly<Record<string, { x: number; z: number }>> = {
+const OSM_FILLER_OVERRIDES: Readonly<
+  Record<
+    string,
+    { x: number; z: number; width?: number; depth?: number; height?: number; rotationY?: number }
+  >
+> = {
   Al_Dona_Building: { x: 68.5, z: 151.0 },
   South_26St_Mosque_Block: { x: 28.5, z: 152.0 },
   Saeed_Tower: { x: 129.9, z: 244.0 },
@@ -241,7 +246,10 @@ const OSM_FILLER_OVERRIDES: Readonly<Record<string, { x: number; z: number }>> =
   Block_28St_South: { x: 50.5, z: 252.0 },
   Block_28St_Long_Slab: { x: -23.4, z: 254.0 },
   Parking_Plaza_Blue_Annex: { x: 133.9, z: 280.0 },
-  Al_Wasl_P545: { x: -148.0, z: 96.0 },
+  // Verified 1:1 OSM footprints along 19A St East side (North -> South)
+  Al_Wasl_West_Block: { x: -119.5, z: -72.5, width: 44.0, depth: 16.0, height: 39.5, rotationY: -0.339 },
+  Jawaher_West_31St_Block: { x: -145.5, z: 3.5, width: 45.5, depth: 20.0, height: 42.0, rotationY: -0.31 },
+  Al_Wasl_P545: { x: -154.56, z: 36.11, width: 48.1, depth: 17.56, height: 40.5, rotationY: -0.0869 },
 };
 
 export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = LEGACY_FILLER_BUILDING_SPECS.map(
@@ -252,7 +260,10 @@ export const FILLER_BUILDING_SPECS: FillerBuildingSpec[] = LEGACY_FILLER_BUILDIN
       ...spec,
       x: ov ? ov.x : p.x,
       z: ov ? ov.z : p.z,
-      rotationY: legacyToRealAngleY(spec.x, spec.z, spec.rotationY),
+      width: ov?.width ?? spec.width,
+      depth: ov?.depth ?? spec.depth,
+      height: ov?.height ?? spec.height,
+      rotationY: ov?.rotationY ?? legacyToRealAngleY(spec.x, spec.z, spec.rotationY),
     };
   },
 );
@@ -643,82 +654,113 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
       this.addBox(ctx, group, w, h - 5.2, d, mats.p531TaupeStucco, 0, 5.2 + (h - 5.2) / 2, 0);
       this.addBox(ctx, group, w + 0.5, 0.9, d + 0.5, mats.damasIvoryStucco, 0, h + 0.45, 0);
 
-      for (let f = 0; f < 10; f++) {
+      for (let f = 0; f < 11; f++) {
         const y = 7.0 + f * 3.05;
-        for (const wz of [-1.2, 1.6]) {
+        for (const wz of [-1.4, 1.8]) {
           this.addBox(ctx, group, 0.22, 1.28, 2.0, mats.trioBlueGlass, fx + 0.06, y + 0.1, wz, false);
           this.addBox(ctx, group, 0.25, 1.36, 0.1, mats.damasIvoryStucco, fx + 0.08, y + 0.1, wz, false);
         }
-        for (const bz of [-5.2, 5.2]) {
-          this.addBox(ctx, group, 1.2, 0.32, 4.2, mats.damasIvoryStucco, fx + 0.45, y - 1.15, bz);
-          this.addBox(ctx, group, 0.25, 2.05, 3.6, mats.trioDarkGranite, fx - 0.04, y - 0.05, bz, false);
+        for (const bz of [-5.6, 5.6]) {
+          this.addBox(ctx, group, 1.2, 0.32, 4.4, mats.damasIvoryStucco, fx + 0.45, y - 1.15, bz);
+          this.addBox(ctx, group, 0.25, 2.05, 3.8, mats.trioDarkGranite, fx - 0.04, y - 0.05, bz, false);
           for (const ry of [-0.88, -0.58, -0.28]) {
-            this.addBox(ctx, group, 0.08, 0.07, 4.1, mats.alNoorWhiteCladding, fx + 1.0, y + ry, bz, false);
+            this.addBox(ctx, group, 0.08, 0.07, 4.3, mats.alNoorWhiteCladding, fx + 1.0, y + ry, bz, false);
           }
         }
-        for (const bx of [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0]) {
-          this.addBox(ctx, group, 1.85, 1.32, 0.22, mats.alGurgWindowBrown, bx, y + 0.1, hd + 0.06, false);
+        // Full 44m length South (+Z overlooking open sandy lot) & North (-Z) rhythmic paired windows & recessed balconies
+        for (const bx of [-17.5, -13.5, -9.5, -5.5, -1.5, 2.5, 6.5, 10.5, 14.5, 18.0]) {
+          this.addBox(ctx, group, 1.85, 1.35, 0.22, mats.alGurgWindowBrown, bx, y + 0.1, hd + 0.06, false);
           this.addBox(ctx, group, 2.0, 0.1, 0.26, mats.damasIvoryStucco, bx, y - 0.62, hd + 0.08, false);
+          this.addBox(ctx, group, 1.85, 1.35, 0.22, mats.alGurgWindowBrown, bx, y + 0.1, -hd - 0.06, false);
         }
       }
 
-      this.addBox(ctx, group, w - 2.0, 2.5, 0.45, mats.p557SandBeige, 1.5, 1.25, hd + 3.6);
-      this.addBox(ctx, group, w - 1.8, 0.2, 0.58, mats.damasIvoryStucco, 1.5, 2.58, hd + 3.6);
+      // Full-width south compound wall overlooking open empty gravel lot (photos 01-23-38 & 01-23-33)
+      this.addBox(ctx, group, w + 0.4, 2.45, 0.46, mats.p557SandBeige, 0, 1.22, hd + 3.6);
+      this.addBox(ctx, group, w + 0.6, 0.2, 0.58, mats.damasIvoryStucco, 0, 2.52, hd + 3.6);
 
-      // 19A St West (-X) Facade of Al Madar 4
+      // === 19A ST WEST (-X) FACADE OF AL MADAR 4 (#7) — Photos 01-23-43, 01-23-38, 01-23-33 ===
       const wfx = -hw;
-      this.addBox(ctx, group, 1.15, 1.35, d + 0.5, mats.p557SandBeige, wfx - 0.45, 4.65, 0);
-      const pyrGeo = ctx.geometries.cone(0.42, 0.34, 4);
-      for (const pz of [-5.2, -3.7, -2.2, 2.2, 3.7, 5.2]) {
+      const plaque7 = ctx.signage.getOrCreate('s19a_plaque_7', {
+        width: 96,
+        height: 96,
+        roughness: 0.32,
+        metalness: 0.18,
+        draw: (c) => {
+          c.fillStyle = '#1e3a8a';
+          c.fillRect(0, 0, 96, 96);
+          c.strokeStyle = '#ffffff';
+          c.lineWidth = 6;
+          c.strokeRect(6, 6, 84, 84);
+          c.fillStyle = '#ffffff';
+          c.font = '900 54px sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('7', 48, 52);
+        },
+      });
+
+      // Signature cantilevered concrete overhang fascia with raised 3D square pyramid bosses (photos 01-23-43 & 01-23-38!)
+      this.addBox(ctx, group, 1.35, 1.4, d + 0.5, mats.p557SandBeige, wfx - 0.55, 4.68, 0);
+      const pyrGeo = ctx.geometries.cone(0.46, 0.36, 4);
+      for (const pz of [-6.0, -4.4, -2.8, 1.6, 3.2, 4.8, 6.4]) {
         const pyr = new THREE.Mesh(pyrGeo, mats.damasIvoryStucco);
         pyr.rotation.z = Math.PI / 2;
         pyr.rotation.x = Math.PI / 4;
-        pyr.position.set(wfx - 1.08, 4.65, pz);
+        pyr.position.set(wfx - 1.26, 4.68, pz);
         group.add(pyr);
       }
 
-      this.addBox(ctx, group, 0.22, 2.6, 2.5, mats.louverDoor, wfx - 0.38, 1.35, -3.2, false);
-      this.addBox(ctx, group, 2.2, 3.3, 3.6, mats.trioDarkGranite, wfx + 0.6, 1.65, 2.1, false);
+      // White 4-panel louvered DEWA doors + recessed entry lobby + blue "7" plaque + RTA pole
+      this.addBox(ctx, group, 0.22, 2.65, 2.8, mats.louverDoor, wfx - 0.36, 1.38, -2.8, false);
+      this.addBox(ctx, group, 2.6, 3.35, 3.8, mats.trioDarkGranite, wfx + 0.7, 1.68, 2.6, false);
       for (let st = 0; st < 4; st++) {
-        this.addBox(ctx, group, 0.45 + st * 0.25, 0.16, 3.2, mats.alNoorSlateBand, wfx - 0.35 - st * 0.12, 0.08 + (3 - st) * 0.16, 2.1, false);
+        this.addBox(ctx, group, 0.45 + st * 0.25, 0.16, 3.4, mats.alNoorSlateBand, wfx - 0.35 - st * 0.12, 0.08 + (3 - st) * 0.16, 2.6, false);
       }
-      this.addBox(ctx, group, 0.08, 0.32, 0.28, mats.alNoorCobaltGlass, wfx - 0.56, 2.15, 4.4, false);
+      this.addPlane(ctx, group, 0.38, 0.38, plaque7, wfx - 0.58, 2.25, 5.2, -Math.PI / 2);
+      this.addCylinder(ctx, group, 0.04, 0.04, 2.55, mats.chromeTrim, wfx - 1.85, 1.28, -4.8, 8, false);
+      this.addBox(ctx, group, 0.08, 0.72, 0.48, mats.rtaSign, wfx - 1.9, 2.22, -4.8, false);
 
-      this.addBox(ctx, group, 0.32, h - 5.2, 2.2, mats.alGurgWindowBrown, wfx - 0.08, 5.4 + (h - 5.2) / 2, -0.4, false);
+      // Full-height stairwell curtain window + 11 upper residential floors with recessed white-railed balconies
+      this.addBox(ctx, group, 0.32, h - 5.2, 2.4, mats.alGurgWindowBrown, wfx - 0.08, 5.4 + (h - 5.2) / 2, -0.4, false);
       this.addBox(ctx, group, 0.36, h - 5.2, 0.1, mats.damasIvoryStucco, wfx - 0.12, 5.4 + (h - 5.2) / 2, -0.4, false);
 
-      for (let f = 0; f < 10; f++) {
+      for (let f = 0; f < 11; f++) {
         const y = 7.0 + f * 3.05;
-        this.addBox(ctx, group, 0.36, 0.12, 2.25, mats.damasIvoryStucco, wfx - 0.12, y - 0.85, -0.4, false);
-        this.addBox(ctx, group, 0.22, 1.48, 1.8, mats.alGurgWindowBrown, wfx - 0.06, y + 0.1, -3.1, false);
-        for (const bz of [-5.2, 4.4]) {
-          this.addBox(ctx, group, 1.15, 0.32, 3.8, mats.damasIvoryStucco, wfx - 0.42, y - 1.15, bz);
-          this.addBox(ctx, group, 0.25, 2.05, 3.2, mats.trioDarkGranite, wfx + 0.04, y - 0.05, bz, false);
+        this.addBox(ctx, group, 0.36, 0.12, 2.45, mats.damasIvoryStucco, wfx - 0.12, y - 0.85, -0.4, false);
+        this.addBox(ctx, group, 0.22, 1.48, 1.85, mats.alGurgWindowBrown, wfx - 0.06, y + 0.1, -3.4, false);
+        for (const bz of [-5.8, 4.8]) {
+          this.addBox(ctx, group, 1.2, 0.32, 4.0, mats.damasIvoryStucco, wfx - 0.44, y - 1.15, bz);
+          this.addBox(ctx, group, 0.25, 2.05, 3.4, mats.trioDarkGranite, wfx + 0.04, y - 0.05, bz, false);
           for (const ry of [-0.88, -0.58, -0.28]) {
-            this.addBox(ctx, group, 0.08, 0.07, 3.7, mats.alNoorWhiteCladding, wfx - 0.96, y + ry, bz, false);
+            this.addBox(ctx, group, 0.08, 0.07, 3.9, mats.alNoorWhiteCladding, wfx - 1.0, y + ry, bz, false);
           }
         }
       }
 
+      // North concrete driveway gateway arch with hanging portal lantern & striped boom barrier (photo 01-23-43!)
       const northGateZ = -hd - 2.3;
-      this.addBox(ctx, group, 0.75, 4.5, 0.9, mats.p557SandBeige, wfx - 0.35, 2.25, northGateZ - 1.9);
-      this.addBox(ctx, group, 0.75, 0.72, 4.6, mats.p557SandBeige, wfx - 0.35, 4.18, northGateZ);
-      this.addBox(ctx, group, 0.14, 0.12, 3.6, mats.barrierRed, wfx + 0.45, 1.05, northGateZ, false);
-      this.addBox(ctx, group, 0.16, 0.14, 1.6, mats.barrierWhite, wfx + 0.45, 1.05, northGateZ - 0.6, false);
-      this.addBox(ctx, group, 0.55, 2.1, 3.2, mats.p557SandBeige, wfx - 0.35, 1.05, northGateZ - 3.8);
+      this.addBox(ctx, group, 0.8, 4.6, 0.95, mats.p557SandBeige, wfx - 0.35, 2.3, northGateZ - 2.0);
+      this.addBox(ctx, group, 0.8, 0.78, 4.8, mats.p557SandBeige, wfx - 0.35, 4.22, northGateZ);
+      this.addBox(ctx, group, 0.24, 0.36, 0.24, mats.palmInteriorGlow, wfx - 0.35, 3.65, northGateZ, false);
+      this.addBox(ctx, group, 0.14, 0.12, 3.8, mats.barrierRed, wfx + 0.45, 1.05, northGateZ, false);
+      this.addBox(ctx, group, 0.16, 0.14, 1.7, mats.barrierWhite, wfx + 0.45, 1.05, northGateZ - 0.6, false);
+      this.addBox(ctx, group, 0.55, 2.2, 3.4, mats.p557SandBeige, wfx - 0.35, 1.1, northGateZ - 3.9);
 
+      // South concrete driveway gateway arch with 3 vertical stepped fluted fins, lantern, boom gate & red fire-hose cabinet (photos 01-23-38 & 01-23-33!)
       const southGateZ = hd + 2.1;
-      this.addBox(ctx, group, 0.82, 4.6, 4.4, mats.p557SandBeige, wfx - 0.35, 2.3, southGateZ + 3.6);
+      this.addBox(ctx, group, 0.85, 4.7, 4.5, mats.p557SandBeige, wfx - 0.35, 2.35, southGateZ + 3.6);
       for (const fzOff of [2.5, 3.55, 4.6]) {
-        this.addBox(ctx, group, 0.45, 3.5, 0.55, mats.damasIvoryStucco, wfx - 0.72, 2.85, southGateZ + fzOff, false);
+        this.addBox(ctx, group, 0.48, 3.6, 0.56, mats.damasIvoryStucco, wfx - 0.74, 2.9, southGateZ + fzOff, false);
       }
-      this.addBox(ctx, group, 0.75, 0.78, 4.2, mats.p557SandBeige, wfx - 0.35, 4.22, southGateZ);
-      this.addBox(ctx, group, 0.14, 0.12, 3.4, mats.barrierRed, wfx + 0.45, 1.05, southGateZ, false);
-      this.addBox(ctx, group, 0.16, 0.14, 1.5, mats.barrierWhite, wfx + 0.45, 1.05, southGateZ + 0.5, false);
-      this.addBox(ctx, group, 0.65, 2.45, 3.4, mats.p557SandBeige, wfx - 0.35, 1.22, southGateZ + 7.2);
-      this.addBox(ctx, group, 0.14, 0.72, 0.72, mats.barrierRed, wfx - 0.7, 1.38, southGateZ + 7.2, false);
-      this.addBox(ctx, group, w + 1.2, 2.15, 0.42, mats.p557SandBeige, 0.4, 1.08, hd + 3.8);
-      this.addBox(ctx, group, w + 1.4, 0.18, 0.54, mats.damasIvoryStucco, 0.4, 2.22, hd + 3.8, false);
+      this.addBox(ctx, group, 0.8, 0.82, 4.4, mats.p557SandBeige, wfx - 0.35, 4.26, southGateZ);
+      this.addBox(ctx, group, 0.24, 0.36, 0.24, mats.palmInteriorGlow, wfx - 0.35, 3.68, southGateZ, false);
+      this.addBox(ctx, group, 0.14, 0.12, 3.6, mats.barrierRed, wfx + 0.45, 1.05, southGateZ, false);
+      this.addBox(ctx, group, 0.16, 0.14, 1.6, mats.barrierWhite, wfx + 0.45, 1.05, southGateZ + 0.5, false);
+      this.addBox(ctx, group, 0.65, 2.45, 3.6, mats.p557SandBeige, wfx - 0.35, 1.22, southGateZ + 7.4);
+      // Recessed red fire-hose cabinet in the south compound wall (photo 01-23-38 right!)
+      this.addBox(ctx, group, 0.18, 0.82, 0.82, mats.alNoorWhiteCladding, wfx - 0.68, 1.38, southGateZ + 7.4, false);
+      this.addBox(ctx, group, 0.16, 0.64, 0.64, mats.barrierRed, wfx - 0.74, 1.38, southGateZ + 7.4, false);
 
       return group;
     }
@@ -778,57 +820,64 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
         }
         for (const side of [-1, 1]) {
           const fz = side * (hd + 0.06);
-          for (const wx of [-5.4, -1.8, 1.8, 5.4]) {
-            this.addBox(ctx, group, 1.85, 1.5, 0.2, mats.alGurgWindowBrown, wx, y + 0.1, fz, false);
+          for (const wx of [-17.5, -12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5]) {
+            this.addBox(ctx, group, 2.0, 1.55, 0.2, mats.alGurgWindowBrown, wx, y + 0.1, fz, false);
           }
         }
       }
 
       this.addBox(ctx, group, w + 0.5, 0.9, d + 0.5, mats.damasIvoryStucco, 0, h + 0.45, 0);
-      this.addBox(ctx, group, w * 0.42, 2.6, d * 0.42, mats.jabriCamelStucco, 0, h + 2.0, 0);
+      this.addBox(ctx, group, w * 0.32, 2.6, d * 0.46, mats.jabriCamelStucco, 0, h + 2.0, 0);
 
       this.addBox(ctx, group, 3.8, 2.8, 0.35, mats.trioDarkGranite, fx - 1.2, 1.4, hd + 0.2, false);
       this.addBox(ctx, group, 2.6, 0.14, 0.14, mats.barrierRed, fx - 1.0, 1.15, hd + 0.9, false);
 
-      // 19A St West (-X) Facade of Jabri Tower
+      // === 19A ST WEST (-X) FACADE OF JABRI TOWER (NE of Roundabout) — Photos 01-22-59, 01-22-55, 01-22-50 ===
       const jWfx = -hw;
-      this.addBox(ctx, group, 0.28, h - 4.4, d + 0.1, mats.p557SandBeige, jWfx - 0.04, 4.4 + (h - 4.4) / 2, 0, false);
-      this.addBox(ctx, group, 0.45, 2.35, d + 2.6, mats.p557SandBeige, jWfx - 1.55, 1.18, -0.3);
-      this.addBox(ctx, group, 0.58, 0.18, d + 2.8, mats.damasIvoryStucco, jWfx - 1.55, 2.42, -0.3, false);
-      for (let lz = -3.8; lz <= 3.8; lz += 0.95) {
-        this.addBox(ctx, group, 0.18, 2.6, 0.24, mats.trioDarkGranite, jWfx - 0.16, 3.2, lz, false);
+      // Warm cream-sand stucco main front plane
+      this.addBox(ctx, group, 0.32, h - 4.4, d + 0.14, mats.p557SandBeige, jWfx - 0.06, 4.4 + (h - 4.4) / 2, 0, false);
+      // Solid cream-beige perimeter compound wall along the 19A St frontage behind the triangular gravel apron
+      this.addBox(ctx, group, 0.48, 2.45, d + 3.8, mats.p557SandBeige, jWfx - 2.2, 1.22, 0.0);
+      this.addBox(ctx, group, 0.62, 0.18, d + 4.0, mats.damasIvoryStucco, jWfx - 2.2, 2.52, 0.0, false);
+      // Dark vertical louvered ground-level ventilation screen band behind compound wall (photo 01-22-55!)
+      this.addBox(ctx, group, 0.35, 3.2, d - 1.6, mats.trioDarkGranite, jWfx + 0.12, 3.1, 0, false);
+      for (let lz = -7.8; lz <= 7.8; lz += 0.85) {
+        this.addBox(ctx, group, 0.22, 3.0, 0.24, mats.p531TaupeStucco, jWfx - 0.08, 3.1, lz, false);
       }
 
-      this.addBox(ctx, group, 0.42, 14.5, 2.1, mats.darAlSahilOchreStucco, jWfx - 0.22, 11.4, -2.1);
-      this.addBox(ctx, group, 0.42, 2.2, 5.8, mats.darAlSahilOchreStucco, jWfx - 0.22, 17.6, -0.2);
-      this.addBox(ctx, group, 0.42, 13.8, 2.0, mats.darAlSahilOchreStucco, jWfx - 0.22, 31.2, -1.9);
-      this.addBox(ctx, group, 0.42, 2.0, 5.4, mats.darAlSahilOchreStucco, jWfx - 0.22, 37.2, 0.1);
+      // Bold warm mustard-ochre vertical & horizontal geometric accent frame (signature look in photo 01-22-55!)
+      this.addBox(ctx, group, 0.56, 15.6, 3.1, mats.darAlSahilOchreStucco, jWfx - 0.24, 12.2, -3.6);
+      this.addBox(ctx, group, 0.56, 2.4, 8.2, mats.darAlSahilOchreStucco, jWfx - 0.24, 18.8, -0.8);
+      this.addBox(ctx, group, 0.56, 14.5, 3.0, mats.darAlSahilOchreStucco, jWfx - 0.24, 32.0, -3.4);
+      this.addBox(ctx, group, 0.56, 2.2, 7.8, mats.darAlSahilOchreStucco, jWfx - 0.24, 38.2, -0.6);
 
+      // Large dark smoked-bronze/charcoal reflective glass curtain-wall bays (photo 01-22-55!)
       for (const [bayY, bayH, bayZ, bayD] of [
-        [11.4, 8.6, 1.1, 4.6],
-        [28.8, 8.4, 1.0, 4.4],
+        [12.0, 9.2, 1.4, 6.4],
+        [29.5, 9.0, 1.2, 6.2],
       ]) {
-        this.addBox(ctx, group, 0.32, bayH, bayD, mats.carGlass, jWfx - 0.16, bayY, bayZ, false);
-        for (let mOff = -bayH / 2 + 1.4; mOff < bayH / 2; mOff += 2.8) {
-          this.addBox(ctx, group, 0.36, 0.12, bayD + 0.08, mats.palmBlackSteel, jWfx - 0.2, bayY + mOff, bayZ, false);
+        this.addBox(ctx, group, 0.36, bayH, bayD, mats.bronzeBalconyGlass, jWfx - 0.18, bayY, bayZ, false);
+        for (let mOff = -bayH / 2 + 1.5; mOff < bayH / 2; mOff += 2.95) {
+          this.addBox(ctx, group, 0.4, 0.12, bayD + 0.08, mats.palmBlackSteel, jWfx - 0.22, bayY + mOff, bayZ, false);
         }
-        for (const mz of [-bayD * 0.25, bayD * 0.25]) {
-          this.addBox(ctx, group, 0.36, bayH + 0.06, 0.12, mats.palmBlackSteel, jWfx - 0.2, bayY, bayZ + mz, false);
+        for (const mz of [-bayD * 0.32, 0, bayD * 0.32]) {
+          this.addBox(ctx, group, 0.4, bayH + 0.06, 0.12, mats.palmBlackSteel, jWfx - 0.22, bayY, bayZ + mz, false);
         }
       }
 
+      // Recessed corner balconies with smoked glass railings & punched dark windows
       for (let f = 0; f < 12; f++) {
-        const y = 6.2 + f * 2.95;
+        const y = 6.3 + f * 2.98;
         if (f === 0 || f === 4 || f === 5 || f >= 10) {
-          for (const wz of [-2.0, 1.0, 3.6]) {
-            this.addBox(ctx, group, 0.24, 1.62, 1.85, mats.carGlass, jWfx - 0.18, y + 0.1, wz, false);
+          for (const wz of [-3.2, 0.8, 4.8]) {
+            this.addBox(ctx, group, 0.26, 1.65, 2.2, mats.bronzeBalconyGlass, jWfx - 0.18, y + 0.1, wz, false);
           }
         }
-        for (const bz of [-5.4, 5.4]) {
-          this.addBox(ctx, group, 1.15, 0.28, 3.1, mats.damasIvoryStucco, jWfx - 0.45, y - 1.06, bz);
-          this.addBox(ctx, group, 0.1, 0.88, 3.0, mats.trioBlueGlass, jWfx - 0.98, y - 0.48, bz, false);
-          this.addBox(ctx, group, 0.12, 0.06, 3.05, mats.chromeTrim, jWfx - 0.98, y - 0.02, bz, false);
-          this.addBox(ctx, group, 0.22, 1.8, 2.5, mats.trioDarkGranite, jWfx - 0.14, y + 0.1, bz, false);
+        for (const bz of [-7.6, 7.6]) {
+          this.addBox(ctx, group, 1.25, 0.3, 4.0, mats.damasIvoryStucco, jWfx - 0.48, y - 1.08, bz);
+          this.addBox(ctx, group, 0.1, 0.9, 3.9, mats.bronzeBalconyGlass, jWfx - 1.04, y - 0.5, bz, false);
+          this.addBox(ctx, group, 0.12, 0.06, 3.95, mats.chromeTrim, jWfx - 1.04, y - 0.02, bz, false);
+          this.addBox(ctx, group, 0.24, 1.85, 3.2, mats.trioDarkGranite, jWfx - 0.14, y + 0.1, bz, false);
         }
       }
 
@@ -906,42 +955,51 @@ export class NeighborhoodFillerBlocksAsset extends BaseBuilding {
         }
         for (const side of [-1, 1]) {
           const fz = side * (hd + 0.05);
-          for (const wx of [-5.2, -1.6, 2.0, 5.4]) {
-            this.addBox(ctx, group, 1.8, 1.55, 0.14, mats.damasIvoryStucco, wx, y + 0.1, fz, false);
-            this.addBox(ctx, group, 1.45, 1.25, 0.22, mats.alGurgWindowBrown, wx, y + 0.1, fz + side * 0.03, false);
+          for (const wx of [-18.5, -13.5, -8.5, -3.5, 1.5, 6.5, 11.5, 16.5]) {
+            this.addBox(ctx, group, 1.85, 1.55, 0.14, mats.damasIvoryStucco, wx, y + 0.1, fz, false);
+            this.addBox(ctx, group, 1.5, 1.25, 0.22, mats.alGurgWindowBrown, wx, y + 0.1, fz + side * 0.03, false);
           }
         }
       }
 
       this.addBox(ctx, group, w + 0.5, 0.85, d + 0.5, mats.damasIvoryStucco, 0, h + 0.42, 0);
-      this.addBox(ctx, group, w * 0.4, 2.4, d * 0.4, mats.alWadiTerracottaStone, 0, h + 1.8, 0);
+      this.addBox(ctx, group, w * 0.28, 2.4, d * 0.46, mats.alWadiTerracottaStone, 0, h + 1.8, 0);
 
-      // 19A St West (-X) Facade of Al Wadi Residence
+      // === 19A ST WEST (-X) FACADE OF AL WADI RESIDENCE (OSM Way 1116726648) — Photos 01-22-50, 01-22-46, 01-22-39, 01-22-34 ===
       const wWfx = -hw;
-      this.addBox(ctx, group, 0.26, h - 4.4, d + 0.1, mats.apricotPeachStucco, wWfx - 0.04, 4.4 + (h - 4.4) / 2, 0, false);
-      this.addBox(ctx, group, 0.55, 3.85, d + 2.8, mats.p531TaupeStucco, wWfx - 0.85, 1.92, 0.4);
-      this.addBox(ctx, group, 0.68, 0.22, d + 3.0, mats.damasIvoryStucco, wWfx - 0.85, 3.92, 0.4, false);
-      for (const mz of [-4.2, -0.4, 3.2]) {
-        this.addBox(ctx, group, 0.18, 2.15, 1.35, mats.damasIvoryStucco, wWfx - 1.1, 2.05, mz, false);
-        this.addBox(ctx, group, 0.2, 1.95, 1.15, mats.mashrabiyaLattice, wWfx - 1.14, 2.05, mz, false);
-      }
-      this.addBox(ctx, group, 0.18, 2.45, 2.1, mats.louverDoor, wWfx - 1.12, 1.32, 6.4, false);
+      // Warm apricot-peach upper residential body plane
+      this.addBox(ctx, group, 0.32, h - 4.4, d + 0.14, mats.apricotPeachStucco, wWfx - 0.06, 4.4 + (h - 4.4) / 2, 0, false);
 
-      for (const gz of [-1.25, 1.25]) {
-        this.addBox(ctx, group, 0.32, h - 4.8, 1.55, mats.trioBlueGlass, wWfx - 0.16, 4.6 + (h - 4.8) / 2, gz, false);
+      // Smooth warm taupe-beige ground podium wall extending past north & south flanks
+      this.addBox(ctx, group, 0.65, 4.05, d + 6.4, mats.p531TaupeStucco, wWfx - 0.85, 2.02, 0.8);
+      this.addBox(ctx, group, 0.78, 0.2, d + 6.6, mats.damasIvoryStucco, wWfx - 0.85, 4.12, 0.8, false);
+
+      // 4 tall vertical rectangular white Islamic Mashrabiya lattice vent windows (exact 2+2 rhythm in photos 01-22-46 & 01-22-39!)
+      for (const mz of [-9.4, -6.8, -1.2, 1.6]) {
+        this.addBox(ctx, group, 0.18, 2.3, 1.38, mats.alNoorWhiteCladding, wWfx - 1.12, 2.15, mz, false);
+        this.addBox(ctx, group, 0.22, 2.1, 1.18, mats.mashrabiyaLattice, wWfx - 1.16, 2.15, mz, false);
       }
-      this.addBox(ctx, group, 0.38, h - 4.5, 0.92, mats.apricotPeachStucco, wWfx - 0.18, 4.5 + (h - 4.5) / 2, 0, false);
+
+      // 4-panel white louvered DEWA door at south/right compound wall extension (photos 01-22-39 & 01-22-34!)
+      this.addBox(ctx, group, 0.2, 2.55, 2.7, mats.louverDoor, wWfx - 1.14, 1.32, 8.8, false);
+
+      // Signature twin tall vertical dark green-tinted reflective glass spines framed by warm apricot-peach piers (photos 01-22-46 & 01-22-39!)
+      this.addBox(ctx, group, 0.92, h - 4.4, 5.6, mats.apricotPeachStucco, wWfx - 0.36, 4.4 + (h - 4.4) / 2, -0.4);
+      for (const gz of [-1.8, 1.0]) {
+        this.addBox(ctx, group, 0.32, h - 4.8, 1.68, mats.emeraldRibbonGlass, wWfx - 0.76, 4.6 + (h - 4.8) / 2, gz, false);
+      }
 
       for (let f = 0; f < 11; f++) {
-        const y = 6.2 + f * 3.0;
-        for (const gz of [-1.25, 1.25]) {
-          this.addBox(ctx, group, 0.36, 0.1, 1.62, mats.chromeTrim, wWfx - 0.18, y - 0.35, gz, false);
+        const y = 6.2 + f * 3.05;
+        for (const gz of [-1.8, 1.0]) {
+          this.addBox(ctx, group, 0.36, 0.1, 1.74, mats.chromeTrim, wWfx - 0.78, y - 0.35, gz, false);
         }
-        for (const bz of [-4.65, 4.65]) {
-          this.addBox(ctx, group, 1.35, 0.3, 3.65, mats.damasIvoryStucco, wWfx - 0.58, y - 1.04, bz);
-          this.addBox(ctx, group, 0.1, 0.9, 3.58, mats.emeraldBalconyGlass, wWfx - 1.2, y - 0.46, bz, false);
-          this.addBox(ctx, group, 0.12, 0.06, 3.62, mats.chromeTrim, wWfx - 1.2, y + 0.0, bz, false);
-          this.addBox(ctx, group, 0.22, 1.82, 2.8, mats.damasWindowGreen, wWfx - 0.1, y + 0.12, bz, false);
+        // Projecting peach balcony slabs with teal-green glass balustrades & chrome handrails flanking the twin spines
+        for (const bz of [-6.0, 5.4]) {
+          this.addBox(ctx, group, 1.55, 0.38, 4.8, mats.apricotPeachStucco, wWfx - 0.65, y - 1.06, bz);
+          this.addBox(ctx, group, 0.1, 0.94, 4.7, mats.emeraldBalconyGlass, wWfx - 1.36, y - 0.46, bz, false);
+          this.addBox(ctx, group, 0.12, 0.06, 4.74, mats.chromeTrim, wWfx - 1.36, y + 0.02, bz, false);
+          this.addBox(ctx, group, 0.22, 1.85, 3.6, mats.damasWindowGreen, wWfx - 0.1, y + 0.12, bz, false);
         }
       }
 
