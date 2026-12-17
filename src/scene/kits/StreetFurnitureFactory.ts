@@ -39,6 +39,7 @@ export class StreetFurnitureFactory {
   createDubaiStreetlamp(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'DubaiStreetlamp';
+    group.userData.preserveTrueScale = true;
 
     const base = new THREE.Mesh(this.geometries.cylinder(0.22, 0.28, 0.45, 12), this.mats.darkSteel);
     base.position.y = 0.225;
@@ -96,6 +97,7 @@ export class StreetFurnitureFactory {
 
   createJerseyBarrier(isRed: boolean): THREE.Group {
     const group = new THREE.Group();
+    group.userData.preserveTrueScale = true;
     const mat = isRed ? this.mats.barrierRed : this.mats.barrierWhite;
 
     if (!this.barrierBodyGeo) {
@@ -134,6 +136,7 @@ export class StreetFurnitureFactory {
 
   createTrafficCone(): THREE.Group {
     const group = new THREE.Group();
+    group.userData.preserveTrueScale = true;
     group.add(this.box(0.42, 0.05, 0.42, this.mats.darkSteel, 0, 0.025, 0));
     const cone = new THREE.Mesh(this.geometries.cone(0.15, 0.72, 12), this.mats.coneOrange);
     cone.position.y = 0.41;
@@ -152,6 +155,7 @@ export class StreetFurnitureFactory {
   createRoadworkPitSet(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'RoadworkBarriersAndPit';
+    group.userData.preserveTrueScale = true;
 
     const island = new THREE.Mesh(this.geometries.cylinder(2.6, 2.75, 0.22, 18), this.mats.curbstone);
     island.position.set(0, 0.11, 0);
@@ -192,6 +196,7 @@ export class StreetFurnitureFactory {
   createSpeedAndParkingSigns(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'DubaiSpeedAndParkingSigns';
+    group.userData.preserveTrueScale = true;
 
     const legGeo = this.geometries.box(0.08, 1.85, 0.08);
     const legPositions: [number, number, number][] = [
@@ -235,6 +240,7 @@ export class StreetFurnitureFactory {
   createParkTree(scale = 1.0): THREE.Group {
     const group = new THREE.Group();
     group.name = 'AlNahdaParkTree';
+    group.userData.preserveTrueScale = true;
 
     const trunk = new THREE.Mesh(
       this.geometries.cylinder(0.18 * scale, 0.28 * scale, 2.4 * scale, 8),
@@ -271,6 +277,7 @@ export class StreetFurnitureFactory {
   createChevronSign(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'Street24ChevronSign';
+    group.userData.preserveTrueScale = true;
     for (const px of [-0.9, 0.9]) {
       const post = new THREE.Mesh(this.geometries.cylinder(0.04, 0.04, 1.75, 8), this.mats.chromeTrim);
       post.position.set(px, 0.875, 0);
@@ -284,6 +291,7 @@ export class StreetFurnitureFactory {
   createSpeedBumpSign(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'DubaiSpeedBumpSign';
+    group.userData.preserveTrueScale = true;
     const post = new THREE.Mesh(this.geometries.cylinder(0.04, 0.04, 2.5, 10), this.mats.chromeTrim);
     post.position.y = 1.25;
     post.castShadow = true;
@@ -295,6 +303,7 @@ export class StreetFurnitureFactory {
   createRtaParkingPost(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'RtaParkingSign241C';
+    group.userData.preserveTrueScale = true;
     const post = new THREE.Mesh(this.geometries.cylinder(0.04, 0.04, 2.7, 10), this.mats.chromeTrim);
     post.position.y = 1.35;
     post.castShadow = true;
@@ -306,6 +315,7 @@ export class StreetFurnitureFactory {
   createStreet2PropsPack(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'Street2LoopPropsAndVan';
+    group.userData.preserveTrueScale = true;
 
     group.add(this.vehicles.createHiAceVan());
 
@@ -320,6 +330,7 @@ export class StreetFurnitureFactory {
   createDewaSubstationBox(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'DewaSubstationKiosk';
+    group.userData.preserveTrueScale = true;
 
     group.add(this.box(4.8, 0.25, 3.4, this.mats.curbstone, 0, 0.125, 0));
     group.add(this.box(4.5, 2.55, 3.1, this.mats.damasIvoryStucco, 0, 1.52, 0));
@@ -333,6 +344,7 @@ export class StreetFurnitureFactory {
   createRtaSolarMeter(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'DubaiRtaSolarParkingMeter';
+    group.userData.preserveTrueScale = true;
 
     group.add(this.box(0.46, 0.08, 0.46, this.mats.curbstone, 0, 0.04, 0));
     group.add(this.box(0.24, 0.55, 0.24, this.mats.alNoorSlateBand, 0, 0.36, 0));
@@ -364,6 +376,7 @@ export class StreetFurnitureFactory {
   createStreet35Signpost(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'Street35Signpost';
+    group.userData.preserveTrueScale = true;
 
     const post = new THREE.Mesh(this.geometries.cylinder(0.045, 0.045, 2.85, 10), this.mats.darkSteel);
     post.position.y = 1.425;
@@ -377,6 +390,7 @@ export class StreetFurnitureFactory {
   createStreet35PropsPack(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'Street35SubstationAndRtaPack';
+    group.userData.preserveTrueScale = true;
 
     group.add(this.createDewaSubstationBox());
 

@@ -84,20 +84,28 @@ export class Street35CornerTowerBuilding extends BaseBuilding {
     this.addBox(ctx, group, w + 0.2, 1.4, d, mats.saeedBrownPier, 0, podiumH + towerH + 0.7, -0.2);
     this.addBox(ctx, group, 12.5, 2.2, 9.5, mats.damasIvoryStucco, 0, podiumH + towerH + 2.2, -0.6);
 
-    // Sidewalk bicycle rack with parked bicycles at front corner
+    // Sidewalk bicycle rack with parked bicycles at front corner (1:1 true-scale prop group)
+    const bikeRack = new THREE.Group();
+    bikeRack.position.set(6.2, 0, d / 2 + 0.8);
+    bikeRack.userData.preserveTrueScale = true;
     const wheelGeo = ctx.geometries.cylinder(0.32, 0.32, 0.07, 10);
-    for (const bx of [5.4, 6.2, 7.0]) {
+    for (const bx of [-0.8, 0, 0.8]) {
       for (const wz of [-0.45, 0.45]) {
         const wheel = new THREE.Mesh(wheelGeo, mats.tireRubber);
         wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(bx, 0.32, d / 2 + 2.4 + wz);
-        group.add(wheel);
+        wheel.position.set(bx, 0.32, wz);
+        bikeRack.add(wheel);
       }
-      this.addBox(ctx, group, 0.08, 0.48, 0.95, mats.chromeTrim, bx, 0.62, d / 2 + 2.4, false);
+      this.addBox(ctx, bikeRack, 0.08, 0.48, 0.95, mats.chromeTrim, bx, 0.62, 0, false);
     }
+    group.add(bikeRack);
 
-    // Adjacent white concrete substation wall + red-white chevron sign on west flank
-    this.addBox(ctx, group, 7.2, 3.6, 5.4, mats.alNoorWhiteCladding, w / 2 + 5.6, 1.8, d / 2 - 2.2);
-    this.addBox(ctx, group, 2.4, 0.6, 0.08, mats.chevronSign, w / 2 + 4.4, 1.5, d / 2 + 0.58, false);
+    // Adjacent white concrete substation kiosk + red-white chevron sign on west flank (1:1 true-scale prop group)
+    const substation = new THREE.Group();
+    substation.position.set(w / 2 + 1.4, 0, d / 2 - 2.2);
+    substation.userData.preserveTrueScale = true;
+    this.addBox(ctx, substation, 4.8, 3.2, 4.4, mats.alNoorWhiteCladding, 0, 1.6, 0);
+    this.addBox(ctx, substation, 2.4, 0.6, 0.08, mats.chevronSign, -0.6, 1.5, 2.26, false);
+    group.add(substation);
   }
 }

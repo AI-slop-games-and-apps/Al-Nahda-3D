@@ -151,6 +151,7 @@ export class VehicleFactory {
     const wrapper = new THREE.Group();
     wrapper.name = proceduralGroup.name || `Vehicle_${slot}`;
     wrapper.userData.skipStaticMerge = true;
+    wrapper.userData.preserveTrueScale = true;
     wrapper.userData.vehicleGlbSlot = slot;
     wrapper.add(proceduralGroup);
 
@@ -1241,6 +1242,7 @@ export class VehicleFactory {
   createDeliveryBikeCluster(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'DeliveryMotorbikesAndVehicles';
+    group.userData.preserveTrueScale = true;
 
     const wheelGeo = this.geometries.cylinder(0.28, 0.28, 0.12, 16);
     const rimGeo = this.geometries.cylinder(0.18, 0.18, 0.13, 12);

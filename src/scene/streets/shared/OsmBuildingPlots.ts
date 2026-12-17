@@ -168,11 +168,14 @@ export function applyOsmBuildingPlotOverride(meta: StreetAssetMeta): StreetAsset
   if (fp) {
     const dx = fp.x - meta.position.x;
     const dz = fp.z - meta.position.z;
-    const s = fp.uniformScale;
-    const scaledH = Number((meta.bounds.y * s).toFixed(2));
-    const camOffsetX = (meta.focusCamera.x - meta.position.x) * Math.max(1, s * 0.92);
+    const sx = fp.scaleX ?? fp.uniformScale;
+    const sy = fp.scaleY ?? fp.uniformScale;
+    const sz = fp.scaleZ ?? fp.uniformScale;
+    const horizScale = Math.max(sx, sz);
+    const scaledH = Number((meta.bounds.y * sy).toFixed(2));
+    const camOffsetX = (meta.focusCamera.x - meta.position.x) * Math.max(1, horizScale * 0.85);
     const camOffsetY = Math.max(meta.focusCamera.y, scaledH * 0.42);
-    const camOffsetZ = (meta.focusCamera.z - meta.position.z) * Math.max(1, s * 0.92);
+    const camOffsetZ = (meta.focusCamera.z - meta.position.z) * Math.max(1, horizScale * 0.85);
     return {
       ...meta,
       position: {
@@ -193,7 +196,7 @@ export function applyOsmBuildingPlotOverride(meta: StreetAssetMeta): StreetAsset
       },
       focusTarget: {
         x: Number((meta.focusTarget.x + dx).toFixed(2)),
-        y: Number((meta.focusTarget.y * s).toFixed(2)),
+        y: Number((meta.focusTarget.y * sy).toFixed(2)),
         z: Number((meta.focusTarget.z + dz).toFixed(2)),
       },
     };

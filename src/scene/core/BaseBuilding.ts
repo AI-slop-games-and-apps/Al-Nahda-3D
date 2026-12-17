@@ -51,21 +51,65 @@ export abstract class BaseBuilding {
 
   /**
    * Instantiates the grounded THREE.Group positioned in world space.
-   * Applies verified 1:1 uniform scale (`scaleX = scaleY = scaleZ`) and optional real
-   * OpenStreetMap footprint ground podium before baking static meshes cleanly at scale (1,1,1).
+   * Applies verified 1:1 OSM footprint scaling (uniform or podium-calibrated per-axis scale/offset)
+   * while detaching vehicles & street-furniture props at true 1:1 scale, then adds any non-rectangular
+   * real OpenStreetMap ground podium before baking static meshes cleanly at scale (1,1,1).
    */
   createObject3D(ctx: SceneBuildContext): THREE.Group {
     const group = new THREE.Group();
     group.name = this.meta.godotSlug;
 
     const fp = OSM_BUILDING_FOOTPRINTS[this.meta.id];
-    const uniformScale = fp?.uniformScale ?? 1;
+    const sx = fp?.scaleX ?? fp?.uniformScale ?? 1;
+    const sy = fp?.scaleY ?? fp?.uniformScale ?? 1;
+    const sz = fp?.scaleZ ?? fp?.uniformScale ?? 1;
+    const ox = fp?.offsetX ?? 0;
+    const oz = fp?.offsetZ ?? 0;
+    const isAnisotropic =
+      fp?.scaleX !== undefined || fp?.scaleY !== undefined || fp?.scaleZ !== undefined;
+    const needsTransform =
+      Math.abs(sx - 1) > 1e-4 ||
+      Math.abs(sy - 1) > 1e-4 ||
+      Math.abs(sz - 1) > 1e-4 ||
+      Math.abs(ox) > 1e-4 ||
+      Math.abs(oz) > 1e-4;
 
-    if (Math.abs(uniformScale - 1) > 1e-4) {
+    if (needsTransform) {
       const scaledCore = new THREE.Group();
       scaledCore.name = `${this.meta.godotSlug}_scaled_core`;
       this.build(scaledCore, ctx);
-      scaledCore.scale.setScalar(uniformScale);
+
+      // Detach embedded 1:1 props (vehicles, trees, RTA signs, pergolas) before anisotropic scaling
+      // so they stay anchored to their resized facade position without squashing or stretching.
+      if (isAnisotropic) {
+        scaledCore.updateMatrixWorld(true);
+        const preserved: THREE.Object3D[] = [];
+        const collectPreserved = (node: THREE.Object3D) => {
+          for (const child of node.children) {
+            if (child.userData?.preserveTrueScale) {
+              preserved.push(child);
+            } else {
+              collectPreserved(child);
+            }
+          }
+        };
+        collectPreserved(scaledCore);
+
+        const pos = new THREE.Vector3();
+        const quat = new THREE.Quaternion();
+        const scl = new THREE.Vector3();
+        for (const prop of preserved) {
+          prop.matrixWorld.decompose(pos, quat, scl);
+          prop.parent?.remove(prop);
+          prop.position.set(pos.x * sx + ox, pos.y * sy, pos.z * sz + oz);
+          prop.quaternion.copy(quat);
+          prop.scale.copy(scl);
+          group.add(prop);
+        }
+      }
+
+      scaledCore.scale.set(sx, sy, sz);
+      scaledCore.position.set(ox, 0, oz);
       group.add(scaledCore);
     } else {
       this.build(group, ctx);
@@ -77,9 +121,13 @@ export abstract class BaseBuilding {
         ctx,
         fp.podiumPolygon,
         fp.podiumHeight ?? 4.8,
-        this.meta.bounds.x * uniformScale,
-        this.meta.bounds.z * uniformScale,
+        this.meta.bounds.x * sx,
+        this.meta.bounds.z * sz,
         fp.osmWayId ?? 0,
+        ox,
+        oz,
+        isAnisotropic ? 0.996 : 1.0,
+        fp.podiumMaterial,
       );
     }
 
@@ -94,7 +142,7 @@ export abstract class BaseBuilding {
   /**
    * Builds a realistic Dubai ground-level retail/parking podium matching the verified
    * OpenStreetMap footprint polygon so the building fills its real parcel cleanly between
-   * sidewalks while the upper tower keeps 100% consistent uniform proportions.
+   * sidewalks while the upper tower keeps clean architectural proportions.
    */
   protected buildOsmFootprintPodium(
     group: THREE.Group,
@@ -104,10 +152,24 @@ export abstract class BaseBuilding {
     coreW: number,
     coreD: number,
     osmWayId: number,
+    coreOffsetX = 0,
+    coreOffsetZ = 0,
+    polygonInsetScale = 1.0,
+    podiumMaterial?: 'ivory' | 'sandstone' | 'limestone' | 'granite' | 'taupe' | 'peach' | 'terracotta',
   ): void {
     const mats = ctx.materials;
-    const podiumMat =
-      this.meta.id === 'dar_al_sahil_tower'
+    const materialByHint: Record<NonNullable<typeof podiumMaterial>, THREE.Material> = {
+      ivory: mats.damasIvoryStucco,
+      sandstone: mats.fillerSandstone,
+      limestone: mats.fillerLimestone,
+      granite: mats.trioDarkGranite,
+      taupe: mats.p531TaupeStucco,
+      peach: mats.peachSalmonStucco,
+      terracotta: mats.starResTerracotta,
+    };
+    const podiumMat = podiumMaterial
+      ? materialByHint[podiumMaterial]
+      : this.meta.id === 'dar_al_sahil_tower'
         ? mats.darAlSahilPanel
         : this.meta.id === 'al_noor_tower'
           ? mats.alNoorWhiteCladding
@@ -117,10 +179,15 @@ export abstract class BaseBuilding {
               ? mats.fillerSandstone
               : mats.fillerLimestone;
 
+    const poly: ReadonlyArray<readonly [number, number]> =
+      polygonInsetScale < 0.9999
+        ? polygon.map(([px, pz]) => [px * polygonInsetScale, pz * polygonInsetScale] as const)
+        : polygon;
+
     const shape = new THREE.Shape();
-    shape.moveTo(polygon[0][0], -polygon[0][1]);
-    for (let i = 1; i < polygon.length; i++) {
-      shape.lineTo(polygon[i][0], -polygon[i][1]);
+    shape.moveTo(poly[0][0], -poly[0][1]);
+    for (let i = 1; i < poly.length; i++) {
+      shape.lineTo(poly[i][0], -poly[i][1]);
     }
     shape.closePath();
 
@@ -150,9 +217,9 @@ export abstract class BaseBuilding {
     const copingH = 0.34;
     const copingY = podiumH + copingH * 0.5;
 
-    for (let i = 0; i < polygon.length; i++) {
-      const [ax, az] = polygon[i];
-      const [bx, bz] = polygon[(i + 1) % polygon.length];
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, az] = poly[i];
+      const [bx, bz] = poly[(i + 1) % poly.length];
       const dx = bx - ax;
       const dz = bz - az;
       const edgeLen = Math.hypot(dx, dz);
@@ -210,7 +277,7 @@ export abstract class BaseBuilding {
           const px = ax + tx * d;
           const pz = az + tz * d;
           // Skip bay if it sits inside the scaled tower core footprint
-          if (Math.abs(px) < halfCoreW && Math.abs(pz) < halfCoreD) continue;
+          if (Math.abs(px - coreOffsetX) < halfCoreW && Math.abs(pz - coreOffsetZ) < halfCoreD) continue;
           // Deep recessed dark parking/shopfront portal
           this.addBox(
             ctx,

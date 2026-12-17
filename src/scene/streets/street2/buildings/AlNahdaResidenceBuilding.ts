@@ -474,7 +474,7 @@ export class AlNahdaResidenceBuilding extends BaseBuilding {
       this.addPlane(ctx, group, 2.2, 2.55, mats.palmInteriorGlow, hx + 0.47, 1.48, wz, Math.PI / 2);
     }
 
-    // Paved interlocking brick storefront promenade connecting Nawaes Al Madina to Amman Service Road sidewalk
-    this.addBox(ctx, group, 6.2, 0.14, spec.widthZ + 1.2, mats.brickSidewalk, hx + 3.4, 0.07, 0, false);
+    // Paved interlocking brick storefront threshold connecting Nawaes Al Madina to Amman Service Road sidewalk
+    this.addBox(ctx, group, 1.8, 0.14, spec.widthZ + 0.6, mats.brickSidewalk, hx + 1.1, 0.07, 0, false);
   }
 }

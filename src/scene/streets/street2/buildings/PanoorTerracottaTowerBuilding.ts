@@ -321,7 +321,7 @@ export class PanoorTerracottaTowerBuilding extends BaseBuilding {
       this.addPlane(ctx, group, 2.4, 2.6, mats.palmInteriorGlow, hx + 0.77, 1.55, wz, Math.PI / 2);
     }
 
-    // Paved interlocking brick storefront promenade connecting Panoor & Ahl Al Mandi to Amman Service Road sidewalk
-    this.addBox(ctx, group, 6.4, 0.14, spec.widthZ + 1.2, mats.brickSidewalk, hx + 3.5, 0.07, 0, false);
+    // Paved interlocking brick storefront threshold connecting Panoor & Ahl Al Mandi to Amman Service Road sidewalk
+    this.addBox(ctx, group, 1.8, 0.14, spec.widthZ + 0.6, mats.brickSidewalk, hx + 1.2, 0.07, 0, false);
   }
 }

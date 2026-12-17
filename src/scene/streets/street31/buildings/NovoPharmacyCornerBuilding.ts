@@ -410,9 +410,10 @@ export class NovoPharmacyCornerBuilding extends BaseBuilding {
       this.addBox(ctx, group, 0.22, 1.72, 1.9, mats.trioBlueGlass, wfx - 0.04, y + 0.18, 4.4, false);
     }
 
-    // Black-Steel Slatted Outdoor Dining Pergola
+    // Black-Steel Slatted Outdoor Dining Pergola (1:1 true-scale sidewalk prop)
     const pergola = new THREE.Group();
-    pergola.position.set(podLeftX - 1.55, 0.16, podCenterZ - 0.4);
+    pergola.position.set(podLeftX - 0.85, 0.16, podCenterZ - 0.4);
+    pergola.userData.preserveTrueScale = true;
     for (const px of [-1.45, 1.45]) {
       for (const pz of [-4.0, 0, 4.0]) {
         this.addBox(ctx, pergola, 0.11, 2.85, 0.11, mats.palmBlackSteel, px, 1.425, pz);
@@ -457,9 +458,10 @@ export class NovoPharmacyCornerBuilding extends BaseBuilding {
     }
     group.add(pergola);
 
-    // Red Octagonal Bilingual "قف / STOP" Sign on SW Corner Apron
+    // Red Octagonal Bilingual "قف / STOP" Sign on SW Corner Apron (1:1 true-scale sidewalk prop)
     const stopPost = new THREE.Group();
-    stopPost.position.set(podLeftX - 2.95, 0.16, podSouthZ + 0.95);
+    stopPost.position.set(podLeftX - 1.35, 0.16, podSouthZ + 0.75);
+    stopPost.userData.preserveTrueScale = true;
     this.addCylinder(ctx, stopPost, 0.04, 0.04, 2.55, mats.chromeTrim, 0, 1.28, 0, 8, false);
     this.addPlane(ctx, stopPost, 0.84, 0.84, mats.stopSign, -0.045, 2.42, 0.045, -Math.PI * 0.25);
     group.add(stopPost);

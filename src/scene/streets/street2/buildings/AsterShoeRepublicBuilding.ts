@@ -377,7 +377,7 @@ export class AsterShoeRepublicBuilding extends BaseBuilding {
     }
     this.addPlane(ctx, group, 9.2, 1.75, shoeRepublicFasciaMat, hx - 4.8, podH - 0.9, -10.14, Math.PI);
 
-    // Paved interlocking brick storefront apron & gravel shoulder border outside Aster Pharmacy & Shoe Republic
-    this.addBox(ctx, group, 6.2, 0.14, spec.totalWidthZ + 1.4, mats.brickSidewalk, annexFrontX + 3.2, 0.07, 0, false);
+    // Paved interlocking brick storefront threshold outside Aster Pharmacy & Shoe Republic
+    this.addBox(ctx, group, 1.8, 0.14, spec.totalWidthZ + 0.6, mats.brickSidewalk, annexFrontX + 1.0, 0.07, 0, false);
   }
 }

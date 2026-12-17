@@ -414,7 +414,7 @@ export class AhliHouseCTwinTowersBuilding extends BaseBuilding {
     this.addPlane(ctx, group, spec.widthZ, 2.05, savaFasciaMat, hx + 0.78, podH - 1.08, 0, Math.PI / 2);
     this.addPlane(ctx, group, spec.widthZ, 2.95, savaShopfrontMat, hx + 0.77, 1.62, 0, Math.PI / 2);
 
-    // Paved interlocking brick storefront promenade connecting SAVA seamlessly to the Amman Service Road west sidewalk
-    this.addBox(ctx, group, 6.4, 0.14, spec.widthZ + 1.2, mats.brickSidewalk, hx + 3.5, 0.07, 0, false);
+    // Paved interlocking brick storefront threshold connecting SAVA cleanly to the Amman Service Road west sidewalk
+    this.addBox(ctx, group, 1.8, 0.14, spec.widthZ + 0.6, mats.brickSidewalk, hx + 1.2, 0.07, 0, false);
   }
 }

@@ -346,7 +346,7 @@ export class ShadabTowerBuilding extends BaseBuilding {
       this.addPlane(ctx, group, 2.15, 2.55, mats.palmInteriorGlow, hx + 0.53, 1.5, wz, Math.PI / 2);
     }
 
-    // Paved interlocking brick storefront apron linking Shadab/Ghazal seamlessly to Amman Service Road west sidewalk
-    this.addBox(ctx, group, 6.8, 0.14, spec.widthZ + 1.2, mats.brickSidewalk, hx + 3.6, 0.07, 0, false);
+    // Paved interlocking brick storefront threshold linking Shadab/Ghazal cleanly to Amman Service Road west sidewalk
+    this.addBox(ctx, group, 1.8, 0.14, spec.widthZ + 0.6, mats.brickSidewalk, hx + 1.1, 0.07, 0, false);
   }
 }
