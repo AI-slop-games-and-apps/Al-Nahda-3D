@@ -4,13 +4,6 @@ export interface ViewportFpsStats {
   drawCalls: number;
   triangles: number;
   idle: boolean;
-  lodCounts?: {
-    lod0: number;
-    lod1: number;
-    lod2: number;
-    hydrated: number;
-    total: number;
-  };
 }
 
 interface FpsCounterHudProps {
@@ -65,16 +58,6 @@ export function FpsCounterHud({
           ·
         </span>
         <span className="hidden sm:inline">{formatTriangles(stats.triangles)} tris</span>
-        {stats.lodCounts && stats.lodCounts.total > 0 && (
-          <>
-            <span className="hidden md:inline text-slate-600" aria-hidden="true">
-              ·
-            </span>
-            <span className="hidden md:inline text-slate-400">
-              LOD {stats.lodCounts.lod0}/{stats.lodCounts.lod1}/{stats.lodCounts.lod2}
-            </span>
-          </>
-        )}
       </div>
     </div>
   );

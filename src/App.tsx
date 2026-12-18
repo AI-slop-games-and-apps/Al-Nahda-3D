@@ -29,11 +29,6 @@ import type { TouchKeyCode } from './components/touchControlState';
 import { SceneLoadingBadge } from './components/SceneLoadingBadge';
 import { SettingsPopover } from './components/SettingsPopover';
 import { FpsCounterHud, type ViewportFpsStats } from './components/FpsCounterHud';
-import {
-  loadPerformanceSettings,
-  savePerformanceSettings,
-  type ViewportPerformanceSettings,
-} from './scene/core/BuildingLodSystem';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
 import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult, WorldId } from './scene/worlds/types';
@@ -93,6 +88,16 @@ import {
 type ActivePanel = 'none' | 'godot';
 
 const MAX_UNDO_HISTORY = 40;
+
+const SHOW_FPS_STORAGE_KEY = 'al_nahda_show_fps_v1';
+
+function loadInitialShowFps(): boolean {
+  try {
+    return window.localStorage.getItem(SHOW_FPS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function loadInitialEditorState(): SceneEditorState {
   try {
@@ -164,9 +169,7 @@ export default function App() {
   const [characterModelMode, setCharacterModelMode] = useState<CharacterModelMode>('procedural');
   const [characterGlbStatus, setCharacterGlbStatus] = useState<CharacterGlbStatus | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [performanceSettings, setPerformanceSettings] = useState<ViewportPerformanceSettings>(
-    loadPerformanceSettings,
-  );
+  const [showFps, setShowFps] = useState<boolean>(loadInitialShowFps);
   const [fpsStats, setFpsStats] = useState<ViewportFpsStats>({
     fps: 0,
     frameMs: 0,
@@ -249,10 +252,14 @@ export default function App() {
     }
   }, [editorState]);
 
-  // Persist viewport performance settings (LOD draw distance, lazy loading, FPS counter)
+  // Persist FPS counter preference
   useEffect(() => {
-    savePerformanceSettings(performanceSettings);
-  }, [performanceSettings]);
+    try {
+      window.localStorage.setItem(SHOW_FPS_STORAGE_KEY, showFps ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [showFps]);
 
   const applyEditorMutation = useCallback(
     (updater: (prev: SceneEditorState) => SceneEditorState, commitHistory = true) => {
@@ -1339,24 +1346,24 @@ export default function App() {
         </div>
       </header>
 
-      {/* Top-Right Compact Settings Popover (LOD Draw Distance, Lazy Loading, Car/Character 3-step Sliders, FPS Toggle) */}
+      {/* Top-Right Compact Settings Popover (Car/Character 3-step Sliders, FPS Toggle) */}
       <SettingsPopover
         open={settingsOpen}
         isUrbanWorld={activeWorld.engineKind === 'urban_street_builder'}
-        performanceSettings={performanceSettings}
+        showFps={showFps}
         vehicleModelMode={vehicleModelMode}
         vehicleGlbStatus={vehicleGlbStatus}
         characterModelMode={characterModelMode}
         characterGlbStatus={characterGlbStatus}
         onClose={() => setSettingsOpen(false)}
-        onChangePerformanceSettings={setPerformanceSettings}
+        onToggleShowFps={setShowFps}
         onChangeVehicleModelMode={setVehicleModelMode}
         onChangeCharacterModelMode={setCharacterModelMode}
       />
 
       {/* Live FPS Counter Overlay (toggled inside Settings) */}
       <FpsCounterHud
-        visible={performanceSettings.showFps}
+        visible={showFps}
         stats={fpsStats}
         drawerOpen={activePanel !== 'none' || editMode}
         settingsOpen={settingsOpen}
@@ -1376,7 +1383,7 @@ export default function App() {
             onVehicleGlbStatusChange={setVehicleGlbStatus}
             characterModelMode={characterModelMode}
             onCharacterGlbStatusChange={setCharacterGlbStatus}
-            performanceSettings={performanceSettings}
+            showFps={showFps}
             onFpsUpdate={setFpsStats}
             editMode={editMode}
             editorTab={editorTab}
@@ -1410,7 +1417,7 @@ export default function App() {
             driveMode={driveMode}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
-            showFps={performanceSettings.showFps}
+            showFps={showFps}
             onFpsUpdate={setFpsStats}
             onVehicleGlbStatusChange={setVehicleGlbStatus}
             onSelectRoad={setSelectedTerrainRoad}

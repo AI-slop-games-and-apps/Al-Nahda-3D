@@ -104,11 +104,6 @@ import {
 } from '../scene/character/DriveController';
 import { GeometryPool } from '../scene/core/GeometryPool';
 import { VehicleFactory } from '../scene/kits/VehicleFactory';
-import {
-  computeLodThresholds,
-  type LodUpdateResult,
-  type ViewportPerformanceSettings,
-} from '../scene/core/BuildingLodSystem';
 import type { ViewportFpsStats } from './FpsCounterHud';
 
 export interface StreetViewportHandle {
@@ -135,7 +130,7 @@ interface StreetViewportProps {
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
   characterModelMode: CharacterModelMode;
   onCharacterGlbStatusChange?: (status: CharacterGlbStatus) => void;
-  performanceSettings: ViewportPerformanceSettings;
+  showFps: boolean;
   onFpsUpdate?: (stats: ViewportFpsStats) => void;
   editMode: boolean;
   editorTab: EditorTab;
@@ -317,7 +312,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       onVehicleGlbStatusChange,
       characterModelMode,
       onCharacterGlbStatusChange,
-      performanceSettings,
+      showFps,
       onFpsUpdate,
       editMode,
       editorTab,
@@ -390,8 +385,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     onCharacterGlbStatusChangeRef.current = onCharacterGlbStatusChange;
     const onFpsUpdateRef = useRef(onFpsUpdate);
     onFpsUpdateRef.current = onFpsUpdate;
-    const performanceSettingsRef = useRef(performanceSettings);
-    performanceSettingsRef.current = performanceSettings;
+    const showFpsRef = useRef(showFps);
+    showFpsRef.current = showFps;
 
     const walkModeRef = useRef(walkMode);
     walkModeRef.current = walkMode;
@@ -440,7 +435,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       setTrafficEnabled: (enabled: boolean) => void;
       setVehicleModelMode: (mode: VehicleModelMode) => void;
       setCharacterModelMode: (mode: CharacterModelMode) => void;
-      refreshPerformanceSettings: () => void;
+      refreshFps: () => void;
     } | null>(null);
 
     useImperativeHandle(
@@ -488,34 +483,21 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           sceneApiRef.current?.clearVirtualKeys();
         },
         exportAssetGlb: async (assetId: string) => {
-          const built = sceneApiRef.current?.built;
           const meta = StreetRegistry.getAsset(assetId);
-          const obj = built?.assetObjects.get(assetId);
-          if (!meta || !obj || !built) return;
-          const restore = built.ensureAssetFullDetailForExport?.(assetId);
-          try {
+          const obj = sceneApiRef.current?.built.assetObjects.get(assetId);
+          if (meta && obj) {
             await downloadSingleAssetGlb(meta, obj);
-          } finally {
-            restore?.();
-            sceneApiRef.current?.refreshPerformanceSettings();
           }
         },
         exportFullStreetGlb: async () => {
           const built = sceneApiRef.current?.built;
-          if (!built) return;
-          const restore = built.ensureAllFullDetailForExport?.();
-          try {
+          if (built) {
             await downloadFullStreetGlb(built.root);
-          } finally {
-            restore?.();
-            sceneApiRef.current?.refreshPerformanceSettings();
           }
         },
         exportGodotProjectZip: async (onProgress) => {
           const built = sceneApiRef.current?.built;
-          if (!built) return;
-          const restore = built.ensureAllFullDetailForExport?.();
-          try {
+          if (built) {
             const overriddenAssets = applyAssetTransformOverrides(
               StreetRegistry.getAllAssets(),
               editorStateRef.current.objectTransforms,
@@ -526,9 +508,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               onProgress,
               overriddenAssets,
             );
-          } finally {
-            restore?.();
-            sceneApiRef.current?.refreshPerformanceSettings();
           }
         },
       }),
@@ -560,10 +539,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       sceneApiRef.current?.setCharacterModelMode(characterModelMode);
     }, [characterModelMode]);
 
-    // Sync LOD draw distance, lazy loading, and FPS counter settings live without recreating WebGL scene
+    // Trigger one frame update when toggling FPS overlay visibility
     useEffect(() => {
-      sceneApiRef.current?.refreshPerformanceSettings();
-    }, [performanceSettings]);
+      if (showFps) {
+        sceneApiRef.current?.refreshFps();
+      }
+    }, [showFps]);
 
     // Sync selection box highlight in View Mode without recreating WebGL scene
     useEffect(() => {
@@ -718,7 +699,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const built = createProgressiveAlNahdaStreetScene(mats, maxAniso, {
         focusPoint: { x: landingPreset.target.x, z: landingPreset.target.z },
         carGlbLibrary,
-        performanceSettings: performanceSettingsRef.current,
       });
       scene.add(built.root);
 
@@ -1889,23 +1869,22 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const _cullBox = new THREE.Box3();
       const _cullWorldPos = new THREE.Vector3();
       const _cullInvWorld = new THREE.Matrix4();
-      let cullingActive = false;
-      let lastLodShadowRefreshAt = 0;
-      let lastLodResult: LodUpdateResult | null = null;
+      let walkCullingActive = false;
 
-      // Live FPS telemetry accumulators (zero allocations in render loop)
+      // Live FPS telemetry accumulators (on-demand only, zero idle GPU loop)
       let fpsWindowStart = performance.now();
       let fpsFrameCount = 0;
+      let lastFpsFrameAt = 0;
       let lastFpsEmitAt = 0;
       let smoothedFps = 0;
       let lastRenderMs = 0;
 
-      const CULL_MANAGED_LAYERS = new Set([
-        'Buildings',
-        'Vehicles',
-        'Props',
-        'AlNahdaParkFoliage',
-      ]);
+      const WALK_CULL_LAYER_DIST: Record<string, number> = {
+        Buildings: 230,
+        Vehicles: 135,
+        Props: 135,
+        AlNahdaParkFoliage: 145,
+      };
 
       interface CachedCullBounds {
         localCenter: THREE.Vector3;
@@ -1935,56 +1914,26 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         return bounds;
       }
 
-      function restoreCulledVisibility(): void {
-        if (!cullingActive) return;
-        cullingActive = false;
-        for (let i = 0; i < built.root.children.length; i++) {
-          const layer = built.root.children[i];
-          if (!CULL_MANAGED_LAYERS.has(layer.name)) continue;
-          for (let j = 0; j < layer.children.length; j++) {
-            layer.children[j].visible = true;
+      function applyWalkModeCulling(): void {
+        const active = (walkModeRef.current || driveModeRef.current) && !editModeRef.current;
+        if (!active) {
+          if (walkCullingActive) {
+            walkCullingActive = false;
+            for (let i = 0; i < built.root.children.length; i++) {
+              const layer = built.root.children[i];
+              if (!(layer.name in WALK_CULL_LAYER_DIST)) continue;
+              for (let j = 0; j < layer.children.length; j++) {
+                layer.children[j].visible = true;
+              }
+            }
+            for (let i = 0; i < trafficRenderer.group.children.length; i++) {
+              trafficRenderer.group.children[i].visible = true;
+            }
           }
-        }
-        for (let i = 0; i < trafficRenderer.group.children.length; i++) {
-          trafficRenderer.group.children[i].visible = true;
-        }
-      }
-
-      function applyDistanceLodAndCulling(nowMs: number): boolean {
-        const perf = performanceSettingsRef.current;
-        const isEdit = editModeRef.current;
-        const isGroundMode = (walkModeRef.current || driveModeRef.current) && !isEdit;
-
-        // 1. Update 3-tier building LOD (Close LOD 0 / Medium LOD 1 / Far LOD 2) + time-sliced lazy hydration
-        const lodRes = built.updateBuildingLod?.(camera.position, perf, {
-          forceFullDetail: isEdit,
-          maxHydrationsPerFrame: isSoftwareGl ? 3 : 1,
-          hydrationBudgetMs: isSoftwareGl ? 10 : 6,
-        });
-        if (lodRes) {
-          lastLodResult = lodRes;
-          if (
-            (lodRes.hydratedThisFrame > 0 || lodRes.changedVisibility) &&
-            nowMs - lastLodShadowRefreshAt > 260
-          ) {
-            lastLodShadowRefreshAt = nowMs;
-            markShadowsDirty();
-          }
+          return;
         }
 
-        // 2. Distance + frustum culling scaled dynamically by the Draw Distance slider
-        if (!perf.lodEnabled || isEdit) {
-          restoreCulledVisibility();
-          return Boolean(lodRes && lodRes.pendingHydrations > 0);
-        }
-
-        cullingActive = true;
-        const thresholds = computeLodThresholds(perf.drawDistance);
-        const propsMaxDist = isGroundMode
-          ? thresholds.propsCull
-          : Math.round(thresholds.propsCull * 1.35);
-        const buildingsMaxDist = thresholds.farCull;
-
+        walkCullingActive = true;
         camera.updateMatrixWorld();
         _cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         _cullFrustum.setFromProjectionMatrix(_cullProjScreen);
@@ -1993,20 +1942,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
         for (let i = 0; i < built.root.children.length; i++) {
           const layer = built.root.children[i];
-          if (!CULL_MANAGED_LAYERS.has(layer.name)) continue;
-          const isBuildingLayer = layer.name === 'Buildings';
-          const fallbackRadius = isBuildingLayer ? 28 : 5;
-
-          // In orbit mode, keep all buildings visible at their LOD 0/1/2 tiers so the skyline stays intact
-          if (isBuildingLayer && !isGroundMode) {
-            for (let j = 0; j < layer.children.length; j++) {
-              layer.children[j].visible = true;
-            }
-            continue;
-          }
-
-          const maxDist = isBuildingLayer ? buildingsMaxDist : propsMaxDist;
-
+          const maxDist = WALK_CULL_LAYER_DIST[layer.name];
+          if (maxDist === undefined) continue;
+          const fallbackRadius = layer.name === 'Buildings' ? 28 : 5;
           for (let j = 0; j < layer.children.length; j++) {
             const child = layer.children[j];
             // Never cull the walkable character itself
@@ -2023,19 +1961,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               child.visible = false;
               continue;
             }
-            if (isGroundMode) {
-              _cullSphere.center.copy(_cullWorldPos);
-              _cullSphere.radius = bounds.radius;
-              child.visible = _cullFrustum.intersectsSphere(_cullSphere);
-            } else {
-              child.visible = true;
-            }
+            _cullSphere.center.copy(_cullWorldPos);
+            _cullSphere.radius = bounds.radius;
+            child.visible = _cullFrustum.intersectsSphere(_cullSphere);
           }
         }
 
-        // Also distance-cull autonomous traffic vehicles dynamically by draw distance
+        // Also cull autonomous traffic vehicles outside walk/drive frustum or beyond 150 m
         if (trafficRenderer.group.visible) {
-          const trafficMaxR = propsMaxDist;
+          const trafficMaxR = 150;
           const trafficMaxR2 = trafficMaxR * trafficMaxR;
           for (let i = 0; i < trafficRenderer.group.children.length; i++) {
             const veh = trafficRenderer.group.children[i];
@@ -2045,17 +1979,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               veh.visible = false;
               continue;
             }
-            if (isGroundMode) {
-              _cullSphere.center.set(veh.position.x, veh.position.y + 1.5, veh.position.z);
-              _cullSphere.radius = 7.5;
-              veh.visible = _cullFrustum.intersectsSphere(_cullSphere);
-            } else {
-              veh.visible = true;
-            }
+            _cullSphere.center.set(veh.position.x, veh.position.y + 1.5, veh.position.z);
+            _cullSphere.radius = 7.5;
+            veh.visible = _cullFrustum.intersectsSphere(_cullSphere);
           }
         }
-
-        return Boolean(lodRes && lodRes.pendingHydrations > 0);
       }
 
       function requestRender() {
@@ -2089,45 +2017,40 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             fogExp.density = currentBaseFogDensity * altitudeFogFactor;
           }
           skyDome.position.copy(camera.position);
-          const needsMoreHydration = applyDistanceLodAndCulling(now);
+          applyWalkModeCulling();
           const paintedWithCompleteScene = streamCompleted;
 
           const renderStart = performance.now();
           renderer.render(scene, camera);
           lastRenderMs = performance.now() - renderStart;
 
-          // Update FPS counter metrics
+          // Update FPS metrics across active frames (reset cleanly after idle gaps)
+          if (lastFpsFrameAt > 0 && now - lastFpsFrameAt > 400) {
+            fpsWindowStart = now;
+            fpsFrameCount = 0;
+          }
+          lastFpsFrameAt = now;
           fpsFrameCount += 1;
           const windowElapsed = now - fpsWindowStart;
-          if (windowElapsed >= 450) {
-            const rawFps = (fpsFrameCount * 1000) / windowElapsed;
+          if (windowElapsed >= 450 && fpsFrameCount >= 2) {
+            const rawFps = ((fpsFrameCount - 1) * 1000) / windowElapsed;
             smoothedFps = smoothedFps === 0 ? rawFps : smoothedFps * 0.45 + rawFps * 0.55;
-            fpsFrameCount = 0;
+            fpsFrameCount = 1;
             fpsWindowStart = now;
           }
           if (
-            performanceSettingsRef.current.showFps &&
+            showFpsRef.current &&
             onFpsUpdateRef.current &&
             now - lastFpsEmitAt >= 320
           ) {
             lastFpsEmitAt = now;
-            const summary = built.getLodSummary?.();
+            const estFps = smoothedFps > 0 ? smoothedFps : Math.min(60, 1000 / Math.max(1, lastRenderMs));
             onFpsUpdateRef.current({
-              fps: Math.max(1, Math.round(smoothedFps || 1000 / Math.max(1, lastRenderMs))),
+              fps: Math.max(1, Math.round(estFps)),
               frameMs: Number(lastRenderMs.toFixed(1)),
               drawCalls: renderer.info.render.calls,
               triangles: renderer.info.render.triangles,
               idle: false,
-              lodCounts:
-                lastLodResult && summary
-                  ? {
-                      lod0: lastLodResult.lod0Count,
-                      lod1: lastLodResult.lod1Count,
-                      lod2: lastLodResult.lod2Count,
-                      hydrated: summary.hydrated,
-                      total: summary.total,
-                    }
-                  : undefined,
             });
           }
 
@@ -2140,14 +2063,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               readyNotified = true;
               setLoadProgress({ ready: true, percent: 100, detail: '' });
             }
-            const keepFpsLoopAlive = !isSoftwareGl && performanceSettingsRef.current.showFps;
-            if (
-              renderDirty ||
-              needsMore ||
-              needsMoreHydration ||
-              keepFpsLoopAlive ||
-              (!isSoftwareGl && dampingActive)
-            ) {
+            if (renderDirty || needsMore || (!isSoftwareGl && dampingActive)) {
               requestRender();
             }
           };
@@ -3015,11 +2931,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             requestRender();
           });
         },
-        refreshPerformanceSettings: () => {
+        refreshFps: () => {
           fpsWindowStart = performance.now();
           fpsFrameCount = 0;
+          lastFpsFrameAt = 0;
           lastFpsEmitAt = 0;
-          markShadowsDirty();
           requestRender();
         },
       };

@@ -542,6 +542,7 @@ export const TerrainWorldViewport = forwardRef<
 
     let fpsWindowStart = performance.now();
     let fpsFrameCount = 0;
+    let lastFpsFrameAt = 0;
     let lastFpsEmitAt = 0;
     let smoothedFps = 0;
 
@@ -643,18 +644,24 @@ export const TerrainWorldViewport = forwardRef<
         renderer.render(scene, camera);
         const frameMs = performance.now() - renderStart;
 
+        if (lastFpsFrameAt > 0 && now - lastFpsFrameAt > 400) {
+          fpsWindowStart = now;
+          fpsFrameCount = 0;
+        }
+        lastFpsFrameAt = now;
         fpsFrameCount += 1;
         const elapsed = now - fpsWindowStart;
-        if (elapsed >= 450) {
-          const rawFps = (fpsFrameCount * 1000) / elapsed;
+        if (elapsed >= 450 && fpsFrameCount >= 2) {
+          const rawFps = ((fpsFrameCount - 1) * 1000) / elapsed;
           smoothedFps = smoothedFps === 0 ? rawFps : smoothedFps * 0.45 + rawFps * 0.55;
-          fpsFrameCount = 0;
+          fpsFrameCount = 1;
           fpsWindowStart = now;
         }
         if (showFpsRef.current && onFpsUpdateRef.current && now - lastFpsEmitAt >= 320) {
           lastFpsEmitAt = now;
+          const estFps = smoothedFps > 0 ? smoothedFps : Math.min(60, 1000 / Math.max(1, frameMs));
           onFpsUpdateRef.current({
-            fps: Math.max(1, Math.round(smoothedFps || 1000 / Math.max(1, frameMs))),
+            fps: Math.max(1, Math.round(estFps)),
             frameMs: Number(frameMs.toFixed(1)),
             drawCalls: renderer.info.render.calls,
             triangles: renderer.info.render.triangles,
@@ -669,7 +676,7 @@ export const TerrainWorldViewport = forwardRef<
             readyNotified = true;
             setLoadState({ ready: true, percent: 100, detail: '' });
           }
-          if (renderDirty || (!isSoftwareGl && showFpsRef.current)) {
+          if (renderDirty) {
             requestRender();
           }
         };

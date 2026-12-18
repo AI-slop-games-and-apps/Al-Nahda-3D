@@ -19,14 +19,6 @@ import type {
   RoadNetworkOverrides,
 } from '../editor/editorTypes';
 import type { CarGlbLibrary, VehicleModelMode } from '../kits/CarGlbLibrary';
-import {
-  BuildingLodController,
-  DEFAULT_PERFORMANCE_SETTINGS,
-  computeLodThresholds,
-  isBuildingEligibleForLod,
-  type LodUpdateResult,
-  type ViewportPerformanceSettings,
-} from './BuildingLodSystem';
 
 export type { AssetStats };
 
@@ -61,22 +53,6 @@ export interface BuiltStreetScene {
   setVehicleModelMode: (mode: VehicleModelMode) => void;
   /** Refreshes GLB vehicle instances after async GLB preloading completes */
   refreshVehicleGlbModels: () => void;
-  /** Updates 3-tier building LOD visibility and lazily hydrates nearby high-detail buildings */
-  updateBuildingLod?: (
-    cameraPos: THREE.Vector3,
-    settings: ViewportPerformanceSettings,
-    options?: {
-      forceFullDetail?: boolean;
-      maxHydrationsPerFrame?: number;
-      hydrationBudgetMs?: number;
-    },
-  ) => LodUpdateResult;
-  /** Temporarily forces a single asset to full LOD 0 for Godot GLB export; returns restore fn */
-  ensureAssetFullDetailForExport?: (assetId: string) => (() => void) | null;
-  /** Temporarily forces all buildings to full LOD 0 for full-scene GLB/ZIP export; returns restore fn */
-  ensureAllFullDetailForExport?: () => () => void;
-  /** Returns counts of total LOD-managed buildings and hydrated LOD 0 buildings */
-  getLodSummary?: () => { total: number; hydrated: number };
   disposeGeometries: () => void;
 }
 
@@ -133,11 +109,7 @@ function humanizeObjectName(raw: string, fallbackPrefix: string, idx: number): s
 export function createProgressiveAlNahdaStreetScene(
   mats: BaseMaterialPalette,
   maxAnisotropy = 4,
-  options?: {
-    focusPoint?: FocusPointXZ;
-    carGlbLibrary?: CarGlbLibrary;
-    performanceSettings?: ViewportPerformanceSettings;
-  },
+  options?: { focusPoint?: FocusPointXZ; carGlbLibrary?: CarGlbLibrary },
 ): ProgressiveBuiltStreetScene {
   const ctx = new SceneBuildContext(mats, maxAnisotropy, options?.carGlbLibrary);
 
@@ -175,14 +147,6 @@ export function createProgressiveAlNahdaStreetScene(
   let isNightActive = false;
   let batchAddedEditableIds: string[] = [];
 
-  const lodController = new BuildingLodController(ctx, (assetId, lod0) => {
-    const { meshes, tris } = tagSubtree(lod0, assetId, assetId);
-    statsById[assetId] = { assetId, meshCount: meshes, triangleCount: tris };
-    if (isNightActive) {
-      ctx.signage.setNightMode(true);
-    }
-  });
-
   const registerAsset = (
     assetId: string,
     obj: THREE.Group,
@@ -195,12 +159,8 @@ export function createProgressiveAlNahdaStreetScene(
     obj.rotation.y = meta.rotationY;
     layers[layer].add(obj);
 
-    // Merge static meshes by material inside modular packs (skipping animated walker, roads & LOD wrappers)
-    if (
-      assetId !== 'street_walker_character' &&
-      assetId !== 'street_road_network' &&
-      !obj.userData.hasBuildingLod
-    ) {
+    // Merge static meshes by material inside modular packs (skipping animated walker & already-merged buildings)
+    if (assetId !== 'street_walker_character' && assetId !== 'street_road_network') {
       mergeStaticMeshesByMaterial(
         obj,
         (geo) => ctx.geometries.trackUnique(geo),
@@ -363,12 +323,6 @@ export function createProgressiveAlNahdaStreetScene(
     refreshVehicleGlbModels: () => {
       ctx.vehicles.refreshGlbInstances();
     },
-    updateBuildingLod: (cameraPos, settings, lodOptions) =>
-      lodController.update(cameraPos, settings, lodOptions),
-    ensureAssetFullDetailForExport: (assetId) =>
-      lodController.ensureAssetFullDetailForExport(assetId),
-    ensureAllFullDetailForExport: () => lodController.ensureAllFullDetailForExport(),
-    getLodSummary: () => lodController.getSummary(),
     disposeGeometries,
     startStreaming: () => {
       throw new Error('startStreaming not initialized');
@@ -396,8 +350,6 @@ export function createProgressiveAlNahdaStreetScene(
     x: defaultFocus.x,
     z: defaultFocus.z,
   };
-  const initPerf = options?.performanceSettings ?? DEFAULT_PERFORMANCE_SETTINGS;
-  const initThresholds = computeLodThresholds(initPerf.drawDistance);
 
   const streets = StreetRegistry.getStreets();
   const prioritizedBuildings = sortByDistanceToFocus(
@@ -417,24 +369,8 @@ export function createProgressiveAlNahdaStreetScene(
       id: `building:${building.meta.id}`,
       label: building.meta.name,
       run: () => {
-        if (isBuildingEligibleForLod(building)) {
-          const meta = building.getWorldMeta();
-          const distToFocus = Math.hypot(
-            meta.position.x - focusPoint.x,
-            meta.position.z - focusPoint.z,
-          );
-          const halfRad = Math.hypot(meta.bounds.x, meta.bounds.z) * 0.42;
-          const surfaceDist = Math.max(0, distToFocus - halfRad);
-          const hydrateImmediately =
-            !initPerf.lazyLoading ||
-            !initPerf.lodEnabled ||
-            surfaceDist <= initThresholds.hydrateRadius;
-          const wrapper = lodController.registerBuilding(building, hydrateImmediately);
-          registerAsset(building.meta.id, wrapper, building.layer, building.pickable);
-        } else {
-          const obj = building.createObject3D(ctx);
-          registerAsset(building.meta.id, obj, building.layer, building.pickable);
-        }
+        const obj = building.createObject3D(ctx);
+        registerAsset(building.meta.id, obj, building.layer, building.pickable);
       },
     });
   }

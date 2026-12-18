@@ -1,25 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
-import {
-  DRAW_DISTANCE_MAX,
-  DRAW_DISTANCE_MIN,
-  DRAW_DISTANCE_STEP,
-  computeLodThresholds,
-  type ViewportPerformanceSettings,
-} from '../scene/core/BuildingLodSystem';
 import type { VehicleGlbStatus, VehicleModelMode } from '../scene/kits/CarGlbLibrary';
 import type { CharacterGlbStatus, CharacterModelMode } from '../scene/character/CharacterGlbLoader';
 
 interface SettingsPopoverProps {
   open: boolean;
   isUrbanWorld: boolean;
-  performanceSettings: ViewportPerformanceSettings;
+  showFps: boolean;
   vehicleModelMode: VehicleModelMode;
   vehicleGlbStatus?: VehicleGlbStatus;
   characterModelMode: CharacterModelMode;
   characterGlbStatus?: CharacterGlbStatus;
   onClose: () => void;
-  onChangePerformanceSettings: (next: ViewportPerformanceSettings) => void;
+  onToggleShowFps: (next: boolean) => void;
   onChangeVehicleModelMode: (mode: VehicleModelMode) => void;
   onChangeCharacterModelMode: (mode: CharacterModelMode) => void;
 }
@@ -149,13 +142,13 @@ function ThreeStepModeSlider<T extends string>({
 export function SettingsPopover({
   open,
   isUrbanWorld,
-  performanceSettings,
+  showFps,
   vehicleModelMode,
   vehicleGlbStatus,
   characterModelMode,
   characterGlbStatus,
   onClose,
-  onChangePerformanceSettings,
+  onToggleShowFps,
   onChangeVehicleModelMode,
   onChangeCharacterModelMode,
 }: SettingsPopoverProps) {
@@ -183,8 +176,6 @@ export function SettingsPopover({
   }, [open, onClose]);
 
   if (!open) return null;
-
-  const thresholds = computeLodThresholds(performanceSettings.drawDistance);
 
   const vehicleGlbFallback =
     vehicleModelMode !== 'procedural' &&
@@ -238,81 +229,7 @@ export function SettingsPopover({
         </button>
       </div>
 
-      {/* Section 1: LOD & Draw Distance */}
-      {isUrbanWorld && (
-        <div className="py-3 border-b border-white/10 space-y-3">
-          <div className="text-[11px] font-semibold text-slate-400">
-            Level of Detail
-          </div>
-
-          <ToggleRow
-            id="setting-lod-enabled"
-            label="Distance LOD"
-            description="Simplify distant buildings & cull far props"
-            checked={performanceSettings.lodEnabled}
-            onChange={(lodEnabled) =>
-              onChangePerformanceSettings({ ...performanceSettings, lodEnabled })
-            }
-          />
-
-          <div
-            className={`space-y-1.5 transition-opacity ${
-              performanceSettings.lodEnabled ? 'opacity-100' : 'opacity-45'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="setting-draw-distance" className="text-xs font-medium text-slate-100">
-                Draw Distance
-              </label>
-              <span className="text-xs font-mono tabular-nums text-amber-300 font-semibold">
-                {thresholds.close} m
-              </span>
-            </div>
-            <input
-              id="setting-draw-distance"
-              type="range"
-              min={DRAW_DISTANCE_MIN}
-              max={DRAW_DISTANCE_MAX}
-              step={DRAW_DISTANCE_STEP}
-              disabled={!performanceSettings.lodEnabled}
-              value={performanceSettings.drawDistance}
-              onChange={(e) =>
-                onChangePerformanceSettings({
-                  ...performanceSettings,
-                  drawDistance: Number(e.target.value),
-                })
-              }
-              className="w-full h-1.5 rounded-lg bg-slate-800 accent-amber-400 cursor-pointer disabled:cursor-not-allowed"
-            />
-            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400 pt-0.5">
-              <span>Full 0–{thresholds.close}m</span>
-              <span className="text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span>Med {thresholds.close}–{thresholds.medium}m</span>
-              <span className="text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span>Far {thresholds.medium}m+</span>
-            </div>
-            <div className="text-[11px] font-mono tabular-nums text-slate-500">
-              Props &amp; cars cull at {thresholds.propsCull} m
-            </div>
-          </div>
-
-          <ToggleRow
-            id="setting-lazy-loading"
-            label="Lazy High-Poly Loading"
-            description="Build full building detail only as you get close"
-            checked={performanceSettings.lazyLoading}
-            onChange={(lazyLoading) =>
-              onChangePerformanceSettings({ ...performanceSettings, lazyLoading })
-            }
-          />
-        </div>
-      )}
-
-      {/* Section 2: Car & Character Model Modes (3-step sliders) */}
+      {/* Section 1: Car & Character Model Modes (3-step sliders) */}
       <div className="py-3 border-b border-white/10 space-y-3.5">
         <div className="text-[11px] font-semibold text-slate-400">
           3D Models
@@ -343,7 +260,7 @@ export function SettingsPopover({
         )}
       </div>
 
-      {/* Section 3: Performance Overlay */}
+      {/* Section 2: Performance Overlay */}
       <div className="pt-3">
         <div className="text-[11px] font-semibold text-slate-400 mb-2">
           Performance
@@ -352,10 +269,8 @@ export function SettingsPopover({
           id="setting-show-fps"
           label="Show FPS Counter"
           description="Display live frame rate and draw calls"
-          checked={performanceSettings.showFps}
-          onChange={(showFps) =>
-            onChangePerformanceSettings({ ...performanceSettings, showFps })
-          }
+          checked={showFps}
+          onChange={onToggleShowFps}
         />
       </div>
     </div>
