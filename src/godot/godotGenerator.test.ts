@@ -165,7 +165,7 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 77);
+  assert.equal(STREET_ASSETS.length, 88);
   assert.ok(STREET_ASSETS.some((a) => a.id === 'hassani_4_building'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street1'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street2'));
@@ -208,6 +208,17 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_yellow_arabesque_building'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_nawaes_market_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_boulevard_blocks'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_mashrabiya_residence'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_sandy_blue_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_ahmed_farooq_bldg'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_terracotta_27st_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_bldg_24_yellow'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_bldg_26_peach'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_nahda_oasis_2_sbk'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_bin_huraiz_3'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_bin_huraiz_2'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_al_nahda_residency'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_west_park_one'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_props_and_vehicles'));
 
   assert.ok(presetIds.size >= 20, 'Expected full camera preset coverage across all streets');

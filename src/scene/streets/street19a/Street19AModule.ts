@@ -26,6 +26,17 @@ import { RedWingModernBuilding } from './buildings/RedWingModernBuilding';
 import { YellowArabesqueBuilding } from './buildings/YellowArabesqueBuilding';
 import { NawaesMarketTowerBuilding } from './buildings/NawaesMarketTowerBuilding';
 import { WestBoulevardBlocksBuilding } from './buildings/WestBoulevardBlocksBuilding';
+import { WestMashrabiyaResidenceBuilding } from './buildings/WestMashrabiyaResidenceBuilding';
+import { WestSandyBlueTowerBuilding } from './buildings/WestSandyBlueTowerBuilding';
+import { AhmedFarooqAlAwarBuilding } from './buildings/AhmedFarooqAlAwarBuilding';
+import { WestTerracotta27StTowerBuilding } from './buildings/WestTerracotta27StTowerBuilding';
+import { WestBuilding24YellowBuilding } from './buildings/WestBuilding24YellowBuilding';
+import { WestBuilding26PeachBuilding } from './buildings/WestBuilding26PeachBuilding';
+import { NahdaOasis2SbkBuilding } from './buildings/NahdaOasis2SbkBuilding';
+import { BinHuraiz3Building } from './buildings/BinHuraiz3Building';
+import { BinHuraiz2Building } from './buildings/BinHuraiz2Building';
+import { AlNahdaResidencyBuilding } from './buildings/AlNahdaResidencyBuilding';
+import { ParkOneBuilding } from './buildings/ParkOneBuilding';
 
 function makePooledBox(
   ctx: SceneBuildContext,
@@ -104,6 +115,17 @@ export class Street19AModule extends BaseStreetModule {
     new YellowArabesqueBuilding(),
     new NawaesMarketTowerBuilding(),
     new WestBoulevardBlocksBuilding(),
+    new WestMashrabiyaResidenceBuilding(),
+    new WestSandyBlueTowerBuilding(),
+    new AhmedFarooqAlAwarBuilding(),
+    new WestTerracotta27StTowerBuilding(),
+    new WestBuilding24YellowBuilding(),
+    new WestBuilding26PeachBuilding(),
+    new NahdaOasis2SbkBuilding(),
+    new BinHuraiz3Building(),
+    new BinHuraiz2Building(),
+    new AlNahdaResidencyBuilding(),
+    new ParkOneBuilding(),
   ];
 
   readonly extraAssets: readonly StreetAssetMeta[] = [
@@ -193,6 +215,26 @@ export class Street19AModule extends BaseStreetModule {
         'Approaching the sweeping 19A St / 32 Street junction framed by the 13-story white curved-balcony Nawaes Market tower, butter-yellow neighbor, and modern blue-glass tower across 32 Street.',
       position: { x: -126.5, y: 9.2, z: 274.0 },
       target: { x: -89.0, y: 13.5, z: 274.0 },
+    },
+    {
+      id: 'street19a_west_24_sk',
+      street: 'street19a',
+      label: '19A St West (Ahmed Farooq, Bldgs 24 & 26, SK)',
+      shortLabel: 'West 24 / SK',
+      description:
+        'Looking across 19A St toward the west frontage featuring the chamfered Ahmed Farooq Al Awar Building at 27 St, Butter-Yellow Building 24, Apricot-Peach Building 26, and 13-story Nahda Oasis Residence 2 (SK Tower).',
+      position: { x: -168.0, y: 12.0, z: 256.0 },
+      target: { x: -220.0, y: 12.0, z: 274.0 },
+    },
+    {
+      id: 'street19a_west_huraiz_parkone',
+      street: 'street19a',
+      label: '19A St West (Bin Huraiz 3 & 2, Al Nahda & Park One)',
+      shortLabel: 'Huraiz / Park One',
+      description:
+        'South-west 19A St streetwall showcasing Bin Huraiz 3, Bin Huraiz 2, warm sandstone Al Nahda Residency, and the boutique brick-and-ivory Park One loft residence at the 32 Street junction.',
+      position: { x: -166.0, y: 12.0, z: 382.0 },
+      target: { x: -222.0, y: 11.0, z: 392.0 },
     },
   ];
 
@@ -393,30 +435,6 @@ export class Street19AModule extends BaseStreetModule {
       car.position.set(p.x, 0.025, p.z);
       car.rotation.y = legacyToRealAngleY(vx, vz, rotY);
       group.add(car);
-    });
-
-    const westSouthBlocks: [number, number, number, number, THREE.Material][] = [
-      [165, 17, 22, 24, mats.damasIvoryStucco],
-      [197, 17, 22, 22, mats.p557SandBeige],
-      [231, 17, 24, 26, mats.fillerLimestone],
-      [265, 18, 22, 28, mats.p531TaupeStucco],
-    ];
-    westSouthBlocks.forEach(([bz, bw, bd, bh, bodyMat], idx) => {
-      const p = legacyToRealXZ(-140.5, bz);
-      const blk = new THREE.Group();
-      blk.name = `street19a_west_south_block_${idx + 1}`;
-      blk.position.set(p.x, 0, p.z);
-      blk.rotation.y = legacyToRealAngleY(-140.5, bz, 0);
-      blk.add(makePooledBox(ctx, bw, bh, bd, bodyMat, 0, bh / 2, 0));
-      blk.add(makePooledBox(ctx, bw + 0.4, 0.75, bd + 0.4, mats.alNoorWhiteCladding, 0, bh + 0.38, 0));
-      const floors = Math.floor((bh - 4) / 3.1);
-      for (let f = 0; f < floors; f++) {
-        const fy = 4.8 + f * 3.1;
-        for (const wz of [-bd * 0.34, 0, bd * 0.34]) {
-          blk.add(makePooledBox(ctx, 0.22, 1.48, bd * 0.22, mats.damasWindowGreen, bw / 2 + 0.05, fy, wz, false));
-        }
-      }
-      group.add(blk);
     });
 
     registerAsset('street19a_props_and_vehicles', group, 'vehicles', true);

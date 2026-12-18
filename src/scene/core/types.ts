@@ -48,7 +48,9 @@ export type CameraPresetId =
   | 'street19a_al_madina'
   | 'street19a_chickys_parkview'
   | 'street19a_redwing_yellow'
-  | 'street19a_nawaes_32st';
+  | 'street19a_nawaes_32st'
+  | 'street19a_west_24_sk'
+  | 'street19a_west_huraiz_parkone';
 
 export interface Vec3 {
   x: number;

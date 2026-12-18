@@ -91,6 +91,16 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: -45, y: 980, z: 320 },
     target: { x: -45, y: 0, z: 165 },
   },
+  // West side of 19A St framing Ahmed Farooq (27 St), Building 24, Building 26 & Nahda Oasis 2 (SK)
+  street19a_west_24_sk: {
+    position: { x: -168, y: 12, z: 256 },
+    target: { x: -220, y: 12, z: 274 },
+  },
+  // South-west side of 19A St framing Bin Huraiz 3, Bin Huraiz 2, Al Nahda Residency & Park One
+  street19a_west_huraiz_parkone: {
+    position: { x: -166, y: 12, z: 382 },
+    target: { x: -222, y: 11, z: 392 },
+  },
 };
 
 /**
