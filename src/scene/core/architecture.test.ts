@@ -12,7 +12,7 @@ import {
   isPositionBlocked,
 } from '../character/CharacterController';
 
-test('StreetRegistry registers all 5 Dubai streets in display order with 88 unique assets', () => {
+test('StreetRegistry registers all 5 Dubai streets in display order with 90 unique assets', () => {
   const streets = StreetRegistry.getStreets();
   assert.deepEqual(
     streets.map((s) => s.id),
@@ -20,7 +20,7 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 88 uniq
   );
 
   const assets = StreetRegistry.getAllAssets();
-  assert.equal(assets.length, 88);
+  assert.equal(assets.length, 90);
   assert.ok(assets.some((a) => a.id === 'street19a_west_mashrabiya_residence'), '19A St West Mashrabiya Residence must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_ahmed_farooq_bldg'), 'Ahmed Farooq Al Awar Building must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_nahda_oasis_2_sbk'), 'Nahda Oasis Residence 2 must be registered');
@@ -28,6 +28,8 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 88 uniq
   assert.ok(assets.some((a) => a.id === 'street19a_west_bin_huraiz_2'), 'Bin Huraiz 2 must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_al_nahda_residency'), 'Al Nahda Residency must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_park_one'), 'Park One Residence must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_west_park_two'), 'Park Two Residence must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_west_park_three'), 'Park Three Residence must be registered');
   assert.ok(assets.some((a) => a.id === 'hassani_4_building'), 'Hassani 4 Building must be registered');
   assert.ok(assets.some((a) => a.id === 'al_reem_building'), 'Al Reem Building must be registered');
   assert.ok(assets.some((a) => a.id === 'shadab_bms_tower'), 'Shadab Tower must be registered');

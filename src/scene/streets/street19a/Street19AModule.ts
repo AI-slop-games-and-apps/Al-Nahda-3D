@@ -37,6 +37,8 @@ import { BinHuraiz3Building } from './buildings/BinHuraiz3Building';
 import { BinHuraiz2Building } from './buildings/BinHuraiz2Building';
 import { AlNahdaResidencyBuilding } from './buildings/AlNahdaResidencyBuilding';
 import { ParkOneBuilding } from './buildings/ParkOneBuilding';
+import { ParkTwoBuilding } from './buildings/ParkTwoBuilding';
+import { ParkThreeBuilding } from './buildings/ParkThreeBuilding';
 
 function makePooledBox(
   ctx: SceneBuildContext,
@@ -126,6 +128,8 @@ export class Street19AModule extends BaseStreetModule {
     new BinHuraiz2Building(),
     new AlNahdaResidencyBuilding(),
     new ParkOneBuilding(),
+    new ParkTwoBuilding(),
+    new ParkThreeBuilding(),
   ];
 
   readonly extraAssets: readonly StreetAssetMeta[] = [
@@ -229,12 +233,12 @@ export class Street19AModule extends BaseStreetModule {
     {
       id: 'street19a_west_huraiz_parkone',
       street: 'street19a',
-      label: '19A St West (Bin Huraiz 3 & 2, Al Nahda & Park One)',
-      shortLabel: 'Huraiz / Park One',
+      label: '19A St West (Bin Huraiz, Al Nahda & Park 1–3)',
+      shortLabel: 'Park 1–3',
       description:
-        'South-west 19A St streetwall showcasing Bin Huraiz 3, Bin Huraiz 2, warm sandstone Al Nahda Residency, and the boutique brick-and-ivory Park One loft residence at the 32 Street junction.',
-      position: { x: -166.0, y: 12.0, z: 382.0 },
-      target: { x: -222.0, y: 11.0, z: 392.0 },
+        'South-west 19A St streetwall showcasing Bin Huraiz 3 & 2, warm sandstone Al Nahda Residency, and the three-building Park One, Park Two, and Park Three brick-and-ivory loft complex.',
+      position: { x: -154.0, y: 15.0, z: 454.0 },
+      target: { x: -220.0, y: 15.0, z: 456.0 },
     },
   ];
 

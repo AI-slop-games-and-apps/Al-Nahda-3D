@@ -96,10 +96,10 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: -168, y: 12, z: 256 },
     target: { x: -220, y: 12, z: 274 },
   },
-  // South-west side of 19A St framing Bin Huraiz 3, Bin Huraiz 2, Al Nahda Residency & Park One
+  // South-west side of 19A St framing Park One, Park Two, and Park Three loft buildings
   street19a_west_huraiz_parkone: {
-    position: { x: -166, y: 12, z: 382 },
-    target: { x: -222, y: 11, z: 392 },
+    position: { x: -152, y: 15, z: 454 },
+    target: { x: -220, y: 15, z: 456 },
   },
 };
 

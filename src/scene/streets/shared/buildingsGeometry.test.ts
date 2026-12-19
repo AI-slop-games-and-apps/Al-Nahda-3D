@@ -414,6 +414,53 @@ test('West-of-7A-St Amman St landmarks (Karachi Darbar -> Steps Clinic -> Charco
   }
 });
 
+test('Park One, Park Two, and Park Three buildings follow north-to-south 19A St West alignment, restored heights, courtyard spacing, and OSM road clearances', () => {
+  const parkIds = [
+    'street19a_west_park_one',
+    'street19a_west_park_two',
+    'street19a_west_park_three',
+  ];
+  const assets = parkIds.map((id) => {
+    const found = StreetRegistry.getAllAssets().find((a) => a.id === id);
+    assert.ok(found, `Missing Park Buildings asset ${id}`);
+    return found;
+  });
+
+  const [parkOne, parkTwo, parkThree] = assets;
+
+  // 1. Strict North-to-South ordering along 19A St West with realistic courtyard spacing (~11.8 m)
+  assert.ok(parkTwo.position.z > parkOne.position.z);
+  assert.ok(parkThree.position.z > parkTwo.position.z);
+  const gap12 = parkTwo.position.z - parkOne.position.z - (parkOne.bounds.z + parkTwo.bounds.z) * 0.5;
+  const gap23 = parkThree.position.z - parkTwo.position.z - (parkTwo.bounds.z + parkThree.bounds.z) * 0.5;
+  assert.ok(gap12 >= 10.0 && gap12 <= 14.0, `Expected ~11.8m courtyard gap between Park One & Two, got ${gap12.toFixed(2)}m`);
+  assert.ok(gap23 >= 10.0 && gap23 <= 14.0, `Expected ~11.8m courtyard gap between Park Two & Three, got ${gap23.toFixed(2)}m`);
+
+  // 2. Restored top portion heights: Park One & Two match (~38m incl. arched top + HVAC), Park Three is 1 floor lower (~35m)
+  assert.equal(parkOne.bounds.y, parkTwo.bounds.y);
+  assert.ok(parkOne.bounds.y >= 34.0 && parkOne.bounds.y <= 40.0, `Unexpected Park One height ${parkOne.bounds.y}`);
+  assert.ok(
+    parkOne.bounds.y - parkThree.bounds.y >= 2.8 && parkOne.bounds.y - parkThree.bounds.y <= 3.4,
+    `Park Three should sit 1 floor (~3.1m) lower than Park One/Two (delta=${(parkOne.bounds.y - parkThree.bounds.y).toFixed(2)}m)`,
+  );
+
+  // 3. Clean >= 2.0m clearance from all 1:1 GPS OSM roads
+  for (const asset of assets) {
+    const clear = computeOrientedBoxOsmRoadClearance(
+      asset.position.x,
+      asset.position.z,
+      asset.bounds.x,
+      asset.bounds.z,
+      asset.rotationY,
+    );
+    assert.ok(
+      clear.minClearance >= 2.0,
+      `${asset.id} encroaches on OSM road ${clear.nearestRoadId} (clearance=${clear.minClearance.toFixed(2)}m)`,
+    );
+  }
+});
+
+
 
 
 

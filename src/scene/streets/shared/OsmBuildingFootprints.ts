@@ -92,6 +92,8 @@ export const OSM_BUILDING_FOOTPRINTS: Readonly<Record<string, OsmBuildingFootpri
   street19a_west_mashrabiya_residence: { x: -195.8, z: -80.8, rotationY: -0.3474, uniformScale: 1, footprintW: 45.2, footprintD: 24.4, osmWayId: 377464338, podiumHeight: 0 },
   street19a_west_nahda_oasis_2_sbk: { x: -225.01, z: 308.25, rotationY: 0.0534, uniformScale: 1, footprintW: 48.07, footprintD: 15.59, osmWayId: 534267076, podiumHeight: 0 },
   street19a_west_park_one: { x: -220.19, z: 431.35, rotationY: 0.0377, uniformScale: 1, footprintW: 46.7, footprintD: 14.42, osmWayId: 1116737113, podiumHeight: 0 },
+  street19a_west_park_three: { x: -218.21, z: 483.71, rotationY: 0.0377, uniformScale: 1, footprintW: 46.7, footprintD: 14.42, podiumHeight: 0 },
+  street19a_west_park_two: { x: -219.2, z: 457.53, rotationY: 0.0377, uniformScale: 1, footprintW: 46.7, footprintD: 14.42, podiumHeight: 0 },
   street19a_west_sandy_blue_tower: { x: -242.44, z: -30.72, rotationY: -0.2856, uniformScale: 1, footprintW: 15.29, footprintD: 43.49, osmWayId: 1116737110, podiumHeight: 0 },
   street19a_west_terracotta_27st_tower: { x: -288.51, z: 218.21, rotationY: 0.0347, uniformScale: 1, footprintW: 34.66, footprintD: 19.97, osmWayId: 377464163, podiumHeight: 0 },
   street19a_yellow_arabesque_building: { x: -135.36, z: 383.67, rotationY: -6.228, uniformScale: 1, scaleX: 2.39, scaleY: 1, scaleZ: 1.22, offsetX: 1.55, offsetZ: 0, footprintW: 45.98, footprintD: 23.82, osmWayId: 377464305, podiumPolygon: [[-22.99,-11.91], [22.88,-11.91], [22.99,11.91], [-22.88,11.91]], podiumHeight: 0 },
