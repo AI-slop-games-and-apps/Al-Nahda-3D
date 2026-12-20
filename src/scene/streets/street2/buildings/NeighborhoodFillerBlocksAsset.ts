@@ -380,7 +380,7 @@ function createFootprintShape(shape: FillerFootprintShape, w: number, d: number)
   }
 }
 
-function resolveToneMaterial(mats: BaseMaterialPalette, tone: FillerTone): THREE.MeshStandardMaterial {
+function resolveToneMaterial(mats: BaseMaterialPalette, tone: FillerTone): THREE.Material {
   switch (tone) {
     case 'sandstone':
       return mats.fillerSandstone;

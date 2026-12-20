@@ -259,7 +259,7 @@ export class StreetFurnitureFactory {
     ];
 
     for (const [cx, cy, cz, r, isLight] of canopyClusters) {
-      const crownGeo = this.geometries.trackUnique(new THREE.IcosahedronGeometry(r * scale, 1));
+      const crownGeo = this.geometries.icosahedron(r * scale, 1);
       const crown = new THREE.Mesh(
         crownGeo,
         isLight ? this.mats.treeFoliageLight : this.mats.treeFoliage,

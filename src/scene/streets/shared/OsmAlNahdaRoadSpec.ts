@@ -513,9 +513,48 @@ function segmentToSegmentDist2D(
   );
 }
 
+const ROAD_GRID_CELL = 64;
+
+interface IndexedOsmRoad {
+  readonly road: OsmRoadPolylineWorld;
+  readonly idx: number;
+}
+
+function hashGridCell(cx: number, cz: number): number {
+  return ((cx + 32768) << 16) | ((cz + 32768) & 0xffff);
+}
+
+const CANONICAL_ROAD_GRID: ReadonlyMap<number, readonly IndexedOsmRoad[]> = (() => {
+  const map = new Map<number, IndexedOsmRoad[]>();
+  for (let idx = 0; idx < OSM_AL_NAHDA_WORLD_ROADS.length; idx++) {
+    const road = OSM_AL_NAHDA_WORLD_ROADS[idx];
+    const entry: IndexedOsmRoad = { road, idx };
+    const cx0 = Math.floor(road.bounds.minX / ROAD_GRID_CELL);
+    const cx1 = Math.floor(road.bounds.maxX / ROAD_GRID_CELL);
+    const cz0 = Math.floor(road.bounds.minZ / ROAD_GRID_CELL);
+    const cz1 = Math.floor(road.bounds.maxZ / ROAD_GRID_CELL);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const key = hashGridCell(cx, cz);
+        let list = map.get(key);
+        if (!list) {
+          list = [];
+          map.set(key, list);
+        }
+        list.push(entry);
+      }
+    }
+  }
+  return map;
+})();
+
+const _roadSeenStamps = new Uint32Array(OSM_AL_NAHDA_WORLD_ROADS.length);
+let _roadQueryStamp = 1;
+
 /**
  * Checks whether a point `(x, z)` lies within `margin` meters of ANY OSM road edge
  * (optionally excluding one road ID, useful for sidewalk suppression at intersections).
+ * Uses a zero-allocation 64m spatial hash grid for the canonical Al Nahda road dataset.
  */
 export function isPointNearAnyOsmRoad(
   x: number,
@@ -524,6 +563,49 @@ export function isPointNearAnyOsmRoad(
   excludeRoadId?: string,
   roads: readonly OsmRoadPolylineWorld[] = OSM_AL_NAHDA_WORLD_ROADS,
 ): boolean {
+  if (roads === OSM_AL_NAHDA_WORLD_ROADS) {
+    _roadQueryStamp = (_roadQueryStamp + 1) >>> 0;
+    if (_roadQueryStamp === 0) {
+      _roadSeenStamps.fill(0);
+      _roadQueryStamp = 1;
+    }
+    const stamp = _roadQueryStamp;
+    const cx0 = Math.floor((x - margin) / ROAD_GRID_CELL);
+    const cx1 = Math.floor((x + margin) / ROAD_GRID_CELL);
+    const cz0 = Math.floor((z - margin) / ROAD_GRID_CELL);
+    const cz1 = Math.floor((z + margin) / ROAD_GRID_CELL);
+
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const bucket = CANONICAL_ROAD_GRID.get(hashGridCell(cx, cz));
+        if (!bucket) continue;
+        for (let b = 0; b < bucket.length; b++) {
+          const item = bucket[b];
+          if (_roadSeenStamps[item.idx] === stamp) continue;
+          _roadSeenStamps[item.idx] = stamp;
+          const r = item.road;
+          if (excludeRoadId && r.id === excludeRoadId) continue;
+          if (
+            x < r.bounds.minX - margin ||
+            x > r.bounds.maxX + margin ||
+            z < r.bounds.minZ - margin ||
+            z > r.bounds.maxZ + margin
+          ) {
+            continue;
+          }
+          const thresh = r.halfWidth + margin;
+          const pts = r.points;
+          for (let i = 0; i < pts.length - 1; i++) {
+            if (pointToSegmentDist2D(x, z, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z) < thresh) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   for (const r of roads) {
     if (excludeRoadId && r.id === excludeRoadId) continue;
     if (

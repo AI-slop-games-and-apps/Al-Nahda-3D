@@ -8,6 +8,7 @@ import {
 import type {
   AssetStats,
   CameraPresetId,
+  GraphicsQualityPreset,
   LightingPreset,
   StreetGroupId,
 } from './scene/core/types';
@@ -90,6 +91,8 @@ type ActivePanel = 'none' | 'godot';
 const MAX_UNDO_HISTORY = 40;
 
 const SHOW_FPS_STORAGE_KEY = 'al_nahda_show_fps_v1';
+const GRAPHICS_QUALITY_STORAGE_KEY = 'al_nahda_graphics_quality_v1';
+const ANTIALIAS_STORAGE_KEY = 'al_nahda_antialias_v1';
 
 function loadInitialShowFps(): boolean {
   try {
@@ -97,6 +100,27 @@ function loadInitialShowFps(): boolean {
   } catch {
     return false;
   }
+}
+
+function loadInitialAntialias(): boolean {
+  try {
+    const raw = window.localStorage.getItem(ANTIALIAS_STORAGE_KEY);
+    if (raw === '0') return false;
+    if (raw === '1') return true;
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return true;
+}
+
+function loadInitialGraphicsQuality(): GraphicsQualityPreset {
+  try {
+    const raw = window.localStorage.getItem(GRAPHICS_QUALITY_STORAGE_KEY);
+    if (raw === 'low' || raw === 'balanced' || raw === 'high') return raw;
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return 'balanced';
 }
 
 function loadInitialEditorState(): SceneEditorState {
@@ -170,6 +194,8 @@ export default function App() {
   const [characterGlbStatus, setCharacterGlbStatus] = useState<CharacterGlbStatus | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showFps, setShowFps] = useState<boolean>(loadInitialShowFps);
+  const [antialias, setAntialias] = useState<boolean>(loadInitialAntialias);
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQualityPreset>(loadInitialGraphicsQuality);
   const [fpsStats, setFpsStats] = useState<ViewportFpsStats>({
     fps: 0,
     frameMs: 0,
@@ -252,7 +278,7 @@ export default function App() {
     }
   }, [editorState]);
 
-  // Persist FPS counter preference
+  // Persist FPS counter & graphics quality preferences
   useEffect(() => {
     try {
       window.localStorage.setItem(SHOW_FPS_STORAGE_KEY, showFps ? '1' : '0');
@@ -260,6 +286,22 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [showFps]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(GRAPHICS_QUALITY_STORAGE_KEY, graphicsQuality);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [graphicsQuality]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ANTIALIAS_STORAGE_KEY, antialias ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [antialias]);
 
   const applyEditorMutation = useCallback(
     (updater: (prev: SceneEditorState) => SceneEditorState, commitHistory = true) => {
@@ -1351,12 +1393,16 @@ export default function App() {
         open={settingsOpen}
         isUrbanWorld={activeWorld.engineKind === 'urban_street_builder'}
         showFps={showFps}
+        antialias={antialias}
+        graphicsQuality={graphicsQuality}
         vehicleModelMode={vehicleModelMode}
         vehicleGlbStatus={vehicleGlbStatus}
         characterModelMode={characterModelMode}
         characterGlbStatus={characterGlbStatus}
         onClose={() => setSettingsOpen(false)}
         onToggleShowFps={setShowFps}
+        onToggleAntialias={setAntialias}
+        onChangeGraphicsQuality={setGraphicsQuality}
         onChangeVehicleModelMode={setVehicleModelMode}
         onChangeCharacterModelMode={setCharacterModelMode}
       />
@@ -1373,6 +1419,7 @@ export default function App() {
       <main className="w-full h-full pt-14">
         {activeWorld.engineKind === 'urban_street_builder' ? (
           <StreetViewport
+            key={antialias ? 'street-aa-on' : 'street-aa-off'}
             ref={viewportRef}
             lightingPreset={lightingPreset}
             selectedAssetId={selectedAssetId}
@@ -1383,6 +1430,8 @@ export default function App() {
             onVehicleGlbStatusChange={setVehicleGlbStatus}
             characterModelMode={characterModelMode}
             onCharacterGlbStatusChange={setCharacterGlbStatus}
+            graphicsQuality={graphicsQuality}
+            antialias={antialias}
             showFps={showFps}
             onFpsUpdate={setFpsStats}
             editMode={editMode}
@@ -1409,6 +1458,7 @@ export default function App() {
           />
         ) : activeTerrainModule ? (
           <TerrainWorldViewport
+            key={`${activeWorldId}-${antialias ? 'aa-on' : 'aa-off'}`}
             ref={terrainViewportRef}
             worldModule={activeTerrainModule}
             lightingPreset={lightingPreset}
@@ -1417,6 +1467,8 @@ export default function App() {
             driveMode={driveMode}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
+            graphicsQuality={graphicsQuality}
+            antialias={antialias}
             showFps={showFps}
             onFpsUpdate={setFpsStats}
             onVehicleGlbStatusChange={setVehicleGlbStatus}

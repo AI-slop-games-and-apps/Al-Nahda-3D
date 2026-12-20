@@ -11,10 +11,12 @@ import {
 import type {
   AssetStats,
   CameraPresetId,
+  GraphicsQualityPreset,
   LightingPreset,
   StreetGroupId,
   Vec3,
 } from '../scene/core/types';
+import type { SpatialCullDistances } from '../scene/core/StaticSceneBatcher';
 import { createBaseTextures } from '../scene/materials/BaseTextureLibrary';
 import { createBaseMaterialPalette } from '../scene/materials/BaseMaterialPalette';
 import {
@@ -130,6 +132,8 @@ interface StreetViewportProps {
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
   characterModelMode: CharacterModelMode;
   onCharacterGlbStatusChange?: (status: CharacterGlbStatus) => void;
+  graphicsQuality?: GraphicsQualityPreset;
+  antialias?: boolean;
   showFps: boolean;
   onFpsUpdate?: (stats: ViewportFpsStats) => void;
   editMode: boolean;
@@ -199,6 +203,55 @@ interface StreetViewportProps {
 }
 
 const ROAD_HANDLE_Y_OFFSET = 1.5;
+
+function computeTargetPixelRatio(quality: GraphicsQualityPreset, isSoftwareGl: boolean): number {
+  if (isSoftwareGl) return 1;
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const cap = quality === 'low' ? 1.0 : quality === 'balanced' ? 1.25 : 2.0;
+  return Math.min(dpr, cap);
+}
+
+function getViewportCullConfig(
+  quality: GraphicsQualityPreset,
+  isGroundMode: boolean,
+): { spatial: SpatialCullDistances; trafficMaxDist: number } {
+  if (isGroundMode) {
+    if (quality === 'low') {
+      return {
+        spatial: { buildingsMaxDist: 185, propsMaxDist: 105, vehiclesMaxDist: 105, vehiclesLodDist: 45, signageMaxDist: 115 },
+        trafficMaxDist: 115,
+      };
+    }
+    if (quality === 'high') {
+      return {
+        spatial: { buildingsMaxDist: 265, propsMaxDist: 165, vehiclesMaxDist: 165, vehiclesLodDist: 95, signageMaxDist: 185 },
+        trafficMaxDist: 180,
+      };
+    }
+    return {
+      spatial: { buildingsMaxDist: 230, propsMaxDist: 135, vehiclesMaxDist: 135, vehiclesLodDist: 65, signageMaxDist: 150 },
+      trafficMaxDist: 150,
+    };
+  }
+
+  // Orbit / View Mode: keep building massing & roads visible across frustum, cull distant micro-details & zoomed-out signage
+  if (quality === 'low') {
+    return {
+      spatial: { buildingsMaxDist: Infinity, propsMaxDist: 210, vehiclesMaxDist: 195, vehiclesLodDist: 75, signageMaxDist: 105, signageMaxAlt: 65 },
+      trafficMaxDist: 195,
+    };
+  }
+  if (quality === 'high') {
+    return {
+      spatial: { buildingsMaxDist: Infinity, propsMaxDist: 480, vehiclesMaxDist: 450, vehiclesLodDist: 155, signageMaxDist: 200, signageMaxAlt: 110 },
+      trafficMaxDist: 360,
+    };
+  }
+  return {
+    spatial: { buildingsMaxDist: Infinity, propsMaxDist: 330, vehiclesMaxDist: 310, vehiclesLodDist: 105, signageMaxDist: 140, signageMaxAlt: 80 },
+    trafficMaxDist: 265,
+  };
+}
 
 function detectSoftwareGl(): boolean {
   const probe = document.createElement('canvas');
@@ -312,6 +365,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       onVehicleGlbStatusChange,
       characterModelMode,
       onCharacterGlbStatusChange,
+      graphicsQuality = 'balanced',
+      antialias = true,
       showFps,
       onFpsUpdate,
       editMode,
@@ -387,6 +442,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     onFpsUpdateRef.current = onFpsUpdate;
     const showFpsRef = useRef(showFps);
     showFpsRef.current = showFps;
+    const graphicsQualityRef = useRef<GraphicsQualityPreset>(graphicsQuality);
+    graphicsQualityRef.current = graphicsQuality;
 
     const walkModeRef = useRef(walkMode);
     walkModeRef.current = walkMode;
@@ -435,6 +492,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       setTrafficEnabled: (enabled: boolean) => void;
       setVehicleModelMode: (mode: VehicleModelMode) => void;
       setCharacterModelMode: (mode: CharacterModelMode) => void;
+      setGraphicsQuality: (quality: GraphicsQualityPreset) => void;
       refreshFps: () => void;
     } | null>(null);
 
@@ -484,30 +542,46 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
         exportAssetGlb: async (assetId: string) => {
           const meta = StreetRegistry.getAsset(assetId);
-          const obj = sceneApiRef.current?.built.assetObjects.get(assetId);
-          if (meta && obj) {
-            await downloadSingleAssetGlb(meta, obj);
+          const built = sceneApiRef.current?.built;
+          const obj = built?.assetObjects.get(assetId);
+          if (meta && built && obj) {
+            built.setStaticBatchSuspended(true);
+            try {
+              await downloadSingleAssetGlb(meta, obj);
+            } finally {
+              built.setStaticBatchSuspended(editModeRef.current);
+            }
           }
         },
         exportFullStreetGlb: async () => {
           const built = sceneApiRef.current?.built;
           if (built) {
-            await downloadFullStreetGlb(built.root);
+            built.setStaticBatchSuspended(true);
+            try {
+              await downloadFullStreetGlb(built.root);
+            } finally {
+              built.setStaticBatchSuspended(editModeRef.current);
+            }
           }
         },
         exportGodotProjectZip: async (onProgress) => {
           const built = sceneApiRef.current?.built;
           if (built) {
-            const overriddenAssets = applyAssetTransformOverrides(
-              StreetRegistry.getAllAssets(),
-              editorStateRef.current.objectTransforms,
-            );
-            await downloadGodot4ProjectZip(
-              built.root,
-              built.assetObjects,
-              onProgress,
-              overriddenAssets,
-            );
+            built.setStaticBatchSuspended(true);
+            try {
+              const overriddenAssets = applyAssetTransformOverrides(
+                StreetRegistry.getAllAssets(),
+                editorStateRef.current.objectTransforms,
+              );
+              await downloadGodot4ProjectZip(
+                built.root,
+                built.assetObjects,
+                onProgress,
+                overriddenAssets,
+              );
+            } finally {
+              built.setStaticBatchSuspended(editModeRef.current);
+            }
           }
         },
       }),
@@ -538,6 +612,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     useEffect(() => {
       sceneApiRef.current?.setCharacterModelMode(characterModelMode);
     }, [characterModelMode]);
+
+    // Sync Graphics Quality (DPR & LOD distance thresholds) live without recreating WebGL scene
+    useEffect(() => {
+      sceneApiRef.current?.setGraphicsQuality(graphicsQuality);
+    }, [graphicsQuality]);
 
     // Trigger one frame update when toggling FPS overlay visibility
     useEffect(() => {
@@ -574,19 +653,22 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       const isSoftwareGl = detectSoftwareGl();
 
       const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: antialias && !isSoftwareGl,
         powerPreference: 'high-performance',
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = LIGHTING_CONFIGS.noon.exposure;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(computeTargetPixelRatio(graphicsQualityRef.current, isSoftwareGl));
       renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
       renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       renderer.shadowMap.autoUpdate = false;
-      const markShadowsDirty = () => {
-        if (renderer.shadowMap.enabled) {
+      renderer.shadowMap.needsUpdate = false;
+      let launchShadowBaked = false;
+      const bakeShadowsOnceAtLaunch = () => {
+        if (!launchShadowBaked && renderer.shadowMap.enabled) {
+          launchShadowBaked = true;
           renderer.shadowMap.needsUpdate = true;
         }
       };
@@ -711,7 +793,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       // Player-drivable car (shown only in Drive Mode; shares CarGlbLibrary so 3D / GLB / GLB HD work live!)
       const playerCarPool = new GeometryPool();
-      const playerCarFactory = new VehicleFactory(mats, playerCarPool, carGlbLibrary);
+      const playerCarFactory = new VehicleFactory(mats, playerCarPool, carGlbLibrary, {
+        dynamicWheels: true,
+      });
       const playerCarRoot = playerCarFactory.createVehicle('sedan_white');
       playerCarRoot.name = 'PlayerDrivableCar';
       playerCarRoot.visible = driveModeRef.current;
@@ -1523,14 +1607,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       // Cached AABB-indexed downward surface sampler so the pedestrian walks cleanly ON TOP of
       // raised sidewalks, curbs, park promenades, parking plazas, and asphalt roads at 60 FPS
       // without running full-scene recursive raycasts or updateMatrixWorld(true) every frame.
-      interface WalkableMeshEntry {
-        mesh: THREE.Mesh;
-        minX: number;
-        maxX: number;
-        minZ: number;
-        maxZ: number;
-      }
-      let walkableEntries: WalkableMeshEntry[] = [];
+      // O(1) 2D spatial triangle hash grid for instant ground/sidewalk/curb elevation sampling
+      // (replaces brute-force Three.js Raycaster over 448k merged road triangles that cost ~118ms/frame!)
+      const WALK_GRID_CELL = 16;
+      // Flat packed triangles: [ax, ay, az, bx, by, bz, cx, cy, cz] (9 floats per triangle)
+      let walkTriGrid = new Map<number, number[]>();
+      let walkLargeTris: number[] = [];
       let cachedRoadNetRef: THREE.Object3D | undefined;
       let cachedParkRef: THREE.Object3D | undefined;
       let cachedParkingRef: THREE.Object3D | undefined;
@@ -1538,8 +1620,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       let lastGroundSampleZ = NaN;
       let lastGroundSampleY: number = SURFACE_ELEVATION.ROAD_BASE_Y;
       const _walkMeshBox = new THREE.Box3();
-      const _candidateMeshes: THREE.Object3D[] = [];
-      const _groundHits: THREE.Intersection[] = [];
+      const _triA = new THREE.Vector3();
+      const _triB = new THREE.Vector3();
+      const _triC = new THREE.Vector3();
+      const _triAB = new THREE.Vector3();
+      const _triAC = new THREE.Vector3();
+      const _triN = new THREE.Vector3();
+
+      const walkCellHash = (cx: number, cz: number): number =>
+        ((cx + 32768) & 0xffff) * 65536 + ((cz + 32768) & 0xffff);
 
       function ensureWalkableIndexFresh(): void {
         const roadNet = built.assetObjects.get('street_road_network');
@@ -1556,41 +1645,141 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         cachedParkRef = parkObj;
         cachedParkingRef = parkingObj;
         lastGroundSampleX = NaN;
-        walkableEntries = [];
+        walkTriGrid = new Map<number, number[]>();
+        walkLargeTris = [];
 
+        const minAllowedY = SURFACE_ELEVATION.SAND_Y - 0.05;
+        const maxAllowedY = 0.55;
         const roots = [roadNet, parkObj, parkingObj];
         for (let r = 0; r < roots.length; r++) {
           const rootObj = roots[r];
           if (!rootObj) continue;
           rootObj.updateMatrixWorld(true);
           rootObj.traverse((obj) => {
-            // Skip hot-swappable vehicles & anything above pedestrian ground height
             if (obj.userData?.skipStaticMerge) return;
             const mesh = obj as THREE.Mesh;
-            if (!mesh.isMesh || !mesh.visible || !mesh.geometry) return;
+            if (!mesh.isMesh || !mesh.geometry) return;
             if (!mesh.geometry.boundingBox) {
               mesh.geometry.computeBoundingBox();
             }
             if (!mesh.geometry.boundingBox) return;
             _walkMeshBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
-            // Only index low horizontal ground/sidewalk/curb/plaza surfaces (y <= 0.65m)
             if (_walkMeshBox.min.y > 0.62 || _walkMeshBox.max.y < SURFACE_ELEVATION.SAND_Y - 0.1) {
               return;
             }
-            walkableEntries.push({
-              mesh,
-              minX: _walkMeshBox.min.x - 0.35,
-              maxX: _walkMeshBox.max.x + 0.35,
-              minZ: _walkMeshBox.min.z - 0.35,
-              maxZ: _walkMeshBox.max.z + 0.35,
-            });
+            const pos = mesh.geometry.getAttribute('position');
+            if (!pos) return;
+            const index = mesh.geometry.index;
+            const triCount = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
+            const mw = mesh.matrixWorld;
+
+            for (let t = 0; t < triCount; t++) {
+              const i0 = index ? index.getX(t * 3) : t * 3;
+              const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+              const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+              _triA.fromBufferAttribute(pos, i0).applyMatrix4(mw);
+              _triB.fromBufferAttribute(pos, i1).applyMatrix4(mw);
+              _triC.fromBufferAttribute(pos, i2).applyMatrix4(mw);
+
+              const maxY = Math.max(_triA.y, _triB.y, _triC.y);
+              const minY = Math.min(_triA.y, _triB.y, _triC.y);
+              if (minY > maxAllowedY || maxY < minAllowedY) continue;
+
+              _triAB.subVectors(_triB, _triA);
+              _triAC.subVectors(_triC, _triA);
+              _triN.crossVectors(_triAB, _triAC);
+              const lenSq = _triN.lengthSq();
+              if (lenSq < 1e-10) continue;
+              // Keep upward-facing walkable surfaces (normal.y >= 0.72)
+              if (Math.abs(_triN.y) < 0.72 * Math.sqrt(lenSq)) continue;
+
+              const minX = Math.min(_triA.x, _triB.x, _triC.x);
+              const maxX = Math.max(_triA.x, _triB.x, _triC.x);
+              const minZ = Math.min(_triA.z, _triB.z, _triC.z);
+              const maxZ = Math.max(_triA.z, _triB.z, _triC.z);
+
+              if (maxX - minX > 64 || maxZ - minZ > 64) {
+                walkLargeTris.push(
+                  _triA.x, _triA.y, _triA.z,
+                  _triB.x, _triB.y, _triB.z,
+                  _triC.x, _triC.y, _triC.z,
+                );
+                continue;
+              }
+
+              const cx0 = Math.floor(minX / WALK_GRID_CELL);
+              const cx1 = Math.floor(maxX / WALK_GRID_CELL);
+              const cz0 = Math.floor(minZ / WALK_GRID_CELL);
+              const cz1 = Math.floor(maxZ / WALK_GRID_CELL);
+              for (let cx = cx0; cx <= cx1; cx++) {
+                for (let cz = cz0; cz <= cz1; cz++) {
+                  const key = walkCellHash(cx, cz);
+                  let arr = walkTriGrid.get(key);
+                  if (!arr) {
+                    arr = [];
+                    walkTriGrid.set(key, arr);
+                  }
+                  arr.push(
+                    _triA.x, _triA.y, _triA.z,
+                    _triB.x, _triB.y, _triB.z,
+                    _triC.x, _triC.y, _triC.z,
+                  );
+                }
+              }
+            }
           });
         }
       }
 
+      function sampleTrisAtXZ(tris: readonly number[], x: number, z: number, bestY: number): number {
+        const minAllowedY = SURFACE_ELEVATION.SAND_Y - 0.05;
+        const maxAllowedY = 0.55;
+        for (let i = 0; i < tris.length; i += 9) {
+          const ax = tris[i];
+          const az = tris[i + 2];
+          const bx = tris[i + 3];
+          const bz = tris[i + 5];
+          const cx = tris[i + 6];
+          const cz = tris[i + 8];
+
+          // Fast 2D bounding-box reject
+          if (
+            (x < ax && x < bx && x < cx) ||
+            (x > ax && x > bx && x > cx) ||
+            (z < az && z < bz && z < cz) ||
+            (z > az && z > bz && z > cz)
+          ) {
+            continue;
+          }
+
+          const v0x = bx - ax;
+          const v0z = bz - az;
+          const v1x = cx - ax;
+          const v1z = cz - az;
+          const denom = v0x * v1z - v1x * v0z;
+          if (Math.abs(denom) < 1e-9) continue;
+
+          const px = x - ax;
+          const pz = z - az;
+          const invDenom = 1 / denom;
+          const u = (px * v1z - v1x * pz) * invDenom;
+          if (u < -1e-4 || u > 1.0001) continue;
+          const v = (v0x * pz - px * v0z) * invDenom;
+          if (v < -1e-4 || u + v > 1.0001) continue;
+
+          const ay = tris[i + 1];
+          const by = tris[i + 4];
+          const cy = tris[i + 7];
+          const hy = ay + u * (by - ay) + v * (cy - ay);
+          if (hy >= minAllowedY && hy <= maxAllowedY && hy > bestY) {
+            bestY = hy;
+          }
+        }
+        return bestY;
+      }
+
       function sampleWalkableGroundY(x: number, z: number): number {
         ensureWalkableIndexFresh();
-        if (walkableEntries.length === 0) return SURFACE_ELEVATION.ROAD_BASE_Y;
 
         // Reuse cached elevation if position barely moved (< 2cm)
         const dx = x - lastGroundSampleX;
@@ -1599,38 +1788,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           return lastGroundSampleY;
         }
 
-        // Fast AABB pre-filter: only raycast against the 1–3 ground meshes under (x, z)
-        _candidateMeshes.length = 0;
-        for (let i = 0; i < walkableEntries.length; i++) {
-          const e = walkableEntries[i];
-          if (x >= e.minX && x <= e.maxX && z >= e.minZ && z <= e.maxZ) {
-            _candidateMeshes.push(e.mesh);
-          }
-        }
-
         let bestY = -Infinity;
-        if (_candidateMeshes.length > 0) {
-          _groundRaycaster.near = 0.05;
-          _groundRaycaster.far = 2.4;
-          _groundRayOrigin.set(x, 1.45, z);
-          _groundRaycaster.set(_groundRayOrigin, _groundRayDir);
-          _groundHits.length = 0;
-          _groundRaycaster.intersectObjects(_candidateMeshes, false, _groundHits);
-
-          for (let h = 0; h < _groundHits.length; h++) {
-            const hit = _groundHits[h];
-            const hy = hit.point.y;
-            if (hy < SURFACE_ELEVATION.SAND_Y - 0.05 || hy > 0.55) continue;
-            if (hit.face) {
-              _hitNormalMat.getNormalMatrix(hit.object.matrixWorld);
-              _hitNormalWorld.copy(hit.face.normal).applyMatrix3(_hitNormalMat).normalize();
-              if (_hitNormalWorld.y < 0.72) continue;
-            }
-            if (hy > bestY) {
-              bestY = hy;
-            }
-            break;
-          }
+        const cellTris = walkTriGrid.get(
+          walkCellHash(Math.floor(x / WALK_GRID_CELL), Math.floor(z / WALK_GRID_CELL)),
+        );
+        if (cellTris) {
+          bestY = sampleTrisAtXZ(cellTris, x, z, bestY);
+        }
+        if (walkLargeTris.length > 0) {
+          bestY = sampleTrisAtXZ(walkLargeTris, x, z, bestY);
         }
 
         const result = bestY > -Infinity ? bestY : SURFACE_ELEVATION.ROAD_BASE_Y;
@@ -1845,7 +2011,19 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             z: driveModeRef.current ? driveState.z : charState.z,
             active: walkModeRef.current || driveModeRef.current,
           });
-          trafficRenderer.syncFromSimulator(trafficSim);
+          camera.updateMatrixWorld();
+          _cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+          _cullFrustum.setFromProjectionMatrix(_cullProjScreen);
+          const trafficMaxDist = getViewportCullConfig(
+            graphicsQualityRef.current,
+            walkModeRef.current || driveModeRef.current,
+          ).trafficMaxDist;
+          trafficRenderer.syncFromSimulator(trafficSim, {
+            camX: camera.position.x,
+            camZ: camera.position.z,
+            maxDistance: trafficMaxDist,
+            frustum: _cullFrustum,
+          });
           const lead = trafficSim.agents[0];
           if (lead) {
             container?.setAttribute('data-traffic-sim-time', trafficSim.simTime.toFixed(2));
@@ -1914,9 +2092,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         return bounds;
       }
 
-      function applyWalkModeCulling(): void {
-        const active = (walkModeRef.current || driveModeRef.current) && !editModeRef.current;
-        if (!active) {
+      function applyViewportCulling(): void {
+        if (editModeRef.current) {
           if (walkCullingActive) {
             walkCullingActive = false;
             for (let i = 0; i < built.root.children.length; i++) {
@@ -1926,63 +2103,75 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
                 layer.children[j].visible = true;
               }
             }
-            for (let i = 0; i < trafficRenderer.group.children.length; i++) {
-              trafficRenderer.group.children[i].visible = true;
-            }
+            trafficRenderer.applyCameraCulling(null);
           }
           return;
         }
 
-        walkCullingActive = true;
+        const isGroundMode = walkModeRef.current || driveModeRef.current;
         camera.updateMatrixWorld();
         _cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         _cullFrustum.setFromProjectionMatrix(_cullProjScreen);
-        const camX = camera.position.x;
-        const camZ = camera.position.z;
 
-        for (let i = 0; i < built.root.children.length; i++) {
-          const layer = built.root.children[i];
-          const maxDist = WALK_CULL_LAYER_DIST[layer.name];
-          if (maxDist === undefined) continue;
-          const fallbackRadius = layer.name === 'Buildings' ? 28 : 5;
-          for (let j = 0; j < layer.children.length; j++) {
-            const child = layer.children[j];
-            // Never cull the walkable character itself
-            if (child === built.characterRig.root) {
-              child.visible = true;
-              continue;
+        const cullCfg = getViewportCullConfig(graphicsQualityRef.current, isGroundMode);
+
+        // 1. O(N-cells) 3D spatial chunk culling for batched buildings, signage, props & parked procedural cars
+        if (streamCompleted) {
+          built.applySpatialCulling(camera.position, _cullFrustum, cullCfg.spatial);
+        }
+
+        // 2. If unbatched objects are active (during initial streaming or GLB vehicle mode in Walk/Drive), cull them too
+        if (!isGroundMode) {
+          if (walkCullingActive) {
+            walkCullingActive = false;
+            for (let i = 0; i < built.root.children.length; i++) {
+              const layer = built.root.children[i];
+              if (!(layer.name in WALK_CULL_LAYER_DIST)) continue;
+              for (let j = 0; j < layer.children.length; j++) {
+                layer.children[j].visible = true;
+              }
             }
-            const bounds = getCachedObjectBounds(child, fallbackRadius);
-            _cullWorldPos.copy(bounds.localCenter).applyMatrix4(child.matrixWorld);
-            const dx = _cullWorldPos.x - camX;
-            const dz = _cullWorldPos.z - camZ;
-            const maxR = maxDist + bounds.radius;
-            if (dx * dx + dz * dz > maxR * maxR) {
-              child.visible = false;
-              continue;
+          }
+        } else if (!streamCompleted || carGlbLibrary.getMode() !== 'procedural') {
+          walkCullingActive = true;
+          const camX = camera.position.x;
+          const camZ = camera.position.z;
+          for (let i = 0; i < built.root.children.length; i++) {
+            const layer = built.root.children[i];
+            const maxDist = WALK_CULL_LAYER_DIST[layer.name];
+            if (maxDist === undefined) continue;
+            if (streamCompleted && layer.name !== 'Vehicles') continue;
+            const fallbackRadius = layer.name === 'Buildings' ? 28 : 5;
+            for (let j = 0; j < layer.children.length; j++) {
+              const child = layer.children[j];
+              if (child === built.characterRig.root) {
+                child.visible = true;
+                continue;
+              }
+              const bounds = getCachedObjectBounds(child, fallbackRadius);
+              _cullWorldPos.copy(bounds.localCenter).applyMatrix4(child.matrixWorld);
+              const dx = _cullWorldPos.x - camX;
+              const dz = _cullWorldPos.z - camZ;
+              const maxR = maxDist + bounds.radius;
+              if (dx * dx + dz * dz > maxR * maxR) {
+                child.visible = false;
+                continue;
+              }
+              _cullSphere.center.copy(_cullWorldPos);
+              _cullSphere.radius = bounds.radius;
+              child.visible = _cullFrustum.intersectsSphere(_cullSphere);
             }
-            _cullSphere.center.copy(_cullWorldPos);
-            _cullSphere.radius = bounds.radius;
-            child.visible = _cullFrustum.intersectsSphere(_cullSphere);
           }
         }
 
-        // Also cull autonomous traffic vehicles outside walk/drive frustum or beyond 150 m
-        if (trafficRenderer.group.visible) {
-          const trafficMaxR = 150;
-          const trafficMaxR2 = trafficMaxR * trafficMaxR;
-          for (let i = 0; i < trafficRenderer.group.children.length; i++) {
-            const veh = trafficRenderer.group.children[i];
-            const dx = veh.position.x - camX;
-            const dz = veh.position.z - camZ;
-            if (dx * dx + dz * dz > trafficMaxR2) {
-              veh.visible = false;
-              continue;
-            }
-            _cullSphere.center.set(veh.position.x, veh.position.y + 1.5, veh.position.z);
-            _cullSphere.radius = 7.5;
-            veh.visible = _cullFrustum.intersectsSphere(_cullSphere);
-          }
+        // 3. Cull autonomous traffic fleet (both Orbit and Walk/Drive modes)
+        if (trafficRenderer.group.visible && trafficSim) {
+          trafficRenderer.applyCameraCulling({
+            camX: camera.position.x,
+            camZ: camera.position.z,
+            maxDistance: cullCfg.trafficMaxDist,
+            frustum: _cullFrustum,
+          });
         }
       }
 
@@ -2017,7 +2206,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             fogExp.density = currentBaseFogDensity * altitudeFogFactor;
           }
           skyDome.position.copy(camera.position);
-          applyWalkModeCulling();
+          // On the single launch shadow-bake frame, keep all 360° chunks visible so buildings behind
+          // the initial camera still bake into the static shadow map; cull on every frame after!
+          const bakingShadowThisFrame = renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate;
+          if (bakingShadowThisFrame) {
+            built.resetSpatialChunkVisibility();
+          } else {
+            applyViewportCulling();
+          }
           const paintedWithCompleteScene = streamCompleted;
 
           const renderStart = performance.now();
@@ -2090,7 +2286,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         lastRoadSignature = job.sig;
         charState = { ...charState, y: sampleWalkableGroundY(charState.x, charState.z) };
         syncCharacterTransform();
-        markShadowsDirty();
         requestRender();
       };
 
@@ -2165,7 +2360,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const objId = selectedObjectIdRef.current;
           if (!objId) return;
           updateSelectionBoxForObject(attached);
-          markShadowsDirty();
+          built.markStaticBatchDirty();
           onGizmoObjectChangeRef.current(
             objId,
             {
@@ -2430,7 +2625,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
         }
         if (anyTransformChanged) {
-          markShadowsDirty();
+          built.markStaticBatchDirty();
+        }
+        if (streamCompleted) {
+          built.setStaticBatchSuspended(isEditMode);
         }
         streetColliders = buildStreetCollidersWithOverrides(state.objectTransforms);
 
@@ -2447,7 +2645,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
           charState = { ...charState, y: sampleWalkableGroundY(charState.x, charState.z) };
           syncCharacterTransform();
-          markShadowsDirty();
         }
 
         // 3. Configure TransformControls & Road Handle Helpers
@@ -2660,7 +2857,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           nightscape?.setVisible(cfg.isNight);
           trafficRenderer.setNightMode(cfg.isNight);
           syncPlayerCarLights(driveState.braking, cfg.isNight);
-          markShadowsDirty();
           requestRender();
         },
         highlightAsset: (assetId: string | null) => {
@@ -2670,7 +2866,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             return;
           }
           const obj = built.assetObjects.get(assetId);
-          updateSelectionBoxForObject(obj ?? null);
+          built.setStaticBatchSuspended(true);
+          try {
+            updateSelectionBoxForObject(obj ?? null);
+          } finally {
+            built.setStaticBatchSuspended(editModeRef.current);
+          }
           requestRender();
         },
         syncEditorScene,
@@ -2861,7 +3062,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           } else {
             trafficRenderer.setVisible(false);
           }
-          markShadowsDirty();
           requestRender();
         },
         setVehicleModelMode: (mode: VehicleModelMode) => {
@@ -2873,7 +3073,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           syncPlayerCarLights(driveState.braking, isNightActive);
           const tier = modeToGlbTier(mode);
           onVehicleGlbStatusChangeRef.current?.(carGlbLibrary.getStatus(tier ?? undefined));
-          markShadowsDirty();
           requestRender();
 
           if (tier) {
@@ -2886,7 +3085,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               collectPlayerCarRig();
               syncPlayerCarLights(driveState.braking, isNightActive);
               onVehicleGlbStatusChangeRef.current?.(status);
-              markShadowsDirty();
               requestRender();
             });
           }
@@ -2898,7 +3096,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             built.characterRig.setGlbRig(null, false);
             applyCharacterPose(built.characterRig, computeCharacterPose(charState));
             onCharacterGlbStatusChangeRef.current?.(characterGlbLoader.getStatus());
-            markShadowsDirty();
             requestRender();
             return;
           }
@@ -2908,7 +3105,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             built.characterRig.setGlbRig(existing, true);
             applyCharacterPose(built.characterRig, computeCharacterPose(charState));
             onCharacterGlbStatusChangeRef.current?.(characterGlbLoader.getStatus(tier));
-            markShadowsDirty();
             requestRender();
             return;
           }
@@ -2927,9 +3123,19 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
               applyCharacterPose(built.characterRig, computeCharacterPose(charState));
             }
             onCharacterGlbStatusChangeRef.current?.(characterGlbLoader.getStatus(tier));
-            markShadowsDirty();
             requestRender();
           });
+        },
+        setGraphicsQuality: (quality: GraphicsQualityPreset) => {
+          graphicsQualityRef.current = quality;
+          const nextPr = computeTargetPixelRatio(quality, isSoftwareGl);
+          if (Math.abs(renderer.getPixelRatio() - nextPr) > 0.01) {
+            renderer.setPixelRatio(nextPr);
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+            renderer.setSize(w, h);
+          }
+          requestRender();
         },
         refreshFps: () => {
           fpsWindowStart = performance.now();
@@ -3065,7 +3271,13 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
 
         // Standard View Mode: pick registered assets for quick Godot export
-        const hits = raycastWithBoundsPrefilter(raycaster, built.pickTargets);
+        built.setStaticBatchSuspended(true);
+        let hits: THREE.Intersection[];
+        try {
+          hits = raycastWithBoundsPrefilter(raycaster, built.pickTargets);
+        } finally {
+          built.setStaticBatchSuspended(editModeRef.current);
+        }
         if (hits.length > 0) {
           const assetId = hits[0].object.userData.assetId as string | undefined;
           if (assetId) {
@@ -3160,7 +3372,6 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
       // Trigger immediate frame-1 paint (sky, lighting, roads, walker) before streaming buildings
-      markShadowsDirty();
       requestRender();
 
       // Stream buildings (nearest to camera focus first), street props & contextual decor across frames
@@ -3192,18 +3403,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             });
           }
 
-          markShadowsDirty();
           requestRender();
         },
         onComplete: () => {
           if (disposed) return;
-
-          // Build nightscape once all streetlamps have streamed into built.root
-          nightscape = buildNightscapeAtmosphere(built.root, mats);
-          scene.add(nightscape.group);
-          const isNight = LIGHTING_CONFIGS[lightingPresetRef.current].isNight;
-          built.setNightMode(isNight);
-          nightscape.setVisible(isNight);
 
           syncEditorScene(
             editorStateRef.current,
@@ -3214,6 +3417,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             selectedRoadTargetRef.current,
             showOsmOverlayRef.current,
           );
+
+          // Build nightscape once all streetlamps have streamed into built.root
+          nightscape = buildNightscapeAtmosphere(built.root, mats);
+          scene.add(nightscape.group);
+          const isNight = LIGHTING_CONFIGS[lightingPresetRef.current].isNight;
+          built.setNightMode(isNight);
+          nightscape.setVisible(isNight);
+
+          // Build city-wide spatial static batches (buildings, signage, props, parked procedural vehicles)
+          built.rebuildStaticBatch();
+          built.setStaticBatchSuspended(editModeRef.current);
 
           onSceneReadyRef.current({
             statsById: { ...built.statsById },
@@ -3228,7 +3442,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
           streamCompleted = true;
           setLoadProgress({ ready: false, percent: 99, detail: 'Finishing render' });
-          markShadowsDirty();
+          // Bake the neighborhood static shadow map strictly ONCE at launch completion and never update after
+          bakeShadowsOnceAtLaunch();
           requestRender();
         },
       });

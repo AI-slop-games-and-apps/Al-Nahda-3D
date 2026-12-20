@@ -87,6 +87,30 @@ export class GeometryPool {
     return geo;
   }
 
+  icosahedron(r: number, detail = 1): THREE.IcosahedronGeometry {
+    const key = `icosa:${q(r)}:${detail}`;
+    const existing = this.pooled.get(key);
+    if (existing) {
+      this.reuseHits += 1;
+      return existing as THREE.IcosahedronGeometry;
+    }
+    const geo = new THREE.IcosahedronGeometry(r, detail);
+    this.pooled.set(key, geo);
+    return geo;
+  }
+
+  dodecahedron(r: number, detail = 0): THREE.DodecahedronGeometry {
+    const key = `dodeca:${q(r)}:${detail}`;
+    const existing = this.pooled.get(key);
+    if (existing) {
+      this.reuseHits += 1;
+      return existing as THREE.DodecahedronGeometry;
+    }
+    const geo = new THREE.DodecahedronGeometry(r, detail);
+    this.pooled.set(key, geo);
+    return geo;
+  }
+
   /**
    * Deduplicates a custom procedural BufferGeometry (e.g. sculpted ExtrudeGeometry vehicle hull,
    * torus tire, or curved wing) by a stable string key so identical assets share one GPU buffer.

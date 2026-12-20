@@ -2,12 +2,12 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { LightingPreset } from '../scene/core/types';
+import type { GraphicsQualityPreset, LightingPreset } from '../scene/core/types';
 import type { BaseTerrainWorldModule } from '../scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult } from '../scene/worlds/types';
 import { SceneLoadingBadge } from './SceneLoadingBadge';
 import { GeometryPool } from '../scene/core/GeometryPool';
-import { createBaseTextures } from '../scene/materials/BaseTextureLibrary';
+import { createVehicleOnlyTextures } from '../scene/materials/BaseTextureLibrary';
 import { createBaseMaterialPalette } from '../scene/materials/BaseMaterialPalette';
 import { VehicleFactory, type VehicleVariant } from '../scene/kits/VehicleFactory';
 import {
@@ -43,6 +43,8 @@ interface TerrainWorldViewportProps {
   driveMode: boolean;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
+  graphicsQuality?: GraphicsQualityPreset;
+  antialias?: boolean;
   showFps: boolean;
   onFpsUpdate?: (stats: ViewportFpsStats) => void;
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
@@ -115,6 +117,17 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function computeTerrainPixelRatio(quality: GraphicsQualityPreset, isSoftwareGl: boolean): number {
+  if (isSoftwareGl) return 1;
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const cap = quality === 'low' ? 1.0 : quality === 'balanced' ? 1.25 : 2.0;
+  return Math.min(dpr, cap);
+}
+
+function getTerrainTrafficMaxDist(quality: GraphicsQualityPreset): number {
+  return quality === 'low' ? 230 : quality === 'balanced' ? 340 : 480;
+}
+
 export const TerrainWorldViewport = forwardRef<
   TerrainWorldViewportHandle,
   TerrainWorldViewportProps
@@ -127,6 +140,8 @@ export const TerrainWorldViewport = forwardRef<
     driveMode,
     trafficEnabled,
     vehicleModelMode,
+    graphicsQuality = 'balanced',
+    antialias = true,
     showFps,
     onFpsUpdate,
     onVehicleGlbStatusChange,
@@ -148,6 +163,8 @@ export const TerrainWorldViewport = forwardRef<
   onFpsUpdateRef.current = onFpsUpdate;
   const showFpsRef = useRef(showFps);
   showFpsRef.current = showFps;
+  const graphicsQualityRef = useRef<GraphicsQualityPreset>(graphicsQuality);
+  graphicsQualityRef.current = graphicsQuality;
   const driveModeRef = useRef(driveMode);
   driveModeRef.current = driveMode;
   const trafficEnabledRef = useRef(trafficEnabled);
@@ -164,6 +181,7 @@ export const TerrainWorldViewport = forwardRef<
     clearVirtualKeys: () => void;
     setTrafficEnabled: (enabled: boolean) => void;
     setVehicleModelMode: (mode: VehicleModelMode) => void;
+    setGraphicsQuality: (quality: GraphicsQualityPreset) => void;
     refreshFpsLoop: () => void;
   } | null>(null);
 
@@ -194,15 +212,24 @@ export const TerrainWorldViewport = forwardRef<
     const isSoftwareGl = detectSoftwareWebGL();
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: antialias && !isSoftwareGl,
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(computeTerrainPixelRatio(graphicsQualityRef.current, isSoftwareGl));
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = false;
+    let launchShadowBaked = false;
+    const bakeShadowsOnceAtLaunch = () => {
+      if (!launchShadowBaked && renderer.shadowMap.enabled) {
+        launchShadowBaked = true;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    };
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
@@ -295,13 +322,15 @@ export const TerrainWorldViewport = forwardRef<
     markerGroup.add(pinRing, pinStem, pinOrb);
     scene.add(markerGroup);
 
-    // Kerala Left-Hand Traffic (LHT) & Drivable Car subsystem (shares 3D / GLB / GLB HD models!)
-    const vehicleTextures = createBaseTextures(maxAnisotropy);
+    // Kerala Left-Hand Traffic (LHT) & Drivable Car subsystem (uses lightweight 3-texture vehicle pack!)
+    const vehicleTextures = createVehicleOnlyTextures(maxAnisotropy);
     const vehicleMats = createBaseMaterialPalette(vehicleTextures);
     const vehiclePool = new GeometryPool();
     const carGlbLibrary = new CarGlbLibrary();
     carGlbLibrary.setMode(vehicleModelMode);
-    const vehicleFactory = new VehicleFactory(vehicleMats, vehiclePool, carGlbLibrary);
+    const vehicleFactory = new VehicleFactory(vehicleMats, vehiclePool, carGlbLibrary, {
+      dynamicWheels: true,
+    });
 
     const keralaLanes = buildTerrainTrafficLanes(
       worldModule.osmData,
@@ -478,13 +507,40 @@ export const TerrainWorldViewport = forwardRef<
       }
     };
 
+    const _trafficFrustum = new THREE.Frustum();
+    const _trafficProjScreen = new THREE.Matrix4();
+    const _trafficSphere = new THREE.Sphere();
+
     const syncTrafficMeshes = () => {
       if (!trafficSim) return;
+      camera.updateMatrixWorld();
+      _trafficProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _trafficFrustum.setFromProjectionMatrix(_trafficProjScreen);
+      const maxD = getTerrainTrafficMaxDist(graphicsQualityRef.current);
+      const maxD2 = maxD * maxD;
+      const cx = camera.position.x;
+      const cy = camera.position.y;
+      const cz = camera.position.z;
+
       const agents = trafficSim.agents;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i];
         const rv = renderedTraffic[i];
         if (!rv) continue;
+        const dx = a.x - cx;
+        const dy = a.y - cy;
+        const dz = a.z - cz;
+        if (dx * dx + dy * dy + dz * dz > maxD2) {
+          rv.root.visible = false;
+          continue;
+        }
+        _trafficSphere.center.set(a.x, a.y + 1.5, a.z);
+        _trafficSphere.radius = 8.0;
+        if (!_trafficFrustum.intersectsSphere(_trafficSphere)) {
+          rv.root.visible = false;
+          continue;
+        }
+        rv.root.visible = true;
         rv.root.position.set(a.x, a.y, a.z);
         rv.root.rotation.set(a.pitch, a.yaw, 0);
         for (let w = 0; w < rv.wheels.length; w++) {
@@ -729,6 +785,8 @@ export const TerrainWorldViewport = forwardRef<
         }
         streamCompleted = true;
         setLoadState({ ready: false, percent: 99, detail: 'Finishing render' });
+        // Bake terrain & landmark sun shadows strictly ONCE at launch completion and never update after
+        bakeShadowsOnceAtLaunch();
         requestRender();
       },
     });
@@ -947,6 +1005,20 @@ export const TerrainWorldViewport = forwardRef<
           });
         }
       },
+      setGraphicsQuality: (quality: GraphicsQualityPreset) => {
+        graphicsQualityRef.current = quality;
+        const nextPr = computeTerrainPixelRatio(quality, isSoftwareGl);
+        if (Math.abs(renderer.getPixelRatio() - nextPr) > 0.01) {
+          renderer.setPixelRatio(nextPr);
+          const w = Math.max(1, container.clientWidth);
+          const h = Math.max(1, container.clientHeight);
+          renderer.setSize(w, h);
+        }
+        if (trafficGroup.visible) {
+          syncTrafficMeshes();
+        }
+        requestRender();
+      },
       refreshFpsLoop: () => {
         fpsWindowStart = performance.now();
         fpsFrameCount = 0;
@@ -1016,6 +1088,10 @@ export const TerrainWorldViewport = forwardRef<
   useEffect(() => {
     actionsRef.current?.setVehicleModelMode(vehicleModelMode);
   }, [vehicleModelMode]);
+
+  useEffect(() => {
+    actionsRef.current?.setGraphicsQuality(graphicsQuality);
+  }, [graphicsQuality]);
 
   useEffect(() => {
     actionsRef.current?.refreshFpsLoop();

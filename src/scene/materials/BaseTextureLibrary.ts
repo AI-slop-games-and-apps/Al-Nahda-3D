@@ -1670,7 +1670,7 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   gbrCtx.fillRect(0, 122, 256, 6);
   const greenBarrelRoofTileMap = track(finalizeTexture(gbrC, true, aniso, 6, 1));
 
-  // 59. Authentic UAE Dubai License Plate (crisp white reflective plate with DUBAI emblem & code)
+  // 59. Clean UAE Dubai Plate (crisp white reflective plate with bold DUBAI text, no registration numbers)
   const [lpC, lpCtx] = makeCanvas(256, 64);
   lpCtx.fillStyle = '#181c22';
   lpCtx.fillRect(0, 0, 256, 64);
@@ -1679,21 +1679,11 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   lpCtx.strokeStyle = '#cbd2da';
   lpCtx.lineWidth = 2;
   lpCtx.strokeRect(7, 7, 242, 50);
-  // Left DUBAI header + plate code letter
-  lpCtx.fillStyle = '#11161f';
-  lpCtx.font = '800 15px sans-serif';
+  lpCtx.fillStyle = '#0f141c';
+  lpCtx.font = '800 34px sans-serif';
   lpCtx.textAlign = 'center';
   lpCtx.textBaseline = 'middle';
-  lpCtx.fillText('DUBAI', 44, 21);
-  lpCtx.font = '800 22px sans-serif';
-  lpCtx.fillText('H', 44, 43);
-  // Subtle vertical divider
-  lpCtx.fillStyle = '#d1d7de';
-  lpCtx.fillRect(82, 12, 2, 40);
-  // Crisp registration digits
-  lpCtx.fillStyle = '#0f141c';
-  lpCtx.font = '800 34px monospace';
-  lpCtx.fillText('48291', 168, 34);
+  lpCtx.fillText('DUBAI', 128, 34);
   const dubaiLicensePlateMap = track(finalizeTexture(lpC, true, aniso, 1, 1, true));
 
   // 60. Automotive Hexagonal Honeycomb Intake Grille Mesh
@@ -1785,6 +1775,127 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
     acCondenserFrontMap,
     rooftopPoolMosaicMap,
     greenBarrelRoofTileMap,
+    dubaiLicensePlateMap,
+    carGrilleMeshMap,
+    dispose: () => {
+      created.forEach((t) => t.dispose());
+    },
+  };
+}
+
+/**
+ * Lightweight texture set generating ONLY the 3 vehicle-used textures (`contactShadowMap`,
+ * `dubaiLicensePlateMap`, `carGrilleMeshMap`) plus a shared 1×1 neutral stub for unused
+ * Dubai architectural maps — avoiding 60+ 512×512 Canvas2D drawings in Terrain Worlds.
+ */
+export function createVehicleOnlyTextures(maxAnisotropy: number): BaseTextureSet {
+  const aniso = Math.min(4, Math.max(1, maxAnisotropy));
+  const created: THREE.CanvasTexture[] = [];
+  const track = (t: THREE.CanvasTexture) => {
+    created.push(t);
+    return t;
+  };
+
+  const [stubC, stubCtx] = makeCanvas(2, 2);
+  stubCtx.fillStyle = '#ffffff';
+  stubCtx.fillRect(0, 0, 2, 2);
+  const stub = track(finalizeTexture(stubC, true, 1, 1, 1, true));
+
+  const [shC, shCtx] = makeCanvas(128, 128);
+  const shGrad = shCtx.createRadialGradient(64, 64, 10, 64, 64, 62);
+  shGrad.addColorStop(0, 'rgba(10, 14, 22, 0.65)');
+  shGrad.addColorStop(0.55, 'rgba(10, 14, 22, 0.30)');
+  shGrad.addColorStop(1, 'rgba(10, 14, 22, 0.0)');
+  shCtx.fillStyle = shGrad;
+  shCtx.fillRect(0, 0, 128, 128);
+  const contactShadowMap = track(finalizeTexture(shC, true, 1, 1, 1, true));
+
+  const [lpC, lpCtx] = makeCanvas(256, 64);
+  lpCtx.fillStyle = '#f8fafc';
+  lpCtx.fillRect(0, 0, 256, 64);
+  lpCtx.strokeStyle = '#11161f';
+  lpCtx.lineWidth = 4;
+  lpCtx.strokeRect(3, 3, 250, 58);
+  lpCtx.fillStyle = '#0f141c';
+  lpCtx.font = '800 34px sans-serif';
+  lpCtx.textAlign = 'center';
+  lpCtx.textBaseline = 'middle';
+  lpCtx.fillText('DUBAI', 128, 34);
+  const dubaiLicensePlateMap = track(finalizeTexture(lpC, true, aniso, 1, 1, true));
+
+  const [gmC, gmCtx] = makeCanvas(64, 64);
+  gmCtx.fillStyle = '#07090c';
+  gmCtx.fillRect(0, 0, 64, 64);
+  gmCtx.strokeStyle = '#252a32';
+  gmCtx.lineWidth = 2;
+  for (let i = 0; i < 64; i += 8) {
+    gmCtx.strokeRect(i, 0, 8, 64);
+    gmCtx.strokeRect(0, i, 64, 8);
+  }
+  const carGrilleMeshMap = track(finalizeTexture(gmC, true, aniso, 4, 2));
+
+  return {
+    asphaltMap: stub,
+    asphaltBump: stub,
+    brickSidewalkMap: stub,
+    brickSidewalkBump: stub,
+    gravelMap: stub,
+    corrugatedMetalMap: stub,
+    corrugatedMetalBump: stub,
+    stuccoBump: stub,
+    mosaicTileMap: stub,
+    teakWoodMap: stub,
+    wireMeshMap: stub,
+    speedSignMap: stub,
+    rtaParkingSignMap: stub,
+    uaeFlagMap: stub,
+    contactShadowMap,
+    alNoorZigzagMarbleMap: stub,
+    darAlSahilPanelMap: stub,
+    mashrabiyaLatticeMap: stub,
+    chevronSignMap: stub,
+    speedBumpSignMap: stub,
+    louverDoorMap: stub,
+    redGreenSailMap: stub,
+    street35SignMap: stub,
+    street24SignMap: stub,
+    deepExcavationSignMap: stub,
+    darkIronLatticeMap: stub,
+    podiumMeshGrilleMap: stub,
+    alNoorTileGridMap: stub,
+    alNoorConservatoryGlassMap: stub,
+    alNoorToLetSignMap: stub,
+    darAlSahilOchreGridMap: stub,
+    parkGreyPaverMap: stub,
+    parkTurquoiseTrackMap: stub,
+    parkSportsFenceMap: stub,
+    parkMulchSoilMap: stub,
+    blackWhiteCurbMap: stub,
+    terracottaRoofTileMap: stub,
+    p526WoodRailingMap: stub,
+    p531BrownStoneMap: stub,
+    jabriGraniteMap: stub,
+    yieldSignMap: stub,
+    street26CommunitySignMap: stub,
+    street25CommunitySignMap: stub,
+    stopSignMap: stub,
+    speed60SignMap: stub,
+    boulevardBillboardMap: stub,
+    acpPanelBump: stub,
+    whiteCompositeGridMap: stub,
+    silverCompositeGridMap: stub,
+    tealCompositeGridMap: stub,
+    tealBalconyGlassMap: stub,
+    blueCasementWindowMap: stub,
+    greenCasementWindowMap: stub,
+    emeraldRibbonGlassMap: stub,
+    brownCasementWindowMap: stub,
+    sapphireCurtainWallMap: stub,
+    weatheredStuccoMap: stub,
+    rooftopConcreteMap: stub,
+    acCondenserFrontMap: stub,
+    rooftopPoolMosaicMap: stub,
+    greenBarrelRoofTileMap: stub,
     dubaiLicensePlateMap,
     carGrilleMeshMap,
     dispose: () => {

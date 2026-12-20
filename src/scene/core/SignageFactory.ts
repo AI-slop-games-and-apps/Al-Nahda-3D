@@ -25,8 +25,10 @@ export interface CanvasSignOptions {
   repeatY?: number;
 }
 
+export type SignMaterial = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+
 interface IlluminatedSignEntry {
-  material: THREE.MeshStandardMaterial;
+  material: SignMaterial;
   dayIntensity: number;
   nightIntensity: number;
 }
@@ -35,12 +37,13 @@ interface IlluminatedSignEntry {
  * Building-owned Canvas2D procedural signage factory.
  * Keeps shop fascias, tower banners, and street plaques co-located inside each building class
  * while guaranteeing SRGBColorSpace, max anisotropy, night-mode emissive switching, and full disposal.
+ * Uses lightweight Lambert shading for matte non-metallic signs to avoid costly per-sign PBR IBL lookups.
  */
 export class SignageFactory {
   private readonly textures: THREE.CanvasTexture[] = [];
-  private readonly materials: THREE.MeshStandardMaterial[] = [];
+  private readonly materials: SignMaterial[] = [];
   private readonly illuminated: IlluminatedSignEntry[] = [];
-  private readonly cache = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly cache = new Map<string, SignMaterial>();
   private isNight = false;
 
   constructor(private readonly maxAnisotropy: number) {}
@@ -60,7 +63,7 @@ export class SignageFactory {
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(8, this.maxAnisotropy);
+    tex.anisotropy = Math.min(4, this.maxAnisotropy);
     if (repeatX !== 1 || repeatY !== 1) {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -74,7 +77,7 @@ export class SignageFactory {
     return tex;
   }
 
-  createSignMaterial(options: CanvasSignOptions): THREE.MeshStandardMaterial {
+  createSignMaterial(options: CanvasSignOptions): SignMaterial {
     const tex = this.createCanvasTexture(
       options.width,
       options.height,
@@ -95,12 +98,11 @@ export class SignageFactory {
       : tex;
     const dayIntensity = options.dayEmissiveIntensity ?? 0;
     const nightIntensity = options.nightEmissiveIntensity ?? (hasEmissive ? 0.65 : 0);
+    const metalness = options.metalness ?? 0.08;
 
-    const mat = new THREE.MeshStandardMaterial({
+    const sharedParams = {
       color: 0xffffff,
       map: tex,
-      roughness: options.roughness ?? 0.42,
-      metalness: options.metalness ?? 0.08,
       side: options.side ?? THREE.FrontSide,
       transparent: options.transparent ?? false,
       ...(options.alphaTest !== undefined ? { alphaTest: options.alphaTest } : {}),
@@ -112,8 +114,18 @@ export class SignageFactory {
             emissiveIntensity: this.isNight ? nightIntensity * 1.28 : dayIntensity,
           }
         : {}),
-    });
+    };
 
+    const mat: SignMaterial =
+      metalness > 0.14
+        ? new THREE.MeshStandardMaterial({
+            ...sharedParams,
+            roughness: options.roughness ?? 0.42,
+            metalness,
+          })
+        : new THREE.MeshLambertMaterial(sharedParams);
+
+    mat.userData.isSignageMaterial = true;
     this.materials.push(mat);
     if (hasEmissive) {
       this.illuminated.push({
@@ -129,7 +141,7 @@ export class SignageFactory {
    * Returns a cached sign material by key so buildings that reuse the same sign texture
    * across multiple faces share a single CanvasTexture + Material.
    */
-  getOrCreate(key: string, options: CanvasSignOptions): THREE.MeshStandardMaterial {
+  getOrCreate(key: string, options: CanvasSignOptions): SignMaterial {
     const existing = this.cache.get(key);
     if (existing) return existing;
     const created = this.createSignMaterial(options);

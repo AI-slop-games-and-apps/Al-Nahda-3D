@@ -134,7 +134,7 @@ export abstract class BaseBuilding {
     mergeStaticMeshesByMaterial(
       group,
       (geo) => ctx.geometries.trackUnique(geo),
-      { smallShadowVolumeThreshold: 0.12 },
+      { unifyShadowBuckets: true },
     );
     return group;
   }

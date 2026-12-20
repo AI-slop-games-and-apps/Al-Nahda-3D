@@ -120,7 +120,7 @@ export function buildNightscapeAtmosphere(
   const rawLampPts: { x: number; y: number; z: number }[] = [];
   const tmpV = new THREE.Vector3();
 
-  sceneRoot.traverse((obj) => {
+  sceneRoot.traverseVisible((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
     if (mesh.material !== mats.lampEmissive) return;

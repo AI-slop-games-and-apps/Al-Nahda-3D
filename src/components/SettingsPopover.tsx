@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import type { GraphicsQualityPreset } from '../scene/core/types';
 import type { VehicleGlbStatus, VehicleModelMode } from '../scene/kits/CarGlbLibrary';
 import type { CharacterGlbStatus, CharacterModelMode } from '../scene/character/CharacterGlbLoader';
 
@@ -7,19 +8,25 @@ interface SettingsPopoverProps {
   open: boolean;
   isUrbanWorld: boolean;
   showFps: boolean;
+  antialias: boolean;
+  graphicsQuality: GraphicsQualityPreset;
   vehicleModelMode: VehicleModelMode;
   vehicleGlbStatus?: VehicleGlbStatus;
   characterModelMode: CharacterModelMode;
   characterGlbStatus?: CharacterGlbStatus;
   onClose: () => void;
   onToggleShowFps: (next: boolean) => void;
+  onToggleAntialias: (next: boolean) => void;
+  onChangeGraphicsQuality: (quality: GraphicsQualityPreset) => void;
   onChangeVehicleModelMode: (mode: VehicleModelMode) => void;
   onChangeCharacterModelMode: (mode: CharacterModelMode) => void;
 }
 
 const VEHICLE_MODES: readonly VehicleModelMode[] = ['procedural', 'glb', 'glb_hd'];
 const CHARACTER_MODES: readonly CharacterModelMode[] = ['procedural', 'glb', 'glb_hd'];
+const QUALITY_MODES: readonly GraphicsQualityPreset[] = ['low', 'balanced', 'high'];
 const STEP_LABELS = ['3D', 'GLB', 'GLB HD'] as const;
+const QUALITY_LABELS = ['Fast', 'Balanced', 'High'] as const;
 
 function ToggleRow({
   id,
@@ -70,6 +77,7 @@ function ThreeStepModeSlider<T extends string>({
   id,
   label,
   modes,
+  stepLabels = STEP_LABELS,
   value,
   statusText,
   statusWarning,
@@ -79,6 +87,7 @@ function ThreeStepModeSlider<T extends string>({
   id: string;
   label: string;
   modes: readonly T[];
+  stepLabels?: readonly [string, string, string];
   value: T;
   statusText?: string | null;
   statusWarning?: boolean;
@@ -94,7 +103,7 @@ function ThreeStepModeSlider<T extends string>({
           {label}
         </label>
         <span className="text-[11px] font-mono tabular-nums text-amber-300">
-          {STEP_LABELS[stepIndex]}
+          {stepLabels[stepIndex]}
         </span>
       </div>
       <input
@@ -104,7 +113,7 @@ function ThreeStepModeSlider<T extends string>({
         max={2}
         step={1}
         value={stepIndex}
-        aria-valuetext={STEP_LABELS[stepIndex]}
+        aria-valuetext={stepLabels[stepIndex]}
         onChange={(e) => {
           const idx = Number(e.target.value);
           const nextMode = modes[idx];
@@ -113,7 +122,7 @@ function ThreeStepModeSlider<T extends string>({
         className={`w-full h-1.5 rounded-lg bg-slate-800 cursor-pointer ${accentClass}`}
       />
       <div className="grid grid-cols-3 text-[11px]">
-        {STEP_LABELS.map((stepLabel, idx) => (
+        {stepLabels.map((stepLabel, idx) => (
           <button
             key={stepLabel}
             type="button"
@@ -143,12 +152,16 @@ export function SettingsPopover({
   open,
   isUrbanWorld,
   showFps,
+  antialias,
+  graphicsQuality,
   vehicleModelMode,
   vehicleGlbStatus,
   characterModelMode,
   characterGlbStatus,
   onClose,
   onToggleShowFps,
+  onToggleAntialias,
+  onChangeGraphicsQuality,
   onChangeVehicleModelMode,
   onChangeCharacterModelMode,
 }: SettingsPopoverProps) {
@@ -260,11 +273,34 @@ export function SettingsPopover({
         )}
       </div>
 
-      {/* Section 2: Performance Overlay */}
-      <div className="pt-3">
-        <div className="text-[11px] font-semibold text-slate-400 mb-2">
+      {/* Section 2: Performance & Graphics Quality */}
+      <div className="pt-3 space-y-3">
+        <div className="text-[11px] font-semibold text-slate-400">
           Performance
         </div>
+        <ThreeStepModeSlider
+          id="setting-graphics-quality"
+          label="Graphics Quality"
+          modes={QUALITY_MODES}
+          stepLabels={QUALITY_LABELS}
+          value={graphicsQuality}
+          statusText={
+            graphicsQuality === 'low'
+              ? '1.0x resolution · aggressive distance culling'
+              : graphicsQuality === 'balanced'
+                ? '1.25x resolution · balanced LOD culling'
+                : 'Up to 2.0x HiDPI · extended draw distance'
+          }
+          accentClass="accent-emerald-400"
+          onChange={onChangeGraphicsQuality}
+        />
+        <ToggleRow
+          id="setting-antialias"
+          label="Antialiasing (MSAA)"
+          description="Smooth edges (turn off for faster FPS on iGPUs)"
+          checked={antialias}
+          onChange={onToggleAntialias}
+        />
         <ToggleRow
           id="setting-show-fps"
           label="Show FPS Counter"

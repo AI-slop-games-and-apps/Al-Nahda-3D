@@ -8,34 +8,36 @@ import type { SignageFactory } from '../core/SignageFactory';
  * Building-owned storefront signs are created inside each BaseBuilding subclass via
  * `ctx.signage` and automatically follow `setNightMode(isNight)` & `dispose()`.
  */
+export type MatteOrStandardMaterial = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+
 export interface BaseMaterialPalette {
   // Infrastructure
-  asphalt: THREE.MeshStandardMaterial;
-  brickSidewalk: THREE.MeshStandardMaterial;
-  curbstone: THREE.MeshStandardMaterial;
-  desertGround: THREE.MeshStandardMaterial;
-  gravelYard: THREE.MeshStandardMaterial;
-  roadMarkingWhite: THREE.MeshStandardMaterial;
-  roadMarkingYellow: THREE.MeshStandardMaterial;
+  asphalt: MatteOrStandardMaterial;
+  brickSidewalk: MatteOrStandardMaterial;
+  curbstone: MatteOrStandardMaterial;
+  desertGround: MatteOrStandardMaterial;
+  gravelYard: MatteOrStandardMaterial;
+  roadMarkingWhite: MatteOrStandardMaterial;
+  roadMarkingYellow: MatteOrStandardMaterial;
   contactShadow: THREE.MeshBasicMaterial;
-  blackWhiteCurb: THREE.MeshStandardMaterial;
+  blackWhiteCurb: MatteOrStandardMaterial;
 
   // Shared Architectural Finishes
   trioAluminum: THREE.MeshStandardMaterial;
   trioDarkGranite: THREE.MeshStandardMaterial;
   trioBlueGlass: THREE.MeshStandardMaterial;
-  jawaherSandStucco: THREE.MeshStandardMaterial;
+  jawaherSandStucco: MatteOrStandardMaterial;
   jawaherMosaic: THREE.MeshStandardMaterial;
   jawaherBlueGlass: THREE.MeshStandardMaterial;
-  alGurgCreamStucco: THREE.MeshStandardMaterial;
-  alGurgRoseTerracotta: THREE.MeshStandardMaterial;
+  alGurgCreamStucco: MatteOrStandardMaterial;
+  alGurgRoseTerracotta: MatteOrStandardMaterial;
   alGurgWindowBrown: THREE.MeshStandardMaterial;
-  compoundWallConcrete: THREE.MeshStandardMaterial;
-  damasIvoryStucco: THREE.MeshStandardMaterial;
+  compoundWallConcrete: MatteOrStandardMaterial;
+  damasIvoryStucco: MatteOrStandardMaterial;
   damasWindowGreen: THREE.MeshStandardMaterial;
   damasWaterTank: THREE.MeshStandardMaterial;
   damasRoofTileGreen: THREE.MeshStandardMaterial;
-  peachSalmonStucco: THREE.MeshStandardMaterial;
+  peachSalmonStucco: MatteOrStandardMaterial;
   peachPurpleTrim: THREE.MeshStandardMaterial;
   peachGreenScreen: THREE.MeshStandardMaterial;
 
@@ -55,42 +57,42 @@ export interface BaseMaterialPalette {
   emeraldRibbonGlass: THREE.MeshStandardMaterial;
   sapphireCurtainWall: THREE.MeshStandardMaterial;
   bronzeBalconyGlass: THREE.MeshStandardMaterial;
-  rooftopConcrete: THREE.MeshStandardMaterial;
+  rooftopConcrete: MatteOrStandardMaterial;
   acCondenserUnit: THREE.MeshStandardMaterial;
   rooftopPoolWater: THREE.MeshStandardMaterial;
 
   darAlSahilPanel: THREE.MeshStandardMaterial;
   darAlSahilOchreStucco: THREE.MeshStandardMaterial;
-  kallosBrownStone: THREE.MeshStandardMaterial;
+  kallosBrownStone: MatteOrStandardMaterial;
   mashrabiyaLattice: THREE.MeshStandardMaterial;
-  mosqueSandWall: THREE.MeshStandardMaterial;
-  mosqueTensileSail: THREE.MeshStandardMaterial;
+  mosqueSandWall: MatteOrStandardMaterial;
+  mosqueTensileSail: MatteOrStandardMaterial;
   louverDoor: THREE.MeshStandardMaterial;
-  redGreenSail: THREE.MeshStandardMaterial;
-  saeedBrownPier: THREE.MeshStandardMaterial;
+  redGreenSail: MatteOrStandardMaterial;
+  saeedBrownPier: MatteOrStandardMaterial;
   darkIronLattice: THREE.MeshStandardMaterial;
   podiumMeshGrille: THREE.MeshStandardMaterial;
 
-  terracottaRoofTile: THREE.MeshStandardMaterial;
+  terracottaRoofTile: MatteOrStandardMaterial;
   p526WoodRailing: THREE.MeshStandardMaterial;
-  p531BrownStone: THREE.MeshStandardMaterial;
-  p531TaupeStucco: THREE.MeshStandardMaterial;
-  hassaniSalmonStucco: THREE.MeshStandardMaterial;
-  p557SandBeige: THREE.MeshStandardMaterial;
-  starResTerracotta: THREE.MeshStandardMaterial;
+  p531BrownStone: MatteOrStandardMaterial;
+  p531TaupeStucco: MatteOrStandardMaterial;
+  hassaniSalmonStucco: MatteOrStandardMaterial;
+  p557SandBeige: MatteOrStandardMaterial;
+  starResTerracotta: MatteOrStandardMaterial;
   westSlateBlueStucco: THREE.MeshStandardMaterial;
-  jabriCamelStucco: THREE.MeshStandardMaterial;
+  jabriCamelStucco: MatteOrStandardMaterial;
   jabriGranite: THREE.MeshStandardMaterial;
-  alWadiTerracottaStone: THREE.MeshStandardMaterial;
-  apricotPeachStucco: THREE.MeshStandardMaterial;
+  alWadiTerracottaStone: MatteOrStandardMaterial;
+  apricotPeachStucco: MatteOrStandardMaterial;
   emeraldBalconyGlass: THREE.MeshStandardMaterial;
-  butterYellowStucco: THREE.MeshStandardMaterial;
+  butterYellowStucco: MatteOrStandardMaterial;
   coralRedWingCladding: THREE.MeshStandardMaterial;
 
   // Neighborhood Filler Massing
-  fillerLimestone: THREE.MeshStandardMaterial;
-  fillerSandstone: THREE.MeshStandardMaterial;
-  fillerAlabaster: THREE.MeshStandardMaterial;
+  fillerLimestone: MatteOrStandardMaterial;
+  fillerSandstone: MatteOrStandardMaterial;
+  fillerAlabaster: MatteOrStandardMaterial;
   fillerSlateRoof: THREE.MeshStandardMaterial;
   fillerGlassStrip: THREE.MeshStandardMaterial;
 
@@ -99,18 +101,18 @@ export interface BaseMaterialPalette {
   palmTeakWood: THREE.MeshStandardMaterial;
   palmWireMesh: THREE.MeshStandardMaterial;
   palmInteriorGlow: THREE.MeshStandardMaterial;
-  uaeFlag: THREE.MeshStandardMaterial;
+  uaeFlag: MatteOrStandardMaterial;
 
   // Al Nahda Community Park
-  parkGreyPaver: THREE.MeshStandardMaterial;
-  parkTurquoiseTrack: THREE.MeshStandardMaterial;
-  parkMulchSoil: THREE.MeshStandardMaterial;
-  parkEpdmGreen: THREE.MeshStandardMaterial;
-  parkEpdmNavy: THREE.MeshStandardMaterial;
-  parkSailMint: THREE.MeshStandardMaterial;
-  parkSailSlate: THREE.MeshStandardMaterial;
+  parkGreyPaver: MatteOrStandardMaterial;
+  parkTurquoiseTrack: MatteOrStandardMaterial;
+  parkMulchSoil: MatteOrStandardMaterial;
+  parkEpdmGreen: MatteOrStandardMaterial;
+  parkEpdmNavy: MatteOrStandardMaterial;
+  parkSailMint: MatteOrStandardMaterial;
+  parkSailSlate: MatteOrStandardMaterial;
   parkTealSteel: THREE.MeshStandardMaterial;
-  parkCourtAcrylic: THREE.MeshStandardMaterial;
+  parkCourtAcrylic: MatteOrStandardMaterial;
   parkSportsFence: THREE.MeshStandardMaterial;
 
   // Municipal Traffic Signs & Street Furniture
@@ -122,7 +124,7 @@ export interface BaseMaterialPalette {
   barrierRed: THREE.MeshStandardMaterial;
   barrierWhite: THREE.MeshStandardMaterial;
   coneOrange: THREE.MeshStandardMaterial;
-  woodPost: THREE.MeshStandardMaterial;
+  woodPost: MatteOrStandardMaterial;
   speedSign: THREE.MeshStandardMaterial;
   rtaSign: THREE.MeshStandardMaterial;
   chevronSign: THREE.MeshStandardMaterial;
@@ -156,16 +158,16 @@ export interface BaseMaterialPalette {
   carDrlStrip: THREE.MeshStandardMaterial;
   carTaillightRed: THREE.MeshStandardMaterial;
   carAmberSignal: THREE.MeshStandardMaterial;
-  tireRubber: THREE.MeshStandardMaterial;
+  tireRubber: MatteOrStandardMaterial;
   deliveryBoxYellow: THREE.MeshStandardMaterial;
   deliveryBoxGreen: THREE.MeshStandardMaterial;
   deliveryBoxOrange: THREE.MeshStandardMaterial;
   deliveryBoxBlue: THREE.MeshStandardMaterial;
 
   // Foliage
-  treeTrunk: THREE.MeshStandardMaterial;
-  treeFoliage: THREE.MeshStandardMaterial;
-  treeFoliageLight: THREE.MeshStandardMaterial;
+  treeTrunk: MatteOrStandardMaterial;
+  treeFoliage: MatteOrStandardMaterial;
+  treeFoliageLight: MatteOrStandardMaterial;
 
   attachSignageFactory: (signage: SignageFactory) => void;
   setNightMode: (isNight: boolean) => void;
@@ -265,51 +267,43 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     return m;
   };
 
-  // Infrastructure
+  // Infrastructure (lightweight Lambert diffuse shading — skips GGX + PMREM IBL on 100% matte ground/road pixels)
   const asphalt = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.asphaltMap,
       bumpMap: textures.asphaltBump,
       bumpScale: 0.03,
-      roughness: 0.88,
-      metalness: 0.04,
     }),
   );
 
   const brickSidewalk = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.brickSidewalkMap,
       bumpMap: textures.brickSidewalkBump,
       bumpScale: 0.025,
-      roughness: 0.84,
-      metalness: 0.02,
     }),
   );
 
   const curbstone = reg(
-    new THREE.MeshStandardMaterial({ color: 0xc2b9ae, roughness: 0.86, metalness: 0.02 }),
+    new THREE.MeshLambertMaterial({ color: 0xc2b9ae }),
   );
 
   const desertGround = reg(
-    new THREE.MeshStandardMaterial({ color: 0xd4c8b2, roughness: 0.94, metalness: 0.0 }),
+    new THREE.MeshLambertMaterial({ color: 0xd4c8b2 }),
   );
 
   const gravelYard = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.gravelMap,
-      roughness: 0.92,
-      metalness: 0.0,
     }),
   );
 
   const roadMarkingWhite = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xeeebe1,
-      roughness: 0.78,
-      metalness: 0.0,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -317,10 +311,8 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
   );
 
   const roadMarkingYellow = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xdab24c,
-      roughness: 0.75,
-      metalness: 0.0,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -337,11 +329,9 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
   );
 
   const blackWhiteCurb = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.blackWhiteCurbMap,
-      roughness: 0.84,
-      metalness: 0.02,
     }),
   );
 
@@ -374,13 +364,11 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const jawaherSandStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xd1bf9a,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.022,
-      roughness: 0.84,
-      metalness: 0.02,
     }),
   );
   const jawaherMosaic = reg(
@@ -403,23 +391,19 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const alGurgCreamStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xf2e7d5,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.024,
-      roughness: 0.82,
-      metalness: 0.02,
     }),
   );
   const alGurgRoseTerracotta = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xa66058,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.024,
-      roughness: 0.76,
-      metalness: 0.04,
     }),
   );
   const alGurgWindowBrown = reg(
@@ -434,23 +418,19 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const compoundWallConcrete = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xe3dcd0,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.028,
-      roughness: 0.88,
-      metalness: 0.0,
     }),
   );
   const damasIvoryStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xf1eadb,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.022,
-      roughness: 0.82,
-      metalness: 0.02,
     }),
   );
   const damasWindowGreen = reg(
@@ -478,13 +458,11 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const peachSalmonStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xdc9f8b,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.022,
-      roughness: 0.8,
-      metalness: 0.02,
     }),
   );
   const peachPurpleTrim = reg(
@@ -656,13 +634,11 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const rooftopConcrete = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.rooftopConcreteMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.025,
-      roughness: 0.9,
-      metalness: 0.02,
     }),
   );
   const acCondenserUnit = reg(
@@ -706,12 +682,10 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const kallosBrownStone = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0x9b805f,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.025,
-      roughness: 0.78,
-      metalness: 0.04,
     }),
   );
   const mashrabiyaLattice = reg(
@@ -723,19 +697,15 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const mosqueSandWall = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xcab28e,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.025,
-      roughness: 0.86,
-      metalness: 0.0,
     }),
   );
   const mosqueTensileSail = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xf4eee0,
-      roughness: 0.76,
-      metalness: 0.0,
       side: THREE.DoubleSide,
     }),
   );
@@ -748,21 +718,17 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const redGreenSail = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.redGreenSailMap,
-      roughness: 0.72,
-      metalness: 0.0,
       side: THREE.DoubleSide,
     }),
   );
   const saeedBrownPier = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0x5c4738,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.76,
-      metalness: 0.04,
     }),
   );
   const darkIronLattice = reg(
@@ -783,11 +749,9 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
   );
 
   const terracottaRoofTile = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.terracottaRoofTileMap,
-      roughness: 0.72,
-      metalness: 0.04,
     }),
   );
   const p526WoodRailing = reg(
@@ -799,49 +763,39 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const p531BrownStone = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.p531BrownStoneMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.76,
-      metalness: 0.04,
     }),
   );
   const p531TaupeStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xc5bfb5,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.018,
-      roughness: 0.74,
-      metalness: 0.06,
     }),
   );
   const hassaniSalmonStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xd9a896,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.8,
-      metalness: 0.02,
     }),
   );
   const p557SandBeige = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xe0cbb0,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.82,
-      metalness: 0.02,
     }),
   );
   const starResTerracotta = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xc99274,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.76,
-      metalness: 0.04,
     }),
   );
   const westSlateBlueStucco = reg(
@@ -854,12 +808,10 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const jabriCamelStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xc4a485,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.8,
-      metalness: 0.02,
     }),
   );
   const jabriGranite = reg(
@@ -871,21 +823,17 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const alWadiTerracottaStone = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xc6967a,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.022,
-      roughness: 0.74,
-      metalness: 0.04,
     }),
   );
   const apricotPeachStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xe6b48c,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.78,
-      metalness: 0.02,
     }),
   );
   const emeraldBalconyGlass = reg(
@@ -898,12 +846,10 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const butterYellowStucco = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xead8a4,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.82,
-      metalness: 0.02,
     }),
   );
   const coralRedWingCladding = reg(
@@ -912,33 +858,27 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
 
   // Neighborhood Filler Massing
   const fillerLimestone = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xe8e0d0,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.85,
-      metalness: 0.02,
     }),
   );
   const fillerSandstone = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xdac8af,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.02,
-      roughness: 0.87,
-      metalness: 0.02,
     }),
   );
   const fillerAlabaster = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xefede6,
       map: textures.weatheredStuccoMap,
       bumpMap: textures.stuccoBump,
       bumpScale: 0.018,
-      roughness: 0.8,
-      metalness: 0.04,
     }),
   );
   const fillerSlateRoof = reg(
@@ -984,59 +924,47 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const uaeFlag = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.uaeFlagMap,
-      roughness: 0.75,
-      metalness: 0.0,
       side: THREE.DoubleSide,
     }),
   );
 
   // Al Nahda Community Park
   const parkGreyPaver = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.parkGreyPaverMap,
-      roughness: 0.84,
-      metalness: 0.02,
     }),
   );
   const parkTurquoiseTrack = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.parkTurquoiseTrackMap,
-      roughness: 0.72,
-      metalness: 0.02,
     }),
   );
   const parkMulchSoil = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: textures.parkMulchSoilMap,
-      roughness: 0.94,
-      metalness: 0.0,
     }),
   );
   const parkEpdmGreen = reg(
-    new THREE.MeshStandardMaterial({ color: 0x2f8a74, roughness: 0.78, metalness: 0.02 }),
+    new THREE.MeshLambertMaterial({ color: 0x2f8a74 }),
   );
   const parkEpdmNavy = reg(
-    new THREE.MeshStandardMaterial({ color: 0x2c4e66, roughness: 0.78, metalness: 0.02 }),
+    new THREE.MeshLambertMaterial({ color: 0x2c4e66 }),
   );
   const parkSailMint = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0x5aa893,
-      roughness: 0.72,
-      metalness: 0.02,
       side: THREE.DoubleSide,
     }),
   );
   const parkSailSlate = reg(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0x2c5968,
-      roughness: 0.74,
-      metalness: 0.04,
       side: THREE.DoubleSide,
     }),
   );
@@ -1044,7 +972,7 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({ color: 0x1d706c, roughness: 0.42, metalness: 0.48 }),
   );
   const parkCourtAcrylic = reg(
-    new THREE.MeshStandardMaterial({ color: 0xbcc4c4, roughness: 0.78, metalness: 0.02 }),
+    new THREE.MeshLambertMaterial({ color: 0xbcc4c4 }),
   );
   const parkSportsFence = reg(
     new THREE.MeshStandardMaterial({
@@ -1097,7 +1025,7 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({ color: 0xea5822, roughness: 0.42, metalness: 0.04 }),
   );
   const woodPost = reg(
-    new THREE.MeshStandardMaterial({ color: 0x9b7952, roughness: 0.85, metalness: 0.0 }),
+    new THREE.MeshLambertMaterial({ color: 0x9b7952 }),
   );
   const speedSign = reg(
     new THREE.MeshStandardMaterial({
@@ -1226,84 +1154,64 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     new THREE.MeshStandardMaterial({ color: 0xf2b51d, roughness: 0.34, metalness: 0.18 }),
   );
 
-  // Vehicles (automotive clearcoat PBR paints & deep tinted glass via MeshPhysicalMaterial)
+  // Vehicles (single-pass glossy MeshStandardMaterial — avoids double-GGX clearcoat fragment overhead)
   const carWhite = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xf4f6f9,
-      roughness: 0.16,
+      roughness: 0.13,
       metalness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.045,
-      reflectivity: 0.92,
       envMapIntensity: 1.55,
     }),
   );
   const carSilver = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xc2cbd4,
-      roughness: 0.2,
+      roughness: 0.16,
       metalness: 0.78,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      reflectivity: 0.96,
       envMapIntensity: 1.65,
     }),
   );
   const carCharcoal = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x262c35,
-      roughness: 0.18,
+      roughness: 0.15,
       metalness: 0.72,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.045,
-      reflectivity: 0.95,
       envMapIntensity: 1.65,
     }),
   );
   const carBeige = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xc7b69f,
-      roughness: 0.2,
+      roughness: 0.16,
       metalness: 0.48,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.055,
-      reflectivity: 0.9,
       envMapIntensity: 1.5,
     }),
   );
   const carMaroon = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x6f161f,
-      roughness: 0.18,
+      roughness: 0.15,
       metalness: 0.64,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.045,
-      reflectivity: 0.95,
       envMapIntensity: 1.65,
     }),
   );
   const carGlass = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x0c141e,
-      roughness: 0.03,
-      metalness: 0.18,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      reflectivity: 1.0,
-      envMapIntensity: 2.1,
+      roughness: 0.04,
+      metalness: 0.28,
+      envMapIntensity: 2.0,
     }),
   );
   const carTrimBlack = reg(
     new THREE.MeshStandardMaterial({ color: 0x13161b, roughness: 0.56, metalness: 0.14 }),
   );
   const carGlossBlack = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x0d1015,
-      roughness: 0.12,
-      metalness: 0.22,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.75,
+      roughness: 0.09,
+      metalness: 0.25,
+      envMapIntensity: 1.7,
     }),
   );
   const carGrilleMesh = reg(
@@ -1331,12 +1239,10 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const carHeadlightLens = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xf4f9ff,
-      roughness: 0.05,
-      metalness: 0.15,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      roughness: 0.06,
+      metalness: 0.18,
       emissive: 0xe6f2ff,
       emissiveIntensity: 0.35,
     }),
@@ -1351,12 +1257,10 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const carTaillightRed = reg(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x8e0d14,
-      roughness: 0.08,
-      metalness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      roughness: 0.09,
+      metalness: 0.18,
       emissive: 0xe0161e,
       emissiveIntensity: 0.26,
     }),
@@ -1371,7 +1275,7 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
     }),
   );
   const tireRubber = reg(
-    new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.02 }),
+    new THREE.MeshLambertMaterial({ color: 0x16181c }),
   );
   const deliveryBoxYellow = reg(
     new THREE.MeshStandardMaterial({ color: 0xf0b822, roughness: 0.36, metalness: 0.06 }),
@@ -1388,13 +1292,13 @@ export function createBaseMaterialPalette(textures: BaseTextureSet): BaseMateria
 
   // Foliage
   const treeTrunk = reg(
-    new THREE.MeshStandardMaterial({ color: 0x624d3b, roughness: 0.92, metalness: 0.0 }),
+    new THREE.MeshLambertMaterial({ color: 0x624d3b }),
   );
   const treeFoliage = reg(
-    new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 0.86, metalness: 0.0 }),
+    new THREE.MeshLambertMaterial({ color: 0x3b6334 }),
   );
   const treeFoliageLight = reg(
-    new THREE.MeshStandardMaterial({ color: 0x4f7c41, roughness: 0.84, metalness: 0.0 }),
+    new THREE.MeshLambertMaterial({ color: 0x4f7c41 }),
   );
 
   // Attach procedural night apartment/retail window lighting to all 9 architectural glass materials

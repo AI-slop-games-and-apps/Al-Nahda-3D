@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BaseMaterialPalette } from '../materials/BaseMaterialPalette';
 import type { GeometryPool } from '../core/GeometryPool';
+import { mergeStaticMeshesByMaterial } from '../core/MeshOptimizer';
 import type {
   CarGlbLibrary,
   VehicleGlbSlot,
@@ -17,7 +18,7 @@ export type VehicleVariant =
   | 'sedan_charcoal'
   | 'sedan_beige';
 
-interface HotSwappableVehicleBinding {
+export interface HotSwappableVehicleBinding {
   readonly wrapper: THREE.Group;
   readonly slot: VehicleGlbSlot;
   readonly proceduralChild: THREE.Group;
@@ -25,6 +26,31 @@ interface HotSwappableVehicleBinding {
   readonly shadowW: number;
   readonly shadowL: number;
   glbChildren: Record<VehicleGlbTier, THREE.Group | null>;
+}
+
+export interface VehicleFactoryOptions {
+  /** Keep wheel groups separate so traffic/player controllers can spin `isTrafficWheel` nodes. */
+  dynamicWheels?: boolean;
+}
+
+interface CachedMeshPart {
+  readonly geometry: THREE.BufferGeometry;
+  readonly material: THREE.Material;
+  readonly receiveShadow: boolean;
+  readonly renderOrder: number;
+}
+
+interface CachedWheelPlacement {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly parts: readonly CachedMeshPart[];
+}
+
+interface CachedVehicleTemplate {
+  readonly name: string;
+  readonly bodyParts: readonly CachedMeshPart[];
+  readonly wheels: readonly CachedWheelPlacement[];
 }
 
 const VARIANT_PAINT_HEX: Record<VehicleVariant, number> = {
@@ -85,13 +111,18 @@ interface SculptProfileOptions {
  */
 export class VehicleFactory {
   private readonly bindings: HotSwappableVehicleBinding[] = [];
+  private readonly dynamicWheels: boolean;
+  private readonly wheelTemplateCache = new Map<string, readonly CachedMeshPart[]>();
+  private readonly vehicleTemplateCache = new Map<string, CachedVehicleTemplate>();
   private modelMode: VehicleModelMode = 'procedural';
 
   constructor(
     private readonly mats: BaseMaterialPalette,
     private readonly geometries: GeometryPool,
     private readonly glbLibrary?: CarGlbLibrary,
+    options?: VehicleFactoryOptions,
   ) {
+    this.dynamicWheels = options?.dynamicWheels ?? false;
     if (glbLibrary) {
       this.modelMode = glbLibrary.getMode();
     }
@@ -121,6 +152,12 @@ export class VehicleFactory {
             shadowPlaneGeometry: this.geometries.plane(binding.shadowW, binding.shadowL),
           });
           if (glb) {
+            // Vehicles use grounded contactShadow planes so static sun shadows never freeze at spawn
+            glb.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                (obj as THREE.Mesh).castShadow = false;
+              }
+            });
             binding.glbChildren[activeTier] = glb;
             binding.wrapper.add(glb);
           }
@@ -194,6 +231,159 @@ export class VehicleFactory {
     return this.bindings.length;
   }
 
+  /** Returns tracked hot-swappable vehicle bindings for city-wide procedural batching. */
+  getBindings(): readonly HotSwappableVehicleBinding[] {
+    return this.bindings;
+  }
+
+  /** Builds or retrieves a pre-merged procedural vehicle template sharing pooled GPU geometries. */
+  private instantiateCachedVehicle(
+    templateKey: string,
+    defaultName: string,
+    builder: () => THREE.Group,
+  ): THREE.Group {
+    const fullKey = `${this.dynamicWheels ? 'dyn' : 'stat'}:${templateKey}`;
+    let tpl = this.vehicleTemplateCache.get(fullKey);
+
+    if (!tpl) {
+      const raw = builder();
+      const wheelNodes: THREE.Group[] = [];
+
+      // Vehicles rely on their grounded contactShadow plane (castShadow = false) and uniform
+      // receiveShadow per material so same-material body & trim parts merge into 1 draw call.
+      raw.traverse((obj) => {
+        if (this.dynamicWheels && obj.userData?.isTrafficWheel) {
+          wheelNodes.push(obj as THREE.Group);
+        }
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = false;
+        mesh.receiveShadow = mesh.material !== this.mats.contactShadow;
+      });
+
+      const wheels: CachedWheelPlacement[] = [];
+      if (this.dynamicWheels) {
+        for (const wNode of wheelNodes) {
+          wNode.userData.skipStaticMerge = true;
+          const parts: CachedMeshPart[] = [];
+          for (const ch of wNode.children) {
+            const m = ch as THREE.Mesh;
+            if (m.isMesh && !Array.isArray(m.material)) {
+              parts.push({
+                geometry: m.geometry,
+                material: m.material,
+                receiveShadow: m.receiveShadow,
+                renderOrder: m.renderOrder,
+              });
+            }
+          }
+          wheels.push({
+            x: wNode.position.x,
+            y: wNode.position.y,
+            z: wNode.position.z,
+            parts,
+          });
+        }
+      }
+
+      mergeStaticMeshesByMaterial(raw, (geo) => this.geometries.trackUnique(geo));
+
+      const bodyParts = this.extractBakedParts(raw, true);
+
+      tpl = {
+        name: raw.name || defaultName,
+        bodyParts,
+        wheels,
+      };
+      this.vehicleTemplateCache.set(fullKey, tpl);
+    }
+
+    const instance = new THREE.Group();
+    instance.name = tpl.name;
+    for (let i = 0; i < tpl.bodyParts.length; i++) {
+      const p = tpl.bodyParts[i];
+      const mesh = new THREE.Mesh(p.geometry, p.material);
+      mesh.castShadow = false;
+      mesh.receiveShadow = p.receiveShadow;
+      mesh.renderOrder = p.renderOrder;
+      instance.add(mesh);
+    }
+    for (let i = 0; i < tpl.wheels.length; i++) {
+      const w = tpl.wheels[i];
+      const wGroup = new THREE.Group();
+      wGroup.userData.isTrafficWheel = true;
+      wGroup.position.set(w.x, w.y, w.z);
+      for (let j = 0; j < w.parts.length; j++) {
+        const p = w.parts[j];
+        const mesh = new THREE.Mesh(p.geometry, p.material);
+        mesh.castShadow = false;
+        mesh.receiveShadow = p.receiveShadow;
+        mesh.renderOrder = p.renderOrder;
+        wGroup.add(mesh);
+      }
+      instance.add(wGroup);
+    }
+    return instance;
+  }
+
+  /**
+   * Collects merged/unmerged meshes under `root`, baking any non-identity local transform
+   * (such as rotated single-mesh buckets like `contactShadow`, `rotor`, or `centerCap`) into
+   * a tracked BufferGeometry so cached template parts are always cleanly grounded at origin.
+   */
+  private extractBakedParts(root: THREE.Group, skipWheelSubtrees: boolean): CachedMeshPart[] {
+    root.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const rel = new THREE.Matrix4();
+    const parts: CachedMeshPart[] = [];
+
+    const visit = (node: THREE.Object3D) => {
+      if (skipWheelSubtrees && node !== root && node.userData?.isTrafficWheel) return;
+      const m = node as THREE.Mesh;
+      if (m.isMesh && !Array.isArray(m.material) && m.geometry) {
+        rel.multiplyMatrices(invRoot, m.matrixWorld);
+        const e = rel.elements;
+        const isIdentity =
+          Math.abs(e[0] - 1) < 1e-5 &&
+          Math.abs(e[5] - 1) < 1e-5 &&
+          Math.abs(e[10] - 1) < 1e-5 &&
+          Math.abs(e[15] - 1) < 1e-5 &&
+          Math.abs(e[1]) < 1e-5 &&
+          Math.abs(e[2]) < 1e-5 &&
+          Math.abs(e[3]) < 1e-5 &&
+          Math.abs(e[4]) < 1e-5 &&
+          Math.abs(e[6]) < 1e-5 &&
+          Math.abs(e[7]) < 1e-5 &&
+          Math.abs(e[8]) < 1e-5 &&
+          Math.abs(e[9]) < 1e-5 &&
+          Math.abs(e[11]) < 1e-5 &&
+          Math.abs(e[12]) < 1e-5 &&
+          Math.abs(e[13]) < 1e-5 &&
+          Math.abs(e[14]) < 1e-5;
+
+        let geo = m.geometry;
+        if (!isIdentity) {
+          geo = m.geometry.clone();
+          geo.applyMatrix4(rel);
+          geo.computeBoundingBox();
+          geo.computeBoundingSphere();
+          this.geometries.trackUnique(geo);
+        }
+        parts.push({
+          geometry: geo,
+          material: m.material,
+          receiveShadow: m.receiveShadow,
+          renderOrder: m.renderOrder,
+        });
+      }
+      for (let i = 0; i < node.children.length; i++) {
+        visit(node.children[i]);
+      }
+    };
+    visit(root);
+    return parts;
+  }
+
   private box(
     w: number,
     h: number,
@@ -229,9 +419,9 @@ export class VehicleFactory {
 
       const bevelThickness = opts.bevelThickness ?? 0.065;
       const bevelSize = opts.bevelSize ?? 0.045;
-      const bevelSegments = opts.bevelSegments ?? 4;
-      const widthSteps = opts.widthSteps ?? 12;
-      const curveSegments = opts.curveSegments ?? 20;
+      const bevelSegments = Math.min(2, opts.bevelSegments ?? 2);
+      const widthSteps = Math.min(4, opts.widthSteps ?? 4);
+      const curveSegments = Math.min(8, opts.curveSegments ?? 8);
 
       const innerDepth = Math.max(0.05, opts.width - bevelThickness * 2);
       const geo = new THREE.ExtrudeGeometry(shape, {
@@ -368,92 +558,90 @@ export class VehicleFactory {
     isRightSide: boolean,
     sportCaliper = false,
   ): THREE.Group {
-    const wheel = new THREE.Group();
-    wheel.userData.isTrafficWheel = true;
-    const outSign = isRightSide ? 1 : -1;
+    const cacheKey = `${Math.round(radius * 1000)}:${Math.round(width * 1000)}:${isRightSide ? 1 : 0}:${sportCaliper ? 1 : 0}`;
+    let cachedParts = this.wheelTemplateCache.get(cacheKey);
 
-    // 1. Seamless rounded rubber tire carcass via LatheGeometry (tread + rounded shoulders + sidewall)
-    const rimRadius = radius * 0.72;
-    const halfW = width * 0.5;
-    const tireGeo = this.geometries.getOrCreate(
-      `lathe_tire_v3:${Math.round(radius * 1000)}:${Math.round(width * 1000)}`,
-      () => {
-        const pts = [
-          new THREE.Vector2(rimRadius * 0.96, -halfW * 0.86),
-          new THREE.Vector2(rimRadius * 1.04, -halfW * 0.96),
-          new THREE.Vector2(radius * 0.88, -halfW * 1.01),
-          new THREE.Vector2(radius * 0.965, -halfW * 0.95),
-          new THREE.Vector2(radius * 0.995, -halfW * 0.76),
-          new THREE.Vector2(radius, -halfW * 0.42),
-          new THREE.Vector2(radius, halfW * 0.42),
-          new THREE.Vector2(radius * 0.995, halfW * 0.76),
-          new THREE.Vector2(radius * 0.965, halfW * 0.95),
-          new THREE.Vector2(radius * 0.88, halfW * 1.01),
-          new THREE.Vector2(rimRadius * 1.04, halfW * 0.96),
-          new THREE.Vector2(rimRadius * 0.96, halfW * 0.86),
-        ];
-        const g = new THREE.LatheGeometry(pts, 28);
-        g.rotateZ(Math.PI / 2);
-        g.computeVertexNormals();
-        return g;
-      },
-    );
-    const tire = new THREE.Mesh(tireGeo, this.mats.tireRubber);
-    tire.castShadow = true;
-    tire.receiveShadow = true;
-    wheel.add(tire);
+    if (!cachedParts) {
+      const tempWheel = new THREE.Group();
+      const outSign = isRightSide ? 1 : -1;
 
-    // 2. Dark inner wheel barrel & machined outer alloy rim lip
-    const barrel = new THREE.Mesh(
-      this.geometries.cylinder(rimRadius * 0.97, rimRadius * 0.97, width * 0.8, 24),
-      this.mats.carTrimBlack,
-    );
-    barrel.rotation.z = Math.PI / 2;
-    wheel.add(barrel);
+      // 1. Seamless rounded rubber tire carcass via LatheGeometry (smooth 12-point profile × 16 radial segments)
+      const rimRadius = radius * 0.72;
+      const halfW = width * 0.5;
+      const tireGeo = this.geometries.getOrCreate(
+        `lathe_tire_v4:${Math.round(radius * 1000)}:${Math.round(width * 1000)}`,
+        () => {
+          const pts = [
+            new THREE.Vector2(rimRadius * 0.96, -halfW * 0.86),
+            new THREE.Vector2(rimRadius * 1.04, -halfW * 0.96),
+            new THREE.Vector2(radius * 0.88, -halfW * 1.01),
+            new THREE.Vector2(radius * 0.965, -halfW * 0.95),
+            new THREE.Vector2(radius * 0.995, -halfW * 0.76),
+            new THREE.Vector2(radius, -halfW * 0.42),
+            new THREE.Vector2(radius, halfW * 0.42),
+            new THREE.Vector2(radius * 0.995, halfW * 0.76),
+            new THREE.Vector2(radius * 0.965, halfW * 0.95),
+            new THREE.Vector2(radius * 0.88, halfW * 1.01),
+            new THREE.Vector2(rimRadius * 1.04, halfW * 0.96),
+            new THREE.Vector2(rimRadius * 0.96, halfW * 0.86),
+          ];
+          const g = new THREE.LatheGeometry(pts, 16);
+          g.rotateZ(Math.PI / 2);
+          g.computeVertexNormals();
+          return g;
+        },
+      );
+      const tire = new THREE.Mesh(tireGeo, this.mats.tireRubber);
+      tire.castShadow = false;
+      tire.receiveShadow = true;
+      tempWheel.add(tire);
 
-    const rimLipGeo = this.geometries.getOrCreate(
-      `rim_lip_v3:${Math.round(rimRadius * 1000)}`,
-      () => {
-        const g = new THREE.TorusGeometry(rimRadius * 0.97, 0.018, 10, 28);
-        g.rotateY(Math.PI / 2);
-        return g;
-      },
-    );
-    const outerLip = new THREE.Mesh(rimLipGeo, this.mats.carAlloyGunmetal);
-    outerLip.position.x = outSign * (width * 0.43);
-    wheel.add(outerLip);
+      // 2. Machined outer alloy rim lip (no bulky inner barrel cylinder)
+      const rimLipGeo = this.geometries.getOrCreate(
+        `rim_lip_v4:${Math.round(rimRadius * 1000)}`,
+        () => {
+          const g = new THREE.TorusGeometry(rimRadius * 0.97, 0.018, 6, 16);
+          g.rotateY(Math.PI / 2);
+          return g;
+        },
+      );
+      const outerLip = new THREE.Mesh(rimLipGeo, this.mats.carAlloyGunmetal);
+      outerLip.position.x = outSign * (width * 0.43);
+      outerLip.castShadow = false;
+      outerLip.receiveShadow = true;
+      tempWheel.add(outerLip);
 
-    // 3. Recessed brushed metallic brake rotor & contoured brake caliper
-    const rotor = new THREE.Mesh(
-      this.geometries.cylinder(rimRadius * 0.76, rimRadius * 0.76, 0.024, 22),
-      this.mats.trioAluminum,
-    );
-    rotor.rotation.z = Math.PI / 2;
-    rotor.position.x = outSign * (width * 0.16);
-    wheel.add(rotor);
+      // 3. Recessed brushed metallic brake rotor & contoured brake caliper
+      const rotor = new THREE.Mesh(
+        this.geometries.cylinder(rimRadius * 0.76, rimRadius * 0.76, 0.024, 14),
+        this.mats.trioAluminum,
+      );
+      rotor.rotation.z = Math.PI / 2;
+      rotor.position.x = outSign * (width * 0.16);
+      rotor.castShadow = false;
+      rotor.receiveShadow = true;
+      tempWheel.add(rotor);
 
-    const caliperMat = sportCaliper ? this.mats.barrierRed : this.mats.carAlloyGunmetal;
-    const caliper = this.box(
-      0.052,
-      rimRadius * 0.46,
-      rimRadius * 0.24,
-      caliperMat,
-      outSign * (width * 0.21),
-      rimRadius * 0.24,
-      -rimRadius * 0.48,
-      false,
-      false,
-    );
-    caliper.rotation.x = 0.44;
-    wheel.add(caliper);
+      const caliperMat = sportCaliper ? this.mats.barrierRed : this.mats.carAlloyGunmetal;
+      const caliper = this.box(
+        0.052,
+        rimRadius * 0.46,
+        rimRadius * 0.24,
+        caliperMat,
+        outSign * (width * 0.21),
+        rimRadius * 0.24,
+        -rimRadius * 0.48,
+        false,
+        true,
+      );
+      caliper.rotation.x = 0.44;
+      tempWheel.add(caliper);
 
-    // 4. Concave twin-5-spoke (Y-spoke) machined metallic alloy spokes
-    const spokeLen = rimRadius * 0.92;
-    const spokeGeo = this.geometries.box(0.022, spokeLen, 0.026);
-    for (let i = 0; i < 5; i++) {
-      const baseAngle = (i / 5) * Math.PI * 2;
-      for (const delta of [-0.17, 0.17]) {
-        const angle = baseAngle + delta;
+      // 4. Clean 3-spoke machined metallic alloy spokes (merged into 1 buffer with rim & hub!)
+      const spokeLen = rimRadius * 0.92;
+      const spokeGeo = this.geometries.box(0.024, spokeLen, 0.052);
+      for (let i = 0; i < 3; i++) {
+        const angle = (i / 3) * Math.PI * 2;
         const spoke = new THREE.Mesh(spokeGeo, this.mats.carAlloyGunmetal);
         const midR = rimRadius * 0.5;
         spoke.position.set(
@@ -462,27 +650,48 @@ export class VehicleFactory {
           Math.sin(angle) * midR,
         );
         spoke.rotation.x = angle;
-        wheel.add(spoke);
+        spoke.castShadow = false;
+        spoke.receiveShadow = true;
+        tempWheel.add(spoke);
       }
+
+      // Center hub + chrome emblem cap
+      const hub = new THREE.Mesh(
+        this.geometries.cylinder(rimRadius * 0.24, rimRadius * 0.27, 0.045, 10),
+        this.mats.carAlloyGunmetal,
+      );
+      hub.rotation.z = Math.PI / 2;
+      hub.position.x = outSign * (width * 0.37);
+      hub.castShadow = false;
+      hub.receiveShadow = true;
+      tempWheel.add(hub);
+
+      const centerCap = new THREE.Mesh(
+        this.geometries.cylinder(rimRadius * 0.11, rimRadius * 0.11, 0.052, 10),
+        this.mats.carGlossBlack,
+      );
+      centerCap.rotation.z = Math.PI / 2;
+      centerCap.position.x = outSign * (width * 0.382);
+      centerCap.castShadow = false;
+      centerCap.receiveShadow = true;
+      tempWheel.add(centerCap);
+
+      // Merge wheel sub-meshes by material and bake any remaining single-mesh transforms cleanly at origin
+      mergeStaticMeshesByMaterial(tempWheel, (geo) => this.geometries.trackUnique(geo));
+      cachedParts = this.extractBakedParts(tempWheel, false);
+      this.wheelTemplateCache.set(cacheKey, cachedParts);
     }
 
-    // Center hub + lug ring + chrome emblem cap
-    const hub = new THREE.Mesh(
-      this.geometries.cylinder(rimRadius * 0.24, rimRadius * 0.27, 0.045, 16),
-      this.mats.carAlloyGunmetal,
-    );
-    hub.rotation.z = Math.PI / 2;
-    hub.position.x = outSign * (width * 0.37);
-    wheel.add(hub);
-
-    const centerCap = new THREE.Mesh(
-      this.geometries.cylinder(rimRadius * 0.11, rimRadius * 0.11, 0.052, 14),
-      this.mats.carGlossBlack,
-    );
-    centerCap.rotation.z = Math.PI / 2;
-    centerCap.position.x = outSign * (width * 0.382);
-    wheel.add(centerCap);
-
+    const wheel = new THREE.Group();
+    wheel.userData.isTrafficWheel = true;
+    for (let i = 0; i < cachedParts.length; i++) {
+      const p = cachedParts[i];
+      const mesh = new THREE.Mesh(p.geometry, p.material);
+      mesh.castShadow = false;
+      mesh.receiveShadow = p.receiveShadow;
+      mesh.renderOrder = p.renderOrder;
+      wheel.add(mesh);
+    }
     return wheel;
   }
 
@@ -491,9 +700,9 @@ export class VehicleFactory {
    */
   private createFenderArchLip(archRadius: number, mat: THREE.Material, tube = 0.032): THREE.Mesh {
     const geo = this.geometries.getOrCreate(
-      `fender_arch_lip_v3:${Math.round(archRadius * 1000)}:${Math.round(tube * 1000)}`,
+      `fender_arch_lip_v4:${Math.round(archRadius * 1000)}:${Math.round(tube * 1000)}`,
       () => {
-        const g = new THREE.TorusGeometry(archRadius, tube, 8, 22, Math.PI * 1.04);
+        const g = new THREE.TorusGeometry(archRadius, tube, 5, 14, Math.PI * 1.04);
         g.rotateY(-Math.PI / 2);
         g.scale(0.55, 1, 1);
         return g;
@@ -734,9 +943,9 @@ export class VehicleFactory {
         width: 1.48,
         bevelThickness: 0.018,
         bevelSize: 0.014,
-        bevelSegments: 2,
-        widthSteps: 10,
-        curveSegments: 20,
+        bevelSegments: 1,
+        widthSteps: 4,
+        curveSegments: 6,
         crownMinY: 1.26,
         crownAmount: 0.052,
         taper: { yBase: 0.92, yTop: 1.47, amount: 0.19 },
@@ -758,9 +967,9 @@ export class VehicleFactory {
         width: 1.685,
         bevelThickness: 0.012,
         bevelSize: 0.01,
-        bevelSegments: 2,
-        widthSteps: 4,
-        curveSegments: 18,
+        bevelSegments: 1,
+        widthSteps: 2,
+        curveSegments: 6,
         taper: { yBase: 0.92, yTop: 1.47, amount: 0.195 },
       },
     );
@@ -1078,8 +1287,9 @@ export class VehicleFactory {
         width: 1.60,
         bevelThickness: 0.018,
         bevelSize: 0.014,
-        bevelSegments: 2,
-        widthSteps: 10,
+        bevelSegments: 1,
+        widthSteps: 4,
+        curveSegments: 6,
         crownMinY: 1.66,
         crownAmount: 0.048,
         taper: { yBase: 1.09, yTop: 1.85, amount: 0.145 },
@@ -1101,8 +1311,9 @@ export class VehicleFactory {
         width: 1.825,
         bevelThickness: 0.012,
         bevelSize: 0.01,
-        bevelSegments: 2,
-        widthSteps: 4,
+        bevelSegments: 1,
+        widthSteps: 2,
+        curveSegments: 6,
         taper: { yBase: 1.09, yTop: 1.85, amount: 0.15 },
       },
     );
@@ -1226,16 +1437,30 @@ export class VehicleFactory {
               : this.mats.carBeige;
 
     if (isSuv) {
-      const suv = this.createSculptedSuv(bodyMat);
-      suv.name = `DubaiSuv_${variant}`;
+      const suv = this.instantiateCachedVehicle(
+        `suv:${variant}`,
+        `DubaiSuv_${variant}`,
+        () => {
+          const g = this.createSculptedSuv(bodyMat);
+          g.name = `DubaiSuv_${variant}`;
+          return g;
+        },
+      );
       return this.wrapHotSwappableVehicle('suv', suv, 2.8, 5.74, VARIANT_PAINT_HEX[variant]);
     }
 
     // Charcoal sedans get subtle sport trim (gloss-black accents, lip spoiler, red calipers);
     // white, silver & beige get sleek chrome executive sedan trim
     const sportTrim = variant === 'sedan_charcoal';
-    const sedan = this.createModernSedan(bodyMat, sportTrim);
-    sedan.name = `DubaiSedan_${variant}`;
+    const sedan = this.instantiateCachedVehicle(
+      `sedan:${variant}`,
+      `DubaiSedan_${variant}`,
+      () => {
+        const g = this.createModernSedan(bodyMat, sportTrim);
+        g.name = `DubaiSedan_${variant}`;
+        return g;
+      },
+    );
     return this.wrapHotSwappableVehicle('sedan', sedan, 2.64, 5.54, VARIANT_PAINT_HEX[variant]);
   }
 
@@ -1387,7 +1612,8 @@ export class VehicleFactory {
       group.add(wheel);
     }
 
-    return this.wrapHotSwappableVehicle('van', group, w + 0.75, len + 0.8, 0xf4f6f9);
+    const mergedVan = this.instantiateCachedVehicle('hiace_van', 'WhiteHiAceMinivan', () => group);
+    return this.wrapHotSwappableVehicle('van', mergedVan, w + 0.75, len + 0.8, 0xf4f6f9);
   }
 
   createFlatbedPickup(): THREE.Group {
@@ -1472,7 +1698,8 @@ export class VehicleFactory {
       group.add(wheel);
     }
 
-    return this.wrapHotSwappableVehicle('pickup', group, w + 0.65, len + 0.65, 0xf4f6f9);
+    const mergedPickup = this.instantiateCachedVehicle('flatbed_pickup', 'WhiteUtilityFlatbed', () => group);
+    return this.wrapHotSwappableVehicle('pickup', mergedPickup, w + 0.65, len + 0.65, 0xf4f6f9);
   }
 
   /**
@@ -1528,7 +1755,8 @@ export class VehicleFactory {
     beacon.position.set(0, 1.485, 0.04);
     group.add(beacon);
 
-    return this.wrapHotSwappableVehicle('taxi', group, 2.64, 5.54, 0xc7b69f);
+    const mergedTaxi = this.instantiateCachedVehicle('dubai_taxi', 'DubaiRtaTaxi', () => group);
+    return this.wrapHotSwappableVehicle('taxi', mergedTaxi, 2.64, 5.54, 0xc7b69f);
   }
 
   /**
@@ -1661,6 +1889,7 @@ export class VehicleFactory {
       group.add(wheel);
     }
 
-    return this.wrapHotSwappableVehicle('bus', group, w + 0.9, len + 0.9);
+    const mergedBus = this.instantiateCachedVehicle('rta_bus', 'DubaiRtaCityBus', () => group);
+    return this.wrapHotSwappableVehicle('bus', mergedBus, w + 0.9, len + 0.9);
   }
 }

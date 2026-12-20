@@ -9,6 +9,12 @@ export interface MergeStaticMeshesOptions {
    */
   smallShadowVolumeThreshold?: number;
   smallShadowMaxDim?: number;
+  /**
+   * When true (ideal when shadows are baked once at launch), merges opaque same-material meshes
+   * regardless of `castShadow` / `receiveShadow` differences (inheriting `castShadow = anyCastShadow`)
+   * so trim + wall meshes sharing one material collapse into 1 draw call instead of 2.
+   */
+  unifyShadowBuckets?: boolean;
 }
 
 export interface MergeStaticMeshesStats {
@@ -127,6 +133,7 @@ export function mergeStaticMeshesByMaterial(
 ): MergeStaticMeshesStats {
   const smallVolThreshold = options.smallShadowVolumeThreshold ?? 0;
   const smallMaxDim = options.smallShadowMaxDim ?? 0.85;
+  const unifyShadows = options.unifyShadowBuckets ?? false;
 
   root.updateMatrixWorld(true);
   _invRoot.copy(root.matrixWorld).invert();
@@ -157,7 +164,7 @@ export function mergeStaticMeshesByMaterial(
     originalMeshCount += 1;
 
     // Optional shadow-caster pruning for tiny sub-meter details (e.g., wheel bolts/spokes, small trim)
-    if (smallVolThreshold > 0 && mesh.castShadow) {
+    if (!unifyShadows && smallVolThreshold > 0 && mesh.castShadow) {
       if (!mesh.geometry.boundingBox) {
         mesh.geometry.computeBoundingBox();
       }
@@ -173,7 +180,10 @@ export function mergeStaticMeshesByMaterial(
       }
     }
 
-    const key = `${mesh.material.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}`;
+    const canUnify = unifyShadows && !mesh.material.transparent;
+    const key = canUnify
+      ? `${mesh.material.uuid}|unified|${mesh.renderOrder}`
+      : `${mesh.material.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}`;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = {
@@ -185,6 +195,9 @@ export function mergeStaticMeshesByMaterial(
         meshes: [],
       };
       buckets.set(key, bucket);
+    } else if (canUnify) {
+      if (mesh.castShadow) bucket.castShadow = true;
+      if (mesh.receiveShadow) bucket.receiveShadow = true;
     }
     if (mesh.geometry.getAttribute('uv')) {
       bucket.hasUv = true;

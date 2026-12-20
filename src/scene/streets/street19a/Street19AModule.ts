@@ -282,7 +282,7 @@ export class Street19AModule extends BaseStreetModule {
     // NOTE: 19A St median sand divider, dual-arm boulevard streetlamps, median trees/bushes,
     // and the editable 19A roundabout are now built cleanly by RoadNetworkBuilder using
     // LandscapedMedianDivider (subclass of sand-only BaseSandDivider) and EditableRoundaboutSpec[].
-    const bushGeo42 = ctx.geometries.trackUnique(new THREE.DodecahedronGeometry(0.42, 0));
+    const bushGeo42 = ctx.geometries.dodecahedron(0.42, 0);
 
     // 3. Circular Red-Border "60" km/h Dubai Speed Limit Signs
     for (const [t, lateral] of [

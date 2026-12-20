@@ -6,6 +6,7 @@ import { buildStreetWalkerCharacter, type CharacterRig } from '../character/Char
 import type { AssetStats, SceneLayerGroups, SceneLayerName } from './types';
 import { buildRoadNetwork } from '../streets/shared/RoadNetworkBuilder';
 import { mergeStaticMeshesByMaterial } from './MeshOptimizer';
+import { StaticSceneBatcher, type SpatialCullDistances } from './StaticSceneBatcher';
 import {
   runTimeSlicedQueue,
   sortByDistanceToFocus,
@@ -53,6 +54,20 @@ export interface BuiltStreetScene {
   setVehicleModelMode: (mode: VehicleModelMode) => void;
   /** Refreshes GLB vehicle instances after async GLB preloading completes */
   refreshVehicleGlbModels: () => void;
+  /** Suspends/resumes city-wide spatial batching (for Edit Mode, click raycasts, and Godot GLB exports) */
+  setStaticBatchSuspended: (suspended: boolean) => void;
+  /** Marks spatial static batches dirty after Scene Editor object transform changes */
+  markStaticBatchDirty: () => void;
+  /** Rebuilds city-wide spatial static batches from current transforms */
+  rebuildStaticBatch: () => void;
+  /** Restores visibility on all spatial chunks (e.g. before a full-scene shadow bake) */
+  resetSpatialChunkVisibility: () => void;
+  /** Applies fast O(N-cells) per-frame 3D spatial frustum & distance culling */
+  applySpatialCulling: (
+    camPos: THREE.Vector3,
+    frustum: THREE.Frustum,
+    distances: SpatialCullDistances,
+  ) => void;
   disposeGeometries: () => void;
 }
 
@@ -164,7 +179,7 @@ export function createProgressiveAlNahdaStreetScene(
       mergeStaticMeshesByMaterial(
         obj,
         (geo) => ctx.geometries.trackUnique(geo),
-        { smallShadowVolumeThreshold: 0.12 },
+        { unifyShadowBuckets: true },
       );
     }
 
@@ -209,6 +224,14 @@ export function createProgressiveAlNahdaStreetScene(
   registerAsset('street_walker_character', characterRig.root, 'props', true);
   batchAddedEditableIds = [];
 
+  const staticBatcher = new StaticSceneBatcher(
+    root,
+    layers,
+    characterRig.root,
+    ctx.vehicles,
+    options?.carGlbLibrary,
+  );
+
   // Incremental indexing helper for contextual vehicles, streetlamps, signs & trees
   const contextualLayerSpecs: [THREE.Group, EditableObjectDescriptor['kind'], string][] = [
     [layers.vehicles, 'vehicle', 'Vehicle'],
@@ -237,7 +260,7 @@ export function createProgressiveAlNahdaStreetScene(
           mergeStaticMeshesByMaterial(
             child,
             (geo) => ctx.geometries.trackUnique(geo),
-            { smallShadowVolumeThreshold: 0.12 },
+            { unifyShadowBuckets: true },
           );
         }
 
@@ -287,10 +310,12 @@ export function createProgressiveAlNahdaStreetScene(
     isNightActive = isNight;
     mats.setNightMode(isNight);
     ctx.signage.setNightMode(isNight);
+    staticBatcher.setNightMode(isNight);
   };
 
   const disposeGeometries = () => {
     const seen = new Set<THREE.BufferGeometry>();
+    staticBatcher.dispose();
     ctx.dispose();
     root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -302,6 +327,21 @@ export function createProgressiveAlNahdaStreetScene(
       }
     });
     characterRig.disposeOwnedResources();
+  };
+
+  const recomputeGrandMetrics = () => {
+    let totalTriangles = 0;
+    let totalMeshes = 0;
+    root.traverseVisible((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        totalMeshes += 1;
+        const geo = (obj as THREE.Mesh).geometry;
+        if (geo.index) totalTriangles += geo.index.count / 3;
+        else if (geo.attributes.position) totalTriangles += geo.attributes.position.count / 3;
+      }
+    });
+    builtScene.totalTriangles = Math.round(totalTriangles);
+    builtScene.totalMeshes = totalMeshes;
   };
 
   const builtScene: ProgressiveBuiltStreetScene = {
@@ -319,29 +359,34 @@ export function createProgressiveAlNahdaStreetScene(
     setNightMode,
     setVehicleModelMode: (mode: VehicleModelMode) => {
       ctx.vehicles.setModelMode(mode);
+      staticBatcher.syncVehicleMode();
+      recomputeGrandMetrics();
     },
     refreshVehicleGlbModels: () => {
       ctx.vehicles.refreshGlbInstances();
+      staticBatcher.syncVehicleMode();
+      recomputeGrandMetrics();
+    },
+    setStaticBatchSuspended: (suspended: boolean) => {
+      staticBatcher.setSuspended(suspended);
+    },
+    markStaticBatchDirty: () => {
+      staticBatcher.markDirty();
+    },
+    rebuildStaticBatch: () => {
+      staticBatcher.rebuild();
+      recomputeGrandMetrics();
+    },
+    resetSpatialChunkVisibility: () => {
+      staticBatcher.resetChunkVisibility();
+    },
+    applySpatialCulling: (camPos, frustum, distances) => {
+      staticBatcher.applySpatialCulling(camPos, frustum, distances);
     },
     disposeGeometries,
     startStreaming: () => {
       throw new Error('startStreaming not initialized');
     },
-  };
-
-  const recomputeGrandMetrics = () => {
-    let totalTriangles = 0;
-    let totalMeshes = 0;
-    root.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        totalMeshes += 1;
-        const geo = (obj as THREE.Mesh).geometry;
-        if (geo.index) totalTriangles += geo.index.count / 3;
-        else if (geo.attributes.position) totalTriangles += geo.attributes.position.count / 3;
-      }
-    });
-    builtScene.totalTriangles = Math.round(totalTriangles);
-    builtScene.totalMeshes = totalMeshes;
   };
 
   // --- Build prioritized streaming task queue (foreground buildings first, then props & decor) ---
@@ -494,7 +539,7 @@ export function buildAlNahdaStreetScene(
       mergeStaticMeshesByMaterial(
         obj,
         (geo) => ctx.geometries.trackUnique(geo),
-        { smallShadowVolumeThreshold: 0.12 },
+        { unifyShadowBuckets: true },
       );
     }
 
@@ -608,9 +653,17 @@ export function buildAlNahdaStreetScene(
     assetObjects.set('street_road_network', nextRoad);
   };
 
+  const staticBatcher = new StaticSceneBatcher(
+    root,
+    layers,
+    characterRig.root,
+    ctx.vehicles,
+  );
+  staticBatcher.rebuild();
+
   let totalTriangles = 0;
   let totalMeshes = 0;
-  root.traverse((obj) => {
+  root.traverseVisible((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
       totalMeshes += 1;
       const geo = (obj as THREE.Mesh).geometry;
@@ -634,15 +687,34 @@ export function buildAlNahdaStreetScene(
     setNightMode: (isNight: boolean) => {
       mats.setNightMode(isNight);
       ctx.signage.setNightMode(isNight);
+      staticBatcher.setNightMode(isNight);
     },
     setVehicleModelMode: (mode: VehicleModelMode) => {
       ctx.vehicles.setModelMode(mode);
+      staticBatcher.syncVehicleMode();
     },
     refreshVehicleGlbModels: () => {
       ctx.vehicles.refreshGlbInstances();
+      staticBatcher.syncVehicleMode();
+    },
+    setStaticBatchSuspended: (suspended: boolean) => {
+      staticBatcher.setSuspended(suspended);
+    },
+    markStaticBatchDirty: () => {
+      staticBatcher.markDirty();
+    },
+    rebuildStaticBatch: () => {
+      staticBatcher.rebuild();
+    },
+    resetSpatialChunkVisibility: () => {
+      staticBatcher.resetChunkVisibility();
+    },
+    applySpatialCulling: (camPos, frustum, distances) => {
+      staticBatcher.applySpatialCulling(camPos, frustum, distances);
     },
     disposeGeometries: () => {
       const seen = new Set<THREE.BufferGeometry>();
+      staticBatcher.dispose();
       ctx.dispose();
       root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {

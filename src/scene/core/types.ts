@@ -6,6 +6,8 @@ export type StreetGroupId = 'street1' | 'street2' | 'street24' | 'street31' | 's
 
 export type LightingPreset = 'noon' | 'sunset' | 'night';
 
+export type GraphicsQualityPreset = 'low' | 'balanced' | 'high';
+
 export type CameraPresetId =
   | 'aerial'
   | 'south_trio'
