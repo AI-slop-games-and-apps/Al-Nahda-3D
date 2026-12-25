@@ -221,6 +221,64 @@ export class MirageTowerBuilding extends BaseBuilding {
       }
     }
 
+    // 8. Photo-matched Rear (-Z, North sandy-lot) elevation of Mirage Tower:
+    // Warm sandstone-ochre 13-story block with 4 vertical sandstone pilasters framing 3 crisp
+    // symmetrical vertical columns of recessed dark square/rectangular windows & small inset
+    // utility balconies across all 12 floors, subtle horizontal floor reveals, flat parapet coping,
+    // and continuous white concrete rear compound wall along the sandy lot edge.
+    const backZ = -(hd + 0.3) + 0.6; // -19.33 (flush with rear of main tower body at z = -0.4 - (d-1.4)/2 = -19.33)
+    // 4 crisp vertical sandstone pilasters rising full height on Rear (-Z)
+    for (const px of [-7.55, -2.55, 2.55, 7.55]) {
+      this.addBox(ctx, group, 1.15, totalH + 0.5, 0.48, m.p557SandBeige, px, (totalH + 0.5) * 0.5, backZ - 0.14);
+    }
+    // Flat stepped sandstone top cornice & subtle parapet cap on Rear (-Z)
+    this.addBox(ctx, group, w - 0.1, 0.62, 0.72, m.p557SandBeige, 0, totalH + 0.32, backZ - 0.18, false);
+    this.addBox(ctx, group, w - 0.4, 0.28, 0.58, m.damasIvoryStucco, 0, totalH + 0.72, backZ - 0.12, false);
+
+    // 12 residential floors on Rear (-Z): 3 symmetrical bays of deep recessed dark openings & shadow ledges
+    for (let fl = 0; fl < 12; fl++) {
+      const fy = podH + 1.45 + fl * 3.16;
+      // Subtle horizontal sandstone floor slab belt across rear facade
+      this.addBox(ctx, group, w - 0.4, 0.22, 0.34, m.damasIvoryStucco, 0, fy - 1.38, backZ - 0.1, false);
+
+      // Center bay (x = 0): crisp recessed dark twin balcony/window opening with solid sandstone sill
+      this.addBox(ctx, group, 3.65, 1.82, 0.32, m.trioDarkGranite, 0, fy + 0.08, backZ - 0.04, false);
+      this.addBox(ctx, group, 3.25, 1.56, 0.16, m.alGurgWindowBrown, 0, fy + 0.1, backZ - 0.12, false);
+      this.addBox(ctx, group, 0.24, 1.78, 0.24, m.p557SandBeige, 0, fy + 0.08, backZ - 0.14, false);
+      this.addBox(ctx, group, 3.72, 0.56, 0.38, m.p557SandBeige, 0, fy - 0.92, backZ - 0.16, false);
+
+      // Flanking Left & Right bays (x = ±5.05): deep recessed dark square window & utility nook pairs
+      for (const side of [-1, 1] as const) {
+        const bx = side * 5.05;
+        this.addBox(ctx, group, 3.35, 1.78, 0.32, m.trioDarkGranite, bx, fy + 0.06, backZ - 0.04, false);
+        this.addBox(ctx, group, 1.32, 1.48, 0.16, m.alGurgWindowBrown, bx - 0.8, fy + 0.08, backZ - 0.12, false);
+        this.addBox(ctx, group, 1.32, 1.48, 0.16, m.alGurgWindowBrown, bx + 0.8, fy + 0.08, backZ - 0.12, false);
+        this.addBox(ctx, group, 0.34, 1.78, 0.26, m.p557SandBeige, bx, fy + 0.06, backZ - 0.14, false);
+        this.addBox(ctx, group, 3.45, 0.54, 0.36, m.p557SandBeige, bx, fy - 0.92, backZ - 0.15, false);
+      }
+    }
+
+    // Rear ground-floor service doors & continuous crisp white perimeter compound wall along sandy lot
+    this.addBox(ctx, group, 2.8, 2.5, 0.2, m.louverDoor, -4.8, 1.25, backZ - 0.08, false);
+    this.addBox(ctx, group, 2.8, 2.5, 0.2, m.louverDoor, 4.8, 1.25, backZ - 0.08, false);
+    const rearWallZ = -(hd + 0.45);
+    this.addBox(ctx, group, w + 7.2, 2.25, 0.28, m.alNoorWhiteCladding, 1.1, 1.125, rearWallZ);
+    this.addBox(ctx, group, w + 7.4, 0.16, 0.38, m.damasIvoryStucco, 1.1, 2.32, rearWallZ, false);
+    for (let px = -hw - 2.0; px <= hw + 4.4; px += 4.2) {
+      this.addBox(ctx, group, 0.36, 2.48, 0.4, m.alNoorWhiteCladding, px, 1.24, rearWallZ, false);
+    }
+
+    // Two parked sedans nose-in along the rear white compound wall on the sandy lot apron
+    for (const [cx, variant] of [
+      [-3.8, 'sedan_charcoal'],
+      [3.2, 'sedan_white'],
+    ] as const) {
+      const lotCar = ctx.vehicles.createVehicle(variant);
+      lotCar.position.set(cx, 0.04, rearWallZ - 2.45);
+      lotCar.rotation.y = 0;
+      group.add(lotCar);
+    }
+
     this.addBox(ctx, group, 9.0, 1.8, 14.0, m.rooftopConcrete, 0, totalH + 0.9, -4.0, false);
   }
 }

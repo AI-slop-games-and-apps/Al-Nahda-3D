@@ -71,10 +71,10 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: 174, y: 7.5, z: 112 },
     target: { x: 220, y: 14, z: 80 },
   },
-  // Street 26 facing Palm Valley Pavilion & Al Nahda Mosque canopy
+  // SW corner of Street 33 × Street 26 framing Palm Valley Restaurant (Arabic & English corner signs, outdoor kiosk) & Al Nahda Mosque minaret behind
   mosque_palm: {
-    position: { x: 26, y: 6.2, z: 118 },
-    target: { x: 38, y: 8.5, z: 84 },
+    position: { x: -4.5, y: 3.3, z: 117.5 },
+    target: { x: 15.0, y: 3.6, z: 98.0 },
   },
   // Street-level view down Amman St Service Rd past Al Reem Building & RTA roadside parking
   al_reem_parking: {
@@ -96,10 +96,40 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: 358, y: 14, z: 408 },
     target: { x: 318, y: 18, z: 356 },
   },
+  // Open sandy lot view looking across the rear (-Z) of Mirage Tower & 32 St row
+  street32_sandy_lot_backs: {
+    position: { x: 286, y: 10, z: 248 },
+    target: { x: 294, y: 18, z: 354 },
+  },
+  // Loop road / sandy lot view looking East across the rear (-X) of Shadab Tower & Ahli House C Twin Towers
+  street2_twins_shadab_back: {
+    position: { x: 266, y: 11, z: 224 },
+    target: { x: 368, y: 20, z: 196 },
+  },
+  // 28 Street East (opposite Mirage Tower sandy lot) framing ART V (OSM 377464250), Building #20 (teal spine) & Al Abbar Caramel-Podium Tower
+  street28_artv_caramel: {
+    position: { x: 288, y: 14, z: 236 },
+    target: { x: 205, y: 17, z: 196 },
+  },
+  // 28 Street West framing Saeed Tower (OSM 377464298), Bait Aseel, Razn House, Butter-Cream Triplet (#9/#7/#5) & Al Manara corner
+  street28_saeed_razn: {
+    position: { x: 88, y: 14, z: 235 },
+    target: { x: -8, y: 16, z: 202 },
+  },
   // High-altitude district map overview showing Al Nahda 2 OSM network & Pond Park
   al_nahda_map: {
     position: { x: -45, y: 980, z: 320 },
     target: { x: -45, y: 0, z: 165 },
+  },
+  // 19A St East framing Nawaes Market, RTA bus shelter & sandy plaza, VIVA Supermarket, Al Madeena & Eye 2 Eye
+  street19a_viva_madeena_row: {
+    position: { x: -178, y: 8.5, z: 545 },
+    target: { x: -133, y: 15, z: 492 },
+  },
+  // 19A St East looking NW from Zulekha Hospital corner across Dodo Pizza Tower, Sandy Spine, Belvedere & Mauve Tower
+  street19a_dodo_zulekha_row: {
+    position: { x: -176, y: 8.5, z: 702 },
+    target: { x: -128, y: 18, z: 636 },
   },
   // West side of 19A St framing Ahmed Farooq (27 St), Building 24, Building 26 & Nahda Oasis 2 (SK)
   street19a_west_24_sk: {
@@ -158,7 +188,7 @@ export const OSM_BUILDING_PLOT_OVERRIDES: Readonly<Record<string, OsmBuildingPlo
   // Bounded by Street 33 (118346169), Street 24 (118346170), Street 35 (118346174), Street 26 (118142811).
   al_nahda_community_park: { x: 52.0, z: 8.0, rotationY: 0 },
   al_nahda_mosque_canopy: { x: 42.0, z: 88.0, rotationY: 0.03 },
-  palm_valley_pavilion: { x: 9.0, z: 88.0, rotationY: -1.54 },
+  palm_valley_pavilion: { x: 12.5, z: 99.5, rotationY: 0.03 },
 
   // ==================== SE AMMAN SERVICE RD SKYLINE (WEST OF WAY 118142826) ====================
   // Bounded east by Amman Service Rd (118142826) and west by 28 St Loop (1090199906) / 32 St (118142814).

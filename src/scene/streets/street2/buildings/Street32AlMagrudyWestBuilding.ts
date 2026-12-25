@@ -124,6 +124,28 @@ export class Street32AlMagrudyWestBuilding extends BaseBuilding {
       }
     }
 
+    // 5. Rear (-Z, North sandy-lot) elevation: terracotta arched podium, 8 upper cream floors with
+    // paired recessed dark windows, crisp horizontal stone bands, and white rear compound wall
+    const backZ = -(hd - 0.9);
+    this.addPlane(ctx, group, w - 0.8, podH - 0.4, archBayMat, 0, podH * 0.5, -(hd + 0.06), Math.PI);
+    for (let fl = 0; fl < 8; fl++) {
+      const fy = podH + 1.8 + fl * 3.25;
+      this.addBox(ctx, group, w - 0.3, 0.24, 0.36, m.alNoorWhiteCladding, 0, fy - 1.35, backZ - 0.12, false);
+      for (const wx of [-5.8, -2.0, 2.0, 5.8]) {
+        this.addBox(ctx, group, 2.05, 1.75, 0.26, m.alGurgWindowBrown, wx, fy, backZ - 0.08, false);
+      }
+      if (fl < 7) {
+        for (const bx of [-5.6, 5.6]) {
+          this.addBox(ctx, group, 3.6, 0.24, 1.15, m.alNoorWhiteCladding, bx, fy - 0.9, backZ - 0.45);
+          this.addBox(ctx, group, 3.6, 0.85, 0.1, m.alNoorWhiteCladding, bx, fy - 0.38, backZ - 0.98, false);
+        }
+      }
+    }
+    this.addBox(ctx, group, w * 0.52, 1.6, 1.2, m.damasIvoryStucco, 0, totalH + 1.0, backZ - 0.1);
+    const rearWallZ = -(hd + 0.35);
+    this.addBox(ctx, group, w + 2.4, 2.25, 0.28, m.alNoorWhiteCladding, 0, 1.125, rearWallZ);
+    this.addBox(ctx, group, w + 2.6, 0.16, 0.38, m.damasIvoryStucco, 0, 2.32, rearWallZ, false);
+
     // Iconic horizontal timber-slat terrace pergolas at podium roof, mid-height, and top floor (Photo 2!)
     for (const py of [podH + 3.4, podH + 13.2, totalH - 0.5]) {
       this.addBox(ctx, group, w * 0.68, 0.24, 1.6, m.palmTeakWood, 0, py, hd - 0.1, false);

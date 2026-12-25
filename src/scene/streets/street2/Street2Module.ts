@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { BaseStreetModule } from '../../core/BaseStreetModule';
 import type { BaseBuilding } from '../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../core/SceneBuildContext';
@@ -59,6 +60,13 @@ import { CityExchangeRapidTowerBuilding } from './buildings/CityExchangeRapidTow
 import { DayToDayTowerBuilding } from './buildings/DayToDayTowerBuilding';
 import { AmmanSouthArchedResidenceBuilding } from './buildings/AmmanSouthArchedResidenceBuilding';
 import { Building140AlWakriTowerBuilding } from './buildings/Building140AlWakriTowerBuilding';
+import { Street28ArtVTowerBuilding } from './buildings/Street28ArtVTowerBuilding';
+import { Street28Bldg20TealSpineBuilding } from './buildings/Street28Bldg20TealSpineBuilding';
+import { Street28CaramelPodiumTowerBuilding } from './buildings/Street28CaramelPodiumTowerBuilding';
+import { Street28SaeedTowerBuilding } from './buildings/Street28SaeedTowerBuilding';
+import { Street28BaitAseelBuilding } from './buildings/Street28BaitAseelBuilding';
+import { Street28RaznHouseBuilding } from './buildings/Street28RaznHouseBuilding';
+import { Street28CreamSteppedTowerBuilding } from './buildings/Street28CreamSteppedTowerBuilding';
 
 export class Street2Module extends BaseStreetModule {
   readonly id: StreetGroupId = 'street2';
@@ -99,6 +107,39 @@ export class Street2Module extends BaseStreetModule {
     new AlNahdaMosqueCanopyBuilding(),
     new Street35CornerTowerBuilding(),
     new Hassani4Building(),
+    new Street28ArtVTowerBuilding(),
+    new Street28Bldg20TealSpineBuilding(),
+    new Street28CaramelPodiumTowerBuilding(),
+    new Street28SaeedTowerBuilding(),
+    new Street28BaitAseelBuilding(),
+    new Street28RaznHouseBuilding(),
+    new Street28CreamSteppedTowerBuilding({
+      id: 'street28_cream_stepped_9',
+      plaqueNumber: '9',
+      name: '28 Street Cream Stepped Residence #9',
+      x: -66.45,
+      z: 202.72,
+      width: 14.8,
+      depth: 36.4,
+    }),
+    new Street28CreamSteppedTowerBuilding({
+      id: 'street28_cream_stepped_7',
+      plaqueNumber: '7',
+      name: '28 Street Cream Stepped Residence #7',
+      x: -95.81,
+      z: 203.7,
+      width: 14.6,
+      depth: 36.8,
+    }),
+    new Street28CreamSteppedTowerBuilding({
+      id: 'street28_cream_stepped_5',
+      plaqueNumber: '5',
+      name: '28 Street Cream Stepped Residence #5',
+      x: -124.28,
+      z: 204.21,
+      width: 16.0,
+      depth: 37.6,
+    }),
     new NeighborhoodFillerBlocksAsset(),
   ];
 
@@ -257,6 +298,46 @@ export class Street2Module extends BaseStreetModule {
         'Full 32 Street north corridor showcasing Al Magrudy Residence, #35 (terracotta fin), #33 (silver curved ACP), Mirage Tower (circular oculus), #29 (twin blue-glass columns), Danat Al Nahda (#27), and the 4-story curved-fin corner building (#24 at 43 St).',
       position: { x: 358.0, y: 14.0, z: 408.0 },
       target: { x: 318.0, y: 18.0, z: 356.0 },
+    },
+    {
+      id: 'street32_sandy_lot_backs',
+      street: 'street2',
+      label: 'Sandy Lot View (Mirage · #35 · #33 · #29 · Danat Rear)',
+      shortLabel: 'Mirage Back',
+      description:
+        'Open sandy lot panorama looking across the photo-matched rear elevations of #35 (terracotta glass wave), #33 (white/navy ribbons), Mirage Tower, #29 (arched sapphire spine & tall penthouse), and Danat Al Nahda (blush-peach & navy T-band).',
+      position: { x: 286.0, y: 10.0, z: 248.0 },
+      target: { x: 294.0, y: 18.0, z: 354.0 },
+    },
+    {
+      id: 'street2_twins_shadab_back',
+      street: 'street2',
+      label: 'Twin Towers & Shadab Back (Loop Road View)',
+      shortLabel: 'Twins Back',
+      description:
+        'West loop-road & sandy-lot view facing the photo-matched rear elevations of Shadab Tower (curved cream balconies, arched crown & white compound wall) and Ahli House C Twin Towers (rounded white balconies, TO LET banner & rear podium).',
+      position: { x: 266.0, y: 11.0, z: 224.0 },
+      target: { x: 368.0, y: 20.0, z: 196.0 },
+    },
+    {
+      id: 'street28_artv_caramel',
+      street: 'street2',
+      label: '28 St East (ART V · #20 Teal Spine · Al Abbar Podium)',
+      shortLabel: '28 St East',
+      description:
+        'Opposite Mirage Tower along 28 Street showing ART V (#22 curved limestone & sky-blue glass corner + School Zone 40), Building #20 (teal glass spine & rounded pill balconies), and the Al Abbar Sandstone & Caramel-Terracotta Podium Tower.',
+      position: { x: 288.0, y: 14.0, z: 236.0 },
+      target: { x: 205.0, y: 17.0, z: 196.0 },
+    },
+    {
+      id: 'street28_saeed_razn',
+      street: 'street2',
+      label: '28 St West (Saeed Tower · Bait Aseel · Razn House · #9/#7/#5)',
+      shortLabel: '28 St West',
+      description:
+        'Looking west along 28 Street past Saeed Tower (arched grey stone podium & gold signage), Bait Aseel (white sculptural C-frames), Razn House (coral balconies & charcoal curtain wall), and the Butter-Cream Stepped-Lobby Triplet (#9, #7, #5) toward Al Manara Residence at 19A St.',
+      position: { x: 88.0, y: 14.0, z: 235.0 },
+      target: { x: -8.0, y: 16.0, z: 202.0 },
     },
     {
       id: 'al_nahda_map',
@@ -534,6 +615,77 @@ export class Street2Module extends BaseStreetModule {
       lamp.position.set(lx, 0.16, lz);
       lamp.rotation.y = Math.atan2(rx, rz) - Math.PI / 2;
       layers.props.add(lamp);
+    }
+
+    // 6. Real 1:1 OSM 28 Street (way 118142836) streetlamps & open sandy parking lot rear compound wall (00-50-04 & 00-50-09!)
+    const s28Pts = getOsmWayWorldPoints(118142836, false);
+    if (s28Pts.length >= 2) {
+      [0.08, 0.2, 0.34, 0.48, 0.62, 0.76, 0.9].forEach((t, idx) => {
+        const p = samplePolyline(s28Pts, t);
+        const rx = -p.tangentZ;
+        const rz = p.tangentX;
+        const lx = p.x + rx * 6.2;
+        const lz = p.z + rz * 6.2;
+        if (!isClearOfAllOsmRoads(lx, lz, 0.45)) return;
+        const lamp = ctx.furniture.createDubaiStreetlamp();
+        lamp.name = `dubai_streetlamp_s28_${idx + 1}`;
+        lamp.position.set(lx, 0.16, lz);
+        lamp.rotation.y = Math.atan2(-rx, -rz) - Math.PI / 2;
+        layers.props.add(lamp);
+      });
+
+      // Open sandy parking gap between Al Abbar Caramel-Podium (west edge x=138) and Saeed Tower (east edge x=69.4):
+      // compacted sandy lot pad, low cream rear compound wall, OSM Way 1126627278 white substation kiosk, RTA post & parked cars
+      const gapWallGeo = ctx.geometries.box(64.0, 2.2, 0.45);
+      const gapWall = new THREE.Mesh(gapWallGeo, ctx.materials.damasIvoryStucco);
+      gapWall.position.set(103.5, 1.1, 179.0);
+      gapWall.rotation.y = 0.0377;
+      gapWall.castShadow = true;
+      gapWall.receiveShadow = true;
+      layers.props.add(gapWall);
+
+      const gapSandGeo = ctx.geometries.box(64.0, 0.06, 36.0);
+      const gapSand = new THREE.Mesh(gapSandGeo, ctx.materials.gravelYard);
+      gapSand.position.set(103.5, 0.04, 198.0);
+      gapSand.rotation.y = 0.0377;
+      gapSand.receiveShadow = true;
+      layers.props.add(gapSand);
+
+      // Low white utility substation kiosk (exact OSM Way 1126627278 at x=120.85, z=206.65)
+      const kioskGeo = ctx.geometries.box(10.6, 2.9, 3.2);
+      const kiosk = new THREE.Mesh(kioskGeo, ctx.materials.alNoorWhiteCladding);
+      kiosk.position.set(120.85, 1.45, 206.65);
+      kiosk.rotation.y = 0.0377;
+      kiosk.castShadow = true;
+      kiosk.receiveShadow = true;
+      layers.props.add(kiosk);
+
+      const kioskCapGeo = ctx.geometries.box(10.9, 0.22, 3.5);
+      const kioskCap = new THREE.Mesh(kioskCapGeo, ctx.materials.trioAluminum);
+      kioskCap.position.set(120.85, 3.0, 206.65);
+      kioskCap.rotation.y = 0.0377;
+      layers.props.add(kioskCap);
+
+      const kioskDoorGeo = ctx.geometries.box(1.8, 2.2, 0.08);
+      const kioskDoor = new THREE.Mesh(kioskDoorGeo, ctx.materials.darkSteel);
+      kioskDoor.position.set(119.5, 1.15, 208.28);
+      kioskDoor.rotation.y = 0.0377;
+      layers.props.add(kioskDoor);
+
+      const gapRta = ctx.furniture.createRtaParkingPost();
+      gapRta.position.set(96.0, 0.16, 215.2);
+      gapRta.rotation.y = Math.PI;
+      layers.props.add(gapRta);
+
+      const gapCar1 = ctx.vehicles.createVehicle('sedan_charcoal');
+      gapCar1.position.set(102.5, 0.04, 216.0);
+      gapCar1.rotation.y = 0.0377;
+      layers.vehicles.add(gapCar1);
+
+      const gapCar2 = ctx.vehicles.createVehicle('sedan_white');
+      gapCar2.position.set(84.5, 0.04, 216.6);
+      gapCar2.rotation.y = 0.0377 + Math.PI;
+      layers.vehicles.add(gapCar2);
     }
 
     // Paved Dubai interlocking-brick setback forecourts & parking bays around all true-meter buildings

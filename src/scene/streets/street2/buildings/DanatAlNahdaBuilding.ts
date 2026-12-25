@@ -150,50 +150,98 @@ export class DanatAlNahdaBuilding extends BaseBuilding {
     // 2. Main 12-story cream-and-peach residential tower body
     this.addBox(ctx, group, w - 0.6, towerH, d - 1.2, m.damasIvoryStucco, 0, podH + towerH * 0.5, -0.3);
 
-    // 3. Signature Salmon-Peach Framing Piers + Wide Central Blue-Green Curtain Wall on Front (+Z) & Rear (-Z)
-    for (const zSign of [1, -1] as const) {
-      const fz = zSign * (hd - 0.55);
-      for (const side of [-1, 1]) {
-        this.addBox(ctx, group, 1.35, towerH + 1.0, 1.4, m.hassaniSalmonStucco, side * (hw - 0.55), podH + towerH * 0.5 + 0.5, fz);
-      }
-      this.addBox(ctx, group, w + 0.4, 0.9, 1.85, m.hassaniSalmonStucco, 0, podH + 0.45, fz + zSign * 0.35);
+    // 3. Front (+Z, facing 32 St): Signature Salmon-Peach Framing Piers + Wide Central Blue-Green Curtain Wall
+    const frontFz = hd - 0.55;
+    for (const side of [-1, 1]) {
+      this.addBox(ctx, group, 1.35, towerH + 1.0, 1.4, m.hassaniSalmonStucco, side * (hw - 0.55), podH + towerH * 0.5 + 0.5, frontFz);
+    }
+    this.addBox(ctx, group, w + 0.4, 0.9, 1.85, m.hassaniSalmonStucco, 0, podH + 0.45, frontFz + 0.35);
 
-      this.addBox(ctx, group, 5.2, towerH + 0.4, 0.55, m.emeraldRibbonGlass, 0, podH + towerH * 0.5 + 0.2, fz + zSign * 0.12, false);
-      for (const mx of [-1.7, 0, 1.7]) {
-        this.addBox(ctx, group, 0.08, towerH + 0.4, 0.62, m.trioAluminum, mx, podH + towerH * 0.5 + 0.2, fz + zSign * 0.16, false);
-      }
+    this.addBox(ctx, group, 5.2, towerH + 0.4, 0.55, m.emeraldRibbonGlass, 0, podH + towerH * 0.5 + 0.2, frontFz + 0.12, false);
+    for (const mx of [-1.7, 0, 1.7]) {
+      this.addBox(ctx, group, 0.08, towerH + 0.4, 0.62, m.trioAluminum, mx, podH + towerH * 0.5 + 0.2, frontFz + 0.16, false);
+    }
+    for (const [barY, barW] of [
+      [podH + 5.2, 4.4],
+      [podH + 8.3, 3.5],
+      [podH + 11.4, 2.7],
+    ] as const) {
+      this.addBox(ctx, group, barW, 0.62, 0.35, m.alNoorWhiteCladding, 0, barY, frontFz + 0.32, false);
+    }
+    this.addBox(ctx, group, 6.2, 2.1, 1.0, m.hassaniSalmonStucco, 0, totalH + 1.05, frontFz);
+    this.addPlane(ctx, group, 5.6, 1.75, danatCrownSignMat, 0, totalH + 1.05, frontFz + 0.54, 0);
 
-      if (zSign === 1) {
-        for (const [barY, barW] of [
-          [podH + 5.2, 4.4],
-          [podH + 8.3, 3.5],
-          [podH + 11.4, 2.7],
-        ] as const) {
-          this.addBox(ctx, group, barW, 0.62, 0.35, m.alNoorWhiteCladding, 0, barY, fz + 0.32, false);
-        }
-      }
+    // 4. Photo-matched Rear (-Z, North sandy-lot) elevation of Danat Al Nahda (Far Right tower):
+    // Warm blush-peach / dusty-rose full-face cladding with a prominent dark navy-blue vertical
+    // central glass spine that widens near the top (floors 10–11) into a bold horizontal dark
+    // navy-blue upper tie-band spanning across both flanking bays, recessed peach balconies,
+    // twin subtle stepped roof cheeks, and crisp white rear compound wall.
+    const backFz = -(hd - 0.55);
+    // Warm blush-peach rear cladding shell covering the -Z elevation cleanly
+    this.addBox(ctx, group, w - 0.15, towerH + 1.1, 0.58, m.hassaniSalmonStucco, 0, podH + (towerH + 1.1) * 0.5, backFz - 0.18);
+    // Subtle outer blush-peach vertical corner pilasters & twin stepped top parapet cheeks
+    for (const side of [-1, 1] as const) {
+      this.addBox(ctx, group, 1.65, towerH + 1.5, 0.82, m.hassaniSalmonStucco, side * (hw - 0.72), podH + (towerH + 1.5) * 0.5, backFz - 0.24);
+      this.addBox(ctx, group, 3.4, 1.35, 0.9, m.hassaniSalmonStucco, side * 4.95, totalH + 1.35, backFz - 0.22);
+    }
+    this.addBox(ctx, group, w + 0.1, 0.55, 0.95, m.hassaniSalmonStucco, 0, totalH + 0.95, backFz - 0.24, false);
 
-      this.addBox(ctx, group, 6.2, 2.1, 1.0, m.hassaniSalmonStucco, 0, totalH + 1.05, fz);
-      if (zSign === 1) {
-        this.addPlane(ctx, group, 5.6, 1.75, danatCrownSignMat, 0, totalH + 1.05, fz + 0.54, 0);
-      }
+    // Dark navy-blue central vertical glass column (floors G..11) + bold horizontal upper T-tie band!
+    const rearSpineH = towerH - 2.6;
+    this.addBox(ctx, group, 2.95, rearSpineH + 3.2, 0.42, m.trioDarkGranite, 0, 1.8 + (rearSpineH + 3.2) * 0.5, backFz - 0.36, false);
+    this.addBox(ctx, group, 2.45, rearSpineH + 2.8, 0.48, m.alNoorCobaltGlass, 0, 1.8 + (rearSpineH + 2.8) * 0.5, backFz - 0.4, false);
+    // Iconic horizontal dark navy-blue upper tie-band at top residential floors (forming the T-capital)
+    const tieBandY = totalH - 4.45;
+    this.addBox(ctx, group, w - 2.6, 2.35, 0.48, m.trioDarkGranite, 0, tieBandY, backFz - 0.38, false);
+    this.addBox(ctx, group, w - 3.1, 1.92, 0.54, m.alNoorCobaltGlass, 0, tieBandY, backFz - 0.42, false);
+    for (const mx of [-4.6, -2.3, 0, 2.3, 4.6]) {
+      this.addBox(ctx, group, 0.12, 2.15, 0.58, m.trioDarkGranite, mx, tieBandY, backFz - 0.44, false);
     }
 
-    // 4. 12 floors of recessed flanking balconies with salmon-peach slabs & blue-tinted glass railings
+    // 5. 12 floors of Front (+Z) balconies, Rear (-Z) recessed blush-peach balconies, & Side windows
     for (let fl = 0; fl < 12; fl++) {
       const fy = podH + 2.0 + fl * 3.15;
+      // Dark horizontal transom bar across Rear (-Z) central navy column
+      if (fy < tieBandY - 0.8) {
+        this.addBox(ctx, group, 3.05, 0.24, 0.56, m.trioDarkGranite, 0, fy - 1.15, backFz - 0.42, false);
+      }
       for (const side of [-1, 1]) {
+        // Front (+Z) balcony stack
         const bx = side * 4.55;
         this.addBox(ctx, group, 3.6, 0.85, 1.35, m.hassaniSalmonStucco, bx, fy - 0.45, hd - 0.45);
         this.addBox(ctx, group, 3.5, 0.62, 0.08, m.alNoorTealBalconyGlass, bx, fy + 0.24, hd + 0.18, false);
-        this.addBox(ctx, group, 3.6, 0.85, 1.35, m.hassaniSalmonStucco, bx, fy - 0.45, -(hd - 0.45));
-        this.addBox(ctx, group, 3.5, 0.62, 0.08, m.alNoorTealBalconyGlass, bx, fy + 0.24, -(hd + 0.18), false);
+
+        // Rear (-Z) recessed blush-peach balcony pocket (skip upper tie-band floor fl === 10)
+        if (fl !== 10) {
+          const rbx = side * 4.25;
+          this.addBox(ctx, group, 3.55, 1.75, 0.34, m.trioDarkGranite, rbx, fy + 0.05, backFz - 0.34, false);
+          this.addBox(ctx, group, 3.25, 1.5, 0.2, m.alGurgWindowBrown, rbx, fy + 0.08, backFz - 0.42, false);
+          this.addBox(ctx, group, 3.7, 0.62, 0.62, m.hassaniSalmonStucco, rbx, fy - 0.88, backFz - 0.48);
+          this.addBox(ctx, group, 3.55, 0.32, 0.08, m.trioDarkGranite, rbx, fy - 0.42, backFz - 0.74, false);
+        }
 
         const sx = side * (hw - 0.2);
         for (let wz = -15.5; wz <= 15.5; wz += 5.2) {
           this.addBox(ctx, group, 0.22, 1.45, 1.6, m.alGurgWindowBrown, sx, fy, wz, false);
         }
       }
+    }
+
+    // Continuous crisp white concrete rear perimeter compound wall along sandy lot + parked sedans
+    const rearWallZ = -(hd + 0.35);
+    this.addBox(ctx, group, w + 4.4, 2.25, 0.28, m.alNoorWhiteCladding, 0, 1.125, rearWallZ);
+    this.addBox(ctx, group, w + 4.6, 0.16, 0.38, m.damasIvoryStucco, 0, 2.32, rearWallZ, false);
+    for (let px = -hw - 1.4; px <= hw + 1.4; px += 3.8) {
+      this.addBox(ctx, group, 0.36, 2.48, 0.4, m.alNoorWhiteCladding, px, 1.24, rearWallZ, false);
+    }
+    for (const [cx, variant] of [
+      [-3.4, 'sedan_white'],
+      [2.6, 'sedan_silver'],
+    ] as const) {
+      const lotCar = ctx.vehicles.createVehicle(variant);
+      lotCar.position.set(cx, 0.04, rearWallZ - 2.45);
+      lotCar.rotation.y = 0;
+      group.add(lotCar);
     }
 
     for (const side of [-1, 1]) {

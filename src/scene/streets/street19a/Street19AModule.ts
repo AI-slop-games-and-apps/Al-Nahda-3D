@@ -43,6 +43,13 @@ import { ZulekhaHospitalBuilding } from './buildings/ZulekhaHospitalBuilding';
 import { ZulekhaMosqueBuilding } from './buildings/ZulekhaMosqueBuilding';
 import { EnocPetrolStation204Building } from './buildings/EnocPetrolStation204Building';
 import { SheffieldPrivateSchoolBuilding } from './buildings/SheffieldPrivateSchoolBuilding';
+import { VivaPlazaResidenceBuilding } from './buildings/VivaPlazaResidenceBuilding';
+import { AlMadeenaSupermarketTowerBuilding } from './buildings/AlMadeenaSupermarketTowerBuilding';
+import { Eye2EyeLadiesSalonTowerBuilding } from './buildings/Eye2EyeLadiesSalonTowerBuilding';
+import { MauveFrameAtriumTowerBuilding } from './buildings/MauveFrameAtriumTowerBuilding';
+import { WhiteBelvedereCurvedTowerBuilding } from './buildings/WhiteBelvedereCurvedTowerBuilding';
+import { SandyBlueSpineTowerBuilding } from './buildings/SandyBlueSpineTowerBuilding';
+import { DodoPizzaMashrabiyaTowerBuilding } from './buildings/DodoPizzaMashrabiyaTowerBuilding';
 
 function makePooledBox(
   ctx: SceneBuildContext,
@@ -138,6 +145,13 @@ export class Street19AModule extends BaseStreetModule {
     new ZulekhaMosqueBuilding(),
     new EnocPetrolStation204Building(),
     new SheffieldPrivateSchoolBuilding(),
+    new VivaPlazaResidenceBuilding(),
+    new AlMadeenaSupermarketTowerBuilding(),
+    new Eye2EyeLadiesSalonTowerBuilding(),
+    new MauveFrameAtriumTowerBuilding(),
+    new WhiteBelvedereCurvedTowerBuilding(),
+    new SandyBlueSpineTowerBuilding(),
+    new DodoPizzaMashrabiyaTowerBuilding(),
   ];
 
   readonly extraAssets: readonly StreetAssetMeta[] = [
@@ -227,6 +241,26 @@ export class Street19AModule extends BaseStreetModule {
         'Approaching the sweeping 19A St / 32 Street junction framed by the 13-story white curved-balcony Nawaes Market tower, butter-yellow neighbor, and modern blue-glass tower across 32 Street.',
       position: { x: -126.5, y: 9.2, z: 274.0 },
       target: { x: -89.0, y: 13.5, z: 274.0 },
+    },
+    {
+      id: 'street19a_viva_madeena_row',
+      street: 'street19a',
+      label: '19A St (VIVA Plaza · Al Madeena · Eye 2 Eye)',
+      shortLabel: 'VIVA / Madeena',
+      description:
+        'Looking northeast along 19A St past Nawaes Market Tower, the open sandy parking lot with dark-bronze RTA bus shelter, standalone VIVA Supermarket pavilion, setback 10-story cream sloped-gable residence, Al Madeena 24H Supermarket Tower, and Eye 2 Eye Optics / Ladies Salon Tower.',
+      position: { x: -178.0, y: 8.5, z: 545.0 },
+      target: { x: -133.0, y: 15.0, z: 492.0 },
+    },
+    {
+      id: 'street19a_dodo_zulekha_row',
+      street: 'street19a',
+      label: '19A St (Dodo Pizza · Sandy Spine · Belvedere · Mauve)',
+      shortLabel: 'Dodo / 19A Row',
+      description:
+        'Looking northwest along 19A St from the Zulekha Hospital / Pond Park corner across the 15-story Dodo Pizza & Islamic Mashrabiya podium tower, Sandy-Beige Blue-Glass Spine Tower, White Belvedere Curved-Balcony Tower, and Cream & Mauve-Frame Atrium Tower.',
+      position: { x: -176.0, y: 8.5, z: 702.0 },
+      target: { x: -128.0, y: 18.0, z: 636.0 },
     },
     {
       id: 'street19a_west_24_sk',

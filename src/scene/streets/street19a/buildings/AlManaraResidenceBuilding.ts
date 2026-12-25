@@ -198,7 +198,26 @@ export class AlManaraResidenceBuilding extends BaseBuilding {
 
     group.add(chamferGroup);
 
-    // 11 Upper Residential Floors on straight West, North, South & East faces
+    // === SOUTH (+Z, 28 ST) & EAST (+X, ALLEY) PHOTO-MATCHED ELEVATIONS (00-51-37, 00-51-47, 00-52-00, 00-52-04) ===
+    // Polished speckled terracotta-red granite ground podium with deep overhanging soffit & louvered utility door
+    this.addBox(ctx, group, w - ch + 0.4, 4.15, 0.55, mats.jabriGranite, ch / 2 - 0.2, 2.08, sz - 0.22);
+    this.addBox(ctx, group, 0.55, 4.15, d + 0.2, mats.jabriGranite, hw - 0.22, 2.08, 0);
+    // Deep recessed dark-ribbed soffit overhang & ground louvered service door on +Z (00-52-00 & 00-52-04)
+    this.addBox(ctx, group, w - ch + 1.2, 0.42, 1.35, mats.alWadiTerracottaStone, ch / 2, 4.28, sz + 0.42);
+    this.addBox(ctx, group, 2.4, 2.75, 0.22, mats.louverDoor, 2.2, 1.42, sz + 0.1, false);
+    // Low cream alley compound wall & boom barrier on +X alley toward Tower #5 (00-51-47)
+    this.addBox(ctx, group, 3.6, 2.45, 0.42, mats.p557SandBeige, hw + 1.8, 1.22, sz - 3.2);
+    this.addBox(ctx, group, 0.1, 0.1, 3.2, mats.barrierRed, hw + 1.9, 1.0, sz - 0.8, false);
+
+    // Terracotta-copper vertical ACP cladding piers framing golden-ochre inset window bays on +Z (00-52-00!)
+    for (const px of [0.6, 4.4, 8.2]) {
+      this.addBox(ctx, group, 1.55, h - 4.3, 0.65, mats.alWadiTerracottaStone, px, 4.3 + (h - 4.3) / 2, sz + 0.16);
+    }
+    for (const ox of [2.5, 6.3]) {
+      this.addBox(ctx, group, 2.35, h - 4.4, 0.26, mats.darAlSahilOchreStucco, ox, 4.3 + (h - 4.4) / 2, sz + 0.04);
+    }
+
+    // 11 Upper Residential Floors on straight West, North, South (+Z, 28 St) & East (+X, alley) faces
     for (let f = 0; f < 11; f++) {
       const y = 6.0 + f * 2.92;
 
@@ -212,11 +231,17 @@ export class AlManaraResidenceBuilding extends BaseBuilding {
       for (const wx of [-5.2, -1.6, 2.0, 5.6]) {
         this.addBox(ctx, group, 1.65, 1.48, 0.22, mats.alGurgWindowBrown, wx, y + 0.12, fz - 0.04, false);
       }
-      for (const wx of [1.4, 4.4, 7.2]) {
-        this.addBox(ctx, group, 1.6, 1.45, 0.22, mats.alGurgWindowBrown, wx, y + 0.12, sz + 0.04, false);
+      // South (+Z, 28 St) golden-ochre spandrel + bronze-tinted inset windows between terracotta ACP piers (00-52-00!)
+      for (const wx of [2.5, 6.3]) {
+        this.addBox(ctx, group, 2.1, 1.52, 0.26, mats.damasWindowGreen, wx, y + 0.14, sz + 0.18, false);
+        this.addBox(ctx, group, 2.25, 0.12, 0.34, mats.alWadiTerracottaStone, wx, y - 0.66, sz + 0.2, false);
       }
-      for (const wz of [-9.0, -3.0, 3.0, 9.0]) {
-        this.addBox(ctx, group, 0.22, 1.48, 2.1, mats.alGurgWindowBrown, hw + 0.04, y + 0.12, wz, false);
+      // East (+X, alley) stacked recessed sand-tan balconies with emerald-green glass railings (00-51-37 & 00-51-47!)
+      for (const bz of [-8.8, -2.4, 4.0, 10.2]) {
+        this.addBox(ctx, group, 0.42, 2.05, 3.4, mats.trioDarkGranite, hw - 0.02, y + 0.04, bz, false);
+        this.addBox(ctx, group, 0.22, 1.68, 2.9, mats.damasWindowGreen, hw + 0.08, y + 0.12, bz, false);
+        this.addBox(ctx, group, 0.96, 0.32, 3.6, mats.p557SandBeige, hw + 0.38, y - 1.02, bz);
+        this.addBox(ctx, group, 0.1, 0.74, 3.5, mats.emeraldBalconyGlass, hw + 0.82, y - 0.48, bz, false);
       }
     }
   }

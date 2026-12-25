@@ -110,21 +110,19 @@ export class Street32Building29 extends BaseBuilding {
       this.addBox(ctx, group, 3.6, 1.2, 1.4, m.alNoorWhiteCladding, side * 4.8, totalH + 1.4, hd - 0.8);
     }
 
-    // 4. Twin full-height vertical blue-green reflective glass columns on Front (+Z) & Rear (-Z)
-    for (const zSign of [1, -1] as const) {
-      const fz = zSign * (hd - 0.72);
-      for (const side of [-1, 1]) {
-        const gx = side * 4.85;
-        this.addBox(ctx, group, 2.55, towerH - 3.6, 0.38, m.emeraldRibbonGlass, gx, podH + (towerH - 3.6) * 0.5 + 0.3, fz, false);
-        this.addBox(ctx, group, 0.65, towerH + 0.8, 0.52, m.alNoorWhiteCladding, gx - 1.55, podH + towerH * 0.5 + 0.4, fz);
-        this.addBox(ctx, group, 0.65, towerH + 0.8, 0.52, m.alNoorWhiteCladding, gx + 1.55, podH + towerH * 0.5 + 0.4, fz);
-        for (let p = 0; p < 3; p++) {
-          this.addBox(ctx, group, 1.55, 0.52, 0.28, m.trioDarkGranite, gx, totalH - 2.6 + p * 0.95, fz + zSign * 0.08, false);
-        }
+    // 4. Front (+Z, facing 32 St): Twin full-height vertical blue-green reflective glass columns
+    const frontFz = hd - 0.72;
+    for (const side of [-1, 1]) {
+      const gx = side * 4.85;
+      this.addBox(ctx, group, 2.55, towerH - 3.6, 0.38, m.emeraldRibbonGlass, gx, podH + (towerH - 3.6) * 0.5 + 0.3, frontFz, false);
+      this.addBox(ctx, group, 0.65, towerH + 0.8, 0.52, m.alNoorWhiteCladding, gx - 1.55, podH + towerH * 0.5 + 0.4, frontFz);
+      this.addBox(ctx, group, 0.65, towerH + 0.8, 0.52, m.alNoorWhiteCladding, gx + 1.55, podH + towerH * 0.5 + 0.4, frontFz);
+      for (let p = 0; p < 3; p++) {
+        this.addBox(ctx, group, 1.55, 0.52, 0.28, m.trioDarkGranite, gx, totalH - 2.6 + p * 0.95, frontFz + 0.08, false);
       }
     }
 
-    // 5. Central column of alternating cantilevered cream box balconies with glass railings
+    // 5. Front (+Z) alternating cantilevered cream box balconies + East/West side windows
     for (let fl = 0; fl < 12; fl++) {
       const fy = podH + 2.0 + fl * 3.12;
       const offsetX = fl % 2 === 0 ? -0.95 : 0.95;
@@ -132,14 +130,76 @@ export class Street32Building29 extends BaseBuilding {
       this.addBox(ctx, group, 4.0, 0.52, 0.08, m.alNoorTealBalconyGlass, offsetX, fy + 0.25, hd + 0.64, false);
       this.addBox(ctx, group, 5.2, 1.85, 0.2, m.alNoorCobaltGlass, 0, fy + 0.2, hd - 0.92, false);
 
-      this.addBox(ctx, group, 5.2, 0.85, 1.35, m.damasIvoryStucco, 0, fy - 0.45, -(hd - 0.35));
-
       for (const side of [-1, 1]) {
         const sx = side * (hw - 0.18);
         for (const wz of [-15.0, -10.5, -6.0, 6.0, 10.5, 15.0]) {
           this.addBox(ctx, group, 0.22, 1.55, 1.65, m.alGurgWindowBrown, sx, fy, wz, false);
         }
       }
+    }
+
+    // 6. Photo-matched Rear (-Z, North sandy-lot) elevation of 29, 32 St (tallest of the 5 towers):
+    // Main tower rear wall plane sits at z = -0.3 - (d - 1.2)/2 = -20.70 = -(hd - 0.3).
+    // Place the central recessed sapphire-blue glass vertical spine, semicircular cream arched hood,
+    // flanking dark-blue balcony stacks, and framing piers cleanly on the exterior of z = -20.70!
+    const backFaceZ = -(hd - 0.3); // -20.70
+    const spineH = towerH - 2.2;
+
+    // Central sapphire-blue reflective glass vertical spine framed by warm tan/cream piers
+    this.addBox(ctx, group, 3.3, spineH, 0.28, m.alNoorCobaltGlass, 0, podH + spineH * 0.5, backFaceZ - 0.14, false);
+    for (const mx of [-1.08, 0, 1.08]) {
+      this.addBox(ctx, group, 0.1, spineH, 0.34, m.trioAluminum, mx, podH + spineH * 0.5, backFaceZ - 0.16, false);
+    }
+    for (const side of [-1, 1] as const) {
+      this.addBox(ctx, group, 0.92, towerH + 1.3, 0.62, m.p557SandBeige, side * 2.1, podH + (towerH + 1.3) * 0.5, backFaceZ - 0.22);
+      this.addBox(ctx, group, 1.15, towerH + 1.3, 0.62, m.damasIvoryStucco, side * (hw - 0.55), podH + (towerH + 1.3) * 0.5, backFaceZ - 0.22);
+    }
+
+    // Graceful semicircular cream arched hood crowning the central sapphire-blue glass spine
+    const archCenterY = podH + spineH - 0.15;
+    const archHoodOuter = new THREE.Mesh(ctx.geometries.cylinder(2.45, 2.45, 0.66, 20), m.damasIvoryStucco);
+    archHoodOuter.rotation.x = Math.PI / 2;
+    archHoodOuter.position.set(0, archCenterY, backFaceZ - 0.22);
+    group.add(archHoodOuter);
+
+    const archGlassTop = new THREE.Mesh(ctx.geometries.cylinder(1.65, 1.65, 0.74, 20), m.alNoorCobaltGlass);
+    archGlassTop.rotation.x = Math.PI / 2;
+    archGlassTop.position.set(0, archCenterY, backFaceZ - 0.22);
+    group.add(archGlassTop);
+
+    // 12 floors of recessed dark-blue flanking balconies + horizontal mullions on the central spine
+    for (let fl = 0; fl < 12; fl++) {
+      const fy = podH + 1.7 + fl * 3.1;
+      // Horizontal cream mullion band across central blue spine
+      if (fy < archCenterY - 0.55) {
+        this.addBox(ctx, group, 3.4, 0.28, 0.38, m.damasIvoryStucco, 0, fy - 1.15, backFaceZ - 0.18, false);
+      }
+      // Symmetrical recessed flanking dark-blue balcony columns (left & right of central spine)
+      for (const side of [-1, 1] as const) {
+        const bx = side * 4.55;
+        this.addBox(ctx, group, 3.35, 1.98, 0.24, m.trioDarkGranite, bx, fy + 0.12, backFaceZ - 0.1, false);
+        this.addBox(ctx, group, 3.0, 1.68, 0.18, m.alNoorCobaltGlass, bx, fy + 0.15, backFaceZ - 0.16, false);
+        this.addBox(ctx, group, 3.65, 0.78, 0.74, m.damasIvoryStucco, bx, fy - 0.92, backFaceZ - 0.32);
+        this.addBox(ctx, group, 3.5, 0.34, 0.08, m.alNoorCobaltGlass, bx, fy - 0.34, backFaceZ - 0.66, false);
+      }
+    }
+
+    // Tall stepped cream-and-sandstone rooftop penthouse rising prominently above neighbors (+4.4 m)
+    this.addBox(ctx, group, w - 0.15, 0.75, 0.85, m.p557SandBeige, 0, totalH + 1.48, backFaceZ - 0.22, false);
+    this.addBox(ctx, group, 9.8, 2.75, 13.0, m.damasIvoryStucco, 0, totalH + 2.55, -(hd - 6.8));
+    this.addBox(ctx, group, 5.8, 1.85, 8.2, m.p557SandBeige, 1.1, totalH + 4.7, -(hd - 6.2));
+    this.addBox(ctx, group, 10.0, 0.38, 13.2, m.alNoorWhiteCladding, 0, totalH + 3.98, -(hd - 6.8), false);
+    // Recessed dark penthouse ventilation louvers facing the sandy lot
+    for (const lx of [-2.4, 0, 2.4]) {
+      this.addBox(ctx, group, 1.4, 1.15, 0.2, m.trioDarkGranite, lx, totalH + 2.65, -(hd - 0.25), false);
+    }
+
+    // Continuous crisp white concrete rear perimeter compound wall along sandy lot
+    const rearWallZ = -(hd + 0.65);
+    this.addBox(ctx, group, w + 6.4, 2.25, 0.28, m.alNoorWhiteCladding, 0.8, 1.125, rearWallZ);
+    this.addBox(ctx, group, w + 6.6, 0.16, 0.38, m.damasIvoryStucco, 0.8, 2.32, rearWallZ, false);
+    for (let px = -hw - 1.6; px <= hw + 3.2; px += 4.2) {
+      this.addBox(ctx, group, 0.36, 2.48, 0.4, m.alNoorWhiteCladding, px, 1.24, rearWallZ, false);
     }
 
     // Tall vertical arched dark-blue glass stairwell slit on East & West side walls
@@ -150,6 +210,6 @@ export class Street32Building29 extends BaseBuilding {
       this.addBox(ctx, group, 0.42, towerH - 1.5, 0.35, m.alNoorWhiteCladding, sx, podH + (towerH - 1.5) * 0.5, 1.35);
     }
 
-    this.addBox(ctx, group, 8.0, 1.6, 15.0, m.rooftopConcrete, 0, totalH + 0.8, -2.0, false);
+    this.addBox(ctx, group, 8.0, 1.6, 15.0, m.rooftopConcrete, 0, totalH + 0.8, 4.0, false);
   }
 }

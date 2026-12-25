@@ -12,7 +12,7 @@ import {
   isPositionBlocked,
 } from '../character/CharacterController';
 
-test('StreetRegistry registers all 5 Dubai streets in display order with 106 unique assets', () => {
+test('StreetRegistry registers all 5 Dubai streets in display order with 122 unique assets', () => {
   const streets = StreetRegistry.getStreets();
   assert.deepEqual(
     streets.map((s) => s.id),
@@ -20,7 +20,23 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 106 uni
   );
 
   const assets = StreetRegistry.getAllAssets();
-  assert.equal(assets.length, 106);
+  assert.equal(assets.length, 122);
+  assert.ok(assets.some((a) => a.id === 'street28_art_v_tower'), 'ART V Residence must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_bldg_20_teal_spine'), '28 St Building 20 must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_caramel_podium_tower'), '28 St Caramel-Podium Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_saeed_tower'), 'Saeed Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_bait_aseel'), 'Bait Aseel must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_razn_house'), 'Razn House must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_cream_stepped_9'), '28 St Cream Stepped #9 must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_cream_stepped_7'), '28 St Cream Stepped #7 must be registered');
+  assert.ok(assets.some((a) => a.id === 'street28_cream_stepped_5'), '28 St Cream Stepped #5 must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_viva_plaza_residence'), 'VIVA Plaza Residence must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_al_madeena_tower'), 'Al Madeena Supermarket Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_eye2eye_salon_tower'), 'Eye 2 Eye Ladies Salon Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_mauve_frame_tower'), 'Mauve Frame Atrium Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_white_belvedere_tower'), 'White Belvedere Curved Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_sandy_blue_spine_tower'), 'Sandy Blue-Spine Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street19a_dodo_pizza_tower'), 'Dodo Pizza Mashrabiya Tower must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_mashrabiya_residence'), '19A St West Mashrabiya Residence must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_ahmed_farooq_bldg'), 'Ahmed Farooq Al Awar Building must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_nahda_oasis_2_sbk'), 'Nahda Oasis Residence 2 must be registered');

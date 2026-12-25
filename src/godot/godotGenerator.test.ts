@@ -165,7 +165,23 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 106);
+  assert.equal(STREET_ASSETS.length, 122);
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_art_v_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_bldg_20_teal_spine'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_caramel_podium_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_saeed_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_bait_aseel'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_razn_house'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_cream_stepped_9'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_cream_stepped_7'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_cream_stepped_5'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_viva_plaza_residence'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_al_madeena_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_eye2eye_salon_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_mauve_frame_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_white_belvedere_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_sandy_blue_spine_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'street19a_dodo_pizza_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'hassani_4_building'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street1'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street2'));

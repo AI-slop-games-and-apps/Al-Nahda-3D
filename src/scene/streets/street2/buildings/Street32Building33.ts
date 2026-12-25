@@ -143,7 +143,29 @@ export class Street32Building33 extends BaseBuilding {
       for (const side of [-1, 1]) {
         this.addBox(ctx, group, 0.24, 1.35, d - 6.0, m.alNoorCobaltGlass, side * (hw - 0.15), fy, -1.2, false);
       }
+
+      // Rear (-Z, facing open sandy lot — Photo C 2nd from Left!):
+      // Crisp bright-white horizontal cantilevered ribbon slabs + deep recessed dark-navy balcony bands + vertical white dividers!
+      const rearZ = -(hd - 0.2);
+      this.addBox(ctx, group, w - 0.3, 0.42, 1.45, m.alNoorWhiteCladding, 0, fy - 1.05, rearZ - 0.62, true);
+      this.addBox(ctx, group, w - 2.6, 1.05, 0.16, m.alNoorCobaltGlass, 0, fy - 0.36, rearZ - 1.24, false);
+      this.addBox(ctx, group, w - 2.4, 0.12, 0.18, m.alNoorWhiteCladding, 0, fy + 0.16, rearZ - 1.22, false);
+      // Recessed dark-blue glazed patio doors behind each horizontal ribbon
+      this.addBox(ctx, group, w - 2.8, 1.95, 0.22, m.trioDarkGranite, 0, fy + 0.18, rearZ - 0.06, false);
+      // Crisp white vertical flanking piers & twin slim center dividers
+      for (const px of [-(hw - 0.65), -2.2, 2.2, hw - 0.65]) {
+        this.addBox(ctx, group, Math.abs(px) > 4 ? 1.15 : 0.48, 3.15, 0.92, m.alNoorWhiteCladding, px, fy, rearZ - 0.48, false);
+      }
     }
+
+    // Crisp stepped white rooftop penthouse & parapet crown visible on Rear (-Z) skyline (Photo C 2nd from left!)
+    const rearZTop = -(hd - 0.6);
+    this.addBox(ctx, group, w - 0.2, 1.25, 2.4, m.alNoorWhiteCladding, 0, totalH + 0.62, rearZTop, true);
+    this.addBox(ctx, group, w * 0.64, 2.15, 8.5, m.alNoorWhiteCladding, 0, totalH + 1.85, rearZTop + 3.4, true);
+    this.addBox(ctx, group, w * 0.66, 0.24, 8.7, m.alNoorSlateBand, 0, totalH + 2.95, rearZTop + 3.4, false);
+
+    // Low white perimeter compound wall along sandy lot boundary (Photo C bottom!)
+    this.addBox(ctx, group, w + 4.4, 2.25, 0.38, m.alNoorWhiteCladding, 0, 1.125, -hd - 0.2, true);
 
     this.addBox(ctx, group, 8.2, 1.6, 16.0, m.rooftopConcrete, 0, totalH + 0.8, -4.0, false);
   }

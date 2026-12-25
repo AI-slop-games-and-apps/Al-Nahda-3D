@@ -175,6 +175,44 @@ export class Street32Building35 extends BaseBuilding {
       this.addBox(ctx, group, 0.45, towerH, 1.25, m.starResTerracotta, side * (hw - 0.2), podH + towerH * 0.5, -14.5);
     }
 
+    // =========================================================================
+    // 8. REAR (-Z, FACING OPEN SANDY LOT — PHOTO C FAR LEFT & PHOTO A FAR RIGHT!)
+    // =========================================================================
+    const rearZ = -(hd - 0.3);
+    // Warm terracotta-apricot rear cladding panel over the -Z face
+    this.addBox(ctx, group, w - 0.4, towerH, 0.45, m.hassaniSalmonStucco, 0, podH + towerH * 0.5, rearZ + 0.25, true);
+
+    // Sweeping curved/diagonal dark-teal reflective glass wave ribbon rising up the East-left side of -Z (Photo C!)
+    for (let fl = 0; fl < 12; fl++) {
+      const fy = podH + 1.8 + fl * 3.15;
+      const t = fl / 11;
+      // Graceful S-curve shifting smoothly from left-of-center at bottom to outer-left near top
+      const waveX = 1.6 + Math.sin(t * Math.PI * 0.85) * 2.55;
+      const waveW = 3.2 - t * 0.45;
+      this.addBox(ctx, group, waveW, 3.05, 0.65, m.emeraldRibbonGlass, waveX, fy, rearZ - 0.14, false);
+      // Horizontal dark teal transom mullion
+      this.addBox(ctx, group, waveW + 0.12, 0.16, 0.72, m.darkSteel, waveX, fy - 1.48, rearZ - 0.16, false);
+      // Thick sweeping terracotta-apricot outer arch fin hugging the curved glass wave!
+      this.addBox(ctx, group, 1.15, 3.35, 1.15, m.starResTerracotta, waveX + waveW * 0.5 + 0.52, fy + 0.1, rearZ - 0.35, true);
+
+      // Right-hand (-X when viewing from North!) stacked recessed sandstone-tan balconies & dark windows
+      this.addBox(ctx, group, 5.2, 0.34, 1.35, m.p557SandBeige, -3.6, fy - 0.92, rearZ - 0.58, true);
+      this.addBox(ctx, group, 5.0, 0.82, 0.16, m.hassaniSalmonStucco, -3.6, fy - 0.35, rearZ - 1.18, false);
+      this.addBox(ctx, group, 4.2, 1.75, 0.22, m.alNoorCobaltGlass, -3.6, fy + 0.2, rearZ - 0.04, false);
+      // Outer right-hand vertical framing pier
+      this.addBox(ctx, group, 1.1, 3.2, 0.95, m.starResTerracotta, -(hw - 0.5), fy, rearZ - 0.32, false);
+    }
+
+    // Iconic angled canted terracotta roof crest peaking above the sweeping wave glass (Photo C far left!)
+    const crestBeam = new THREE.Mesh(ctx.geometries.box(w + 0.8, 1.35, 1.65), m.starResTerracotta);
+    crestBeam.position.set(0.4, totalH + 1.05, rearZ - 0.35);
+    crestBeam.rotation.z = 0.14;
+    crestBeam.castShadow = true;
+    group.add(crestBeam);
+
+    // Low crisp white perimeter compound wall along sandy lot boundary (Photo C bottom!)
+    this.addBox(ctx, group, w + 4.2, 2.25, 0.38, m.alNoorWhiteCladding, 0, 1.125, -hd - 0.2, true);
+
     this.addBox(ctx, group, 9.5, 1.6, 14.0, m.rooftopConcrete, 0, totalH + 0.8, -3.0, false);
   }
 }

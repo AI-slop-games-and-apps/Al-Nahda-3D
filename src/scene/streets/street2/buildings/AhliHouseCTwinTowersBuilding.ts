@@ -457,8 +457,19 @@ export class AhliHouseCTwinTowersBuilding extends BaseBuilding {
 
     // 2. Shared Ground-Floor Retail Podium spanning BOTH Way 377464200 & Way 377464182 + the 15.4 m SAVA Canyon Bridge!
     this.addBox(ctx, group, spec.depthX, podH, spec.widthZ, mats.darkSteel, 0, podH * 0.5, 0);
-    // Warm sandstone rear podium face along west parking lot (Capture14!)
-    this.addBox(ctx, group, 8.0, podH - 0.3, spec.widthZ - 0.2, mats.p557SandBeige, -(hx - 4.0), (podH - 0.3) * 0.5, 0);
+    // Warm sandstone-terracotta rear podium stone blocks & open undercroft driveway bays along West (-X) loop road (Photos A & B!)
+    this.addBox(ctx, group, 8.6, podH - 0.25, spec.widthZ - 0.1, mats.p557SandBeige, -(hx - 4.3), (podH - 0.25) * 0.5, 0);
+    // Dark recessed undercroft parking driveway openings beneath North Twin (-Z) & South Twin (+Z) rear piers (Photo B!)
+    this.addBox(ctx, group, 2.2, 3.7, 9.2, mats.trioDarkGranite, -hx + 0.85, 1.85, -18.5, false);
+    this.addBox(ctx, group, 1.4, 3.85, 1.1, whiteCladdingMat, -hx + 0.55, 1.925, -26.2, true);
+    this.addBox(ctx, group, 1.4, 3.85, 1.1, whiteCladdingMat, -hx + 0.55, 1.925, -13.2, true);
+    this.addBox(ctx, group, 2.2, 3.7, 7.6, mats.trioDarkGranite, -hx + 0.85, 1.85, 18.2, false);
+    // Warm blush-sandstone stone plinth wrap on South Twin rear corner (Photo A foreground!)
+    this.addBox(ctx, group, 9.4, podH - 0.2, 21.8, mats.apricotPeachStucco, -(hx - 4.6), (podH - 0.2) * 0.5, 18.3, true);
+    // Corner tree at NW rear edge beside Shadab's white perimeter wall (Photo B!)
+    const rearPalm = ctx.furniture.createParkTree(1.05);
+    rearPalm.position.set(-hx - 1.2, 0.08, -spec.widthZ * 0.5 + 1.4);
+    group.add(rearPalm);
     // Raised podium roof parapet cornice over the 15.4 m SAVA courtyard bridge
     this.addBox(ctx, group, spec.depthX + 0.5, 0.55, spec.widthZ + 0.4, whiteCladdingMat, 0, podH + 0.2, 0, false);
 
@@ -535,16 +546,44 @@ export class AhliHouseCTwinTowersBuilding extends BaseBuilding {
           rib.rotation.x = -Math.sin(a) * 0.48;
         }
 
+        // Shared curved rear balcony pod geometries matching Photos A & B (rounded cantilevered white slabs & blue balustrades!)
+        const rearPodSlabGeo = ctx.geometries.trackUnique(
+          new THREE.CylinderGeometry(3.55, 3.55, 0.34, 16, 1, false, Math.PI, Math.PI),
+        );
+        rearPodSlabGeo.scale(0.54, 1, 1);
+        const rearPodGlassGeo = ctx.geometries.trackUnique(
+          new THREE.CylinderGeometry(3.48, 3.48, 0.96, 16, 1, true, Math.PI, Math.PI),
+        );
+        rearPodGlassGeo.scale(0.54, 1, 1);
+        const rearPodRailGeo = ctx.geometries.trackUnique(
+          new THREE.CylinderGeometry(3.56, 3.56, 0.12, 16, 1, true, Math.PI, Math.PI),
+        );
+        rearPodRailGeo.scale(0.54, 1, 1);
+
         // C. Wide 7.8 m Central Recessed Balcony Column (10 lower floors + 2-story sloped blue-glass penthouse!)
         for (let fl = 0; fl < spec.floors; fl++) {
           const ySlab = podH + fl * fH;
           const yMid = ySlab + fH * 0.55;
 
           if (fl < spec.floors - 2) {
-            // Balcony floor slab + royal-blue reflective glass balustrade + slim white center divider
-            this.addBox(ctx, twinGroup, 1.35, 0.24, 7.6, whiteCladdingMat, xSign * (hx - 0.1), ySlab + 0.12, balcZ, false);
-            this.addBox(ctx, twinGroup, 0.16, 1.05, 7.45, blueBalconyRailMat, xSign * (hx + 0.5), ySlab + 0.65, balcZ, false);
-            this.addBox(ctx, twinGroup, 0.65, fH, 0.55, whiteCladdingMat, xSign * (hx - 0.15), yMid, balcZ, false);
+            if (xSign < 0) {
+              // Rear (-X, Photos A & B): iconic rounded projecting white balcony pods with cobalt-blue curved glass railings!
+              const slab = new THREE.Mesh(rearPodSlabGeo, whiteCladdingMat);
+              slab.position.set(-hx + 0.3, ySlab + 0.14, balcZ);
+              slab.castShadow = true;
+              twinGroup.add(slab);
+              const glass = new THREE.Mesh(rearPodGlassGeo, blueBalconyRailMat);
+              glass.position.set(-hx + 0.3, ySlab + 0.68, balcZ);
+              twinGroup.add(glass);
+              const rail = new THREE.Mesh(rearPodRailGeo, whiteCladdingMat);
+              rail.position.set(-hx + 0.3, ySlab + 1.18, balcZ);
+              twinGroup.add(rail);
+            } else {
+              // Front (+X, Amman St): rectangular balcony slab + royal-blue reflective glass balustrade + center divider
+              this.addBox(ctx, twinGroup, 1.35, 0.24, 7.6, whiteCladdingMat, xSign * (hx - 0.1), ySlab + 0.12, balcZ, false);
+              this.addBox(ctx, twinGroup, 0.16, 1.05, 7.45, blueBalconyRailMat, xSign * (hx + 0.5), ySlab + 0.65, balcZ, false);
+              this.addBox(ctx, twinGroup, 0.65, fH, 0.55, whiteCladdingMat, xSign * (hx - 0.15), yMid, balcZ, false);
+            }
             const isLit = (fl * 7 + (sideSign > 0 ? 2 : 0) + (xSign > 0 ? 0 : 1)) % 3 !== 0;
             this.addPlane(ctx, twinGroup, 3.1, 2.15, isLit ? blueWinLitMat : blueWinDarkMat, xSign * (hx - 0.38), yMid, balcZ - 1.9, rotY);
             this.addPlane(ctx, twinGroup, 3.1, 2.15, !isLit ? blueWinLitMat : blueWinDarkMat, xSign * (hx - 0.38), yMid, balcZ + 1.9, rotY);
@@ -563,15 +602,31 @@ export class AhliHouseCTwinTowersBuilding extends BaseBuilding {
         slopeBeam.rotation.x = innerSign * -0.22;
         twinGroup.add(slopeBeam);
 
-        // E. TO-LET banner on North Twin Amman St lower outer pier (visible in user's photo!)
-        if (xSign > 0 && sideSign < 0) {
-          this.addPlane(ctx, twinGroup, 3.4, 5.2, toLetBannerMat, hx - 0.34, podH + 4.8, outerWinZ, rotY);
+        // E. TO-LET 050 400 3131 banner on North Twin outer white pier (BOTH Amman St +X front AND Rear -X facing sandy lot, Photos A & B!)
+        if (sideSign < 0) {
+          this.addPlane(ctx, twinGroup, 3.5, 5.4, toLetBannerMat, xSign * (hx - 0.34), podH + 5.1, outerWinZ, rotY);
         }
       }
 
-      // F. Long 51.6 m Outer & Inner-Canyon Side Walls: 11-Column Neat White-and-Blue Window Grid
+      // F. Long 51.6 m Outer & Inner-Canyon Side Walls:
+      //    Outer flanks are warm beige/sandstone stucco contrasting cleanly against the crisp white ends (Photos A & B!)
       for (const wallSide of [-1, 1] as const) {
-        const sideZ = wallSide * (spec.twinWidthZ * 0.5 + 0.04);
+        const isOuterFlank = wallSide === sideSign;
+        if (isOuterFlank) {
+          this.addBox(
+            ctx,
+            twinGroup,
+            spec.depthX - 1.2,
+            towerH - 0.2,
+            0.22,
+            mats.p557SandBeige,
+            0,
+            podH + towerH * 0.5,
+            wallSide * (spec.twinWidthZ * 0.5 - 0.04),
+            false,
+          );
+        }
+        const sideZ = wallSide * (spec.twinWidthZ * 0.5 + 0.1);
         const sideRotY = wallSide > 0 ? 0 : Math.PI;
         for (let fl = 0; fl < spec.floors; fl++) {
           const yMid = podH + fl * fH + fH * 0.55;

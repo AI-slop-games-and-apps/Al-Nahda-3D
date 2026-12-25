@@ -209,34 +209,68 @@ export class ShadabTowerBuilding extends BaseBuilding {
     this.addBox(ctx, group, spec.depthX + 0.5, 0.48, spec.widthZ + 0.4, mats.damasIvoryStucco, 0, podH + 0.16, 0, false);
     this.addBox(ctx, group, spec.depthX - 0.8, towerH, spec.widthZ - 0.4, beigeStuccoMat, 0, podH + towerH * 0.5, 0);
 
-    // 3. Signature Bowed Central Balcony Column + Twin Full-Height Emerald-Green Curtain-Wall Columns on BOTH Front (+X) & Rear (-X) (Capture14 & Capture15!)
+    // 3. Signature Bowed Central Balcony Column + Twin Full-Height Emerald-Green Curtain-Wall Columns on BOTH Front (+X) & Rear (-X) (Photo B & Capture14/15!)
+    const bowR = 4.2;
     for (const xSign of [1, -1] as const) {
       const faceX = xSign * (hx - 0.4);
+      const startTheta = xSign > 0 ? 0 : Math.PI;
+
+      const bowSlabGeo = ctx.geometries.trackUnique(
+        new THREE.CylinderGeometry(bowR, bowR, 0.34, 18, 1, false, startTheta, Math.PI),
+      );
+      bowSlabGeo.scale(0.42, 1, 1);
+      const bowWallGeo = ctx.geometries.trackUnique(
+        new THREE.CylinderGeometry(bowR - 0.06, bowR - 0.06, 0.84, 18, 1, true, startTheta, Math.PI),
+      );
+      bowWallGeo.scale(0.42, 1, 1);
+      const bowRailGeo = ctx.geometries.trackUnique(
+        new THREE.CylinderGeometry(bowR + 0.04, bowR + 0.04, 0.14, 18, 1, true, startTheta, Math.PI),
+      );
+      bowRailGeo.scale(0.42, 1, 1);
 
       // Twin full-height emerald-green reflective glass curtain-wall columns flanking the bowed center bay
-      for (const gz of [-5.8, 5.8]) {
+      for (const gz of [-6.0, 6.0]) {
         this.addBox(ctx, group, 0.65, towerH + 0.4, 3.6, emeraldGlassMat, faceX + xSign * 0.15, podH + towerH * 0.5 + 0.2, gz);
       }
 
-      // Bowed central beige balcony stack (11 floors) with true circular-arc front projection
+      // Bowed central cream-ivory balcony stack (11 floors) with true smooth circular-arc front projection (Photo B!)
       for (let fl = 0; fl < spec.floors; fl++) {
         const ySlab = podH + fl * fH;
         const yMid = ySlab + fH * 0.55;
-        // Curved/bowed central balcony floor + solid warm-beige parapet + recessed dark glazing
-        this.addBox(ctx, group, 1.35, 0.28, 7.6, mats.damasIvoryStucco, faceX + xSign * 0.62, ySlab + 0.14, 0, false);
-        this.addBox(ctx, group, 0.35, 1.08, 7.2, beigeStuccoMat, faceX + xSign * 1.15, ySlab + 0.68, 0, false);
-        this.addBox(ctx, group, 0.35, 1.08, 4.4, beigeStuccoMat, faceX + xSign * 1.42, ySlab + 0.68, 0, false);
-        this.addBox(ctx, group, 0.22, 1.95, 6.2, mats.alGurgWindowBrown, faceX + xSign * 0.04, yMid, 0, false);
+        const slab = new THREE.Mesh(bowSlabGeo, mats.damasIvoryStucco);
+        slab.position.set(faceX + xSign * 0.05, ySlab + 0.16, 0);
+        slab.castShadow = true;
+        group.add(slab);
+        const wall = new THREE.Mesh(bowWallGeo, beigeStuccoMat);
+        wall.position.set(faceX + xSign * 0.05, ySlab + 0.66, 0);
+        group.add(wall);
+        const rail = new THREE.Mesh(bowRailGeo, mats.darkSteel);
+        rail.position.set(faceX + xSign * 0.05, ySlab + 1.12, 0);
+        group.add(rail);
+        this.addBox(ctx, group, 0.22, 1.95, 6.4, mats.damasWindowGreen, faceX + xSign * 0.04, yMid, 0, false);
 
-        // Outer left & right corner pier windows (Capture15!)
-        for (const wz of [-8.8, 8.8]) {
-          this.addBox(ctx, group, 0.24, 1.75, 1.85, mats.alGurgWindowBrown, faceX + xSign * 0.04, yMid, wz, false);
+        // Outer left & right corner pier windows (Photo B & Capture15!)
+        for (const wz of [-9.1, 9.1]) {
+          this.addBox(ctx, group, 0.24, 1.85, 1.85, mats.damasWindowGreen, faceX + xSign * 0.04, yMid, wz, false);
         }
       }
 
-      // Sculpted curved/stepped cream crown parapet over the central bay & corner cornice
-      this.addBox(ctx, group, 1.6, 2.2, 8.6, mats.damasIvoryStucco, faceX + xSign * 0.35, topY + 1.1, 0);
-      this.addBox(ctx, group, 1.2, 1.15, 5.4, beigeStuccoMat, faceX + xSign * 0.45, topY + 2.75, 0);
+      // Sculpted smooth arched cream crown parapet over the bowed central bay (Photo B top!)
+      const crownArcGeo = ctx.geometries.trackUnique(
+        new THREE.CylinderGeometry(bowR + 0.1, bowR + 0.1, 1.95, 18, 1, false, startTheta, Math.PI),
+      );
+      crownArcGeo.scale(0.42, 1, 1);
+      const crownArc = new THREE.Mesh(crownArcGeo, mats.damasIvoryStucco);
+      crownArc.position.set(faceX + xSign * 0.05, topY + 1.0, 0);
+      crownArc.castShadow = true;
+      group.add(crownArc);
+      this.addBox(ctx, group, 1.35, 1.05, 6.2, beigeStuccoMat, faceX + xSign * 0.42, topY + 2.4, 0);
+    }
+
+    // Continuous white perimeter compound wall with rhythmic vertical posts along Rear (-X) parking lot edge (Photo B bottom!)
+    this.addBox(ctx, group, 0.42, 2.35, spec.widthZ + 2.4, mats.alNoorWhiteCladding, -(hx + 0.22), 1.175, 0, true);
+    for (let pz = -spec.widthZ * 0.5; pz <= spec.widthZ * 0.5; pz += 3.8) {
+      this.addBox(ctx, group, 0.62, 2.65, 0.36, mats.damasIvoryStucco, -(hx + 0.25), 1.325, pz, false);
     }
 
     // Continuous top roofline parapet & recessed rooftop MEP penthouse
