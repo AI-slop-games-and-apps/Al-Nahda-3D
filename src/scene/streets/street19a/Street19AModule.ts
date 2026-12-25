@@ -39,6 +39,10 @@ import { AlNahdaResidencyBuilding } from './buildings/AlNahdaResidencyBuilding';
 import { ParkOneBuilding } from './buildings/ParkOneBuilding';
 import { ParkTwoBuilding } from './buildings/ParkTwoBuilding';
 import { ParkThreeBuilding } from './buildings/ParkThreeBuilding';
+import { ZulekhaHospitalBuilding } from './buildings/ZulekhaHospitalBuilding';
+import { ZulekhaMosqueBuilding } from './buildings/ZulekhaMosqueBuilding';
+import { EnocPetrolStation204Building } from './buildings/EnocPetrolStation204Building';
+import { SheffieldPrivateSchoolBuilding } from './buildings/SheffieldPrivateSchoolBuilding';
 
 function makePooledBox(
   ctx: SceneBuildContext,
@@ -130,6 +134,10 @@ export class Street19AModule extends BaseStreetModule {
     new ParkOneBuilding(),
     new ParkTwoBuilding(),
     new ParkThreeBuilding(),
+    new ZulekhaHospitalBuilding(),
+    new ZulekhaMosqueBuilding(),
+    new EnocPetrolStation204Building(),
+    new SheffieldPrivateSchoolBuilding(),
   ];
 
   readonly extraAssets: readonly StreetAssetMeta[] = [
@@ -239,6 +247,36 @@ export class Street19AModule extends BaseStreetModule {
         'South-west 19A St streetwall showcasing Bin Huraiz 3 & 2, warm sandstone Al Nahda Residency, and the three-building Park One, Park Two, and Park Three brick-and-ivory loft complex.',
       position: { x: -154.0, y: 15.0, z: 454.0 },
       target: { x: -220.0, y: 15.0, z: 456.0 },
+    },
+    {
+      id: 'street19a_pond_park',
+      street: 'street19a',
+      label: 'Al Nahda Pond Park (Lagoon & Courts)',
+      shortLabel: 'Pond Park',
+      description:
+        'Elevated view across the full 1:1 OpenStreetMap Al Nahda Pond Park showing the 53-vertex lagoon with tiered fountains, dual tartan jogging tracks, 6 rotated sports courts (soccer, tennis, basketball, volleyball), organic shaded playground, and park pavilions.',
+      position: { x: -215.0, y: 85.0, z: 540.0 },
+      target: { x: -420.0, y: 4.0, z: 710.0 },
+    },
+    {
+      id: 'street19a_zulekha_hospital',
+      street: 'street19a',
+      label: 'Zulekha Hospital, Dubai (38 St × 19A St)',
+      shortLabel: 'Zulekha Hosp',
+      description:
+        'Corner approach to Zulekha Hospital Dubai showing the G+4 pearl-silver pilaster facade, modern full-glass South Expansion Wing, 24x7 Pharmacy skybridge, Emergency bay, scalloped compound wall, and adjacent Al Nahda 2 Mosque.',
+      position: { x: -134.0, y: 18.0, z: 724.0 },
+      target: { x: -72.5, y: 11.5, z: 778.0 },
+    },
+    {
+      id: 'street19a_enoc_sheffield',
+      street: 'street19a',
+      label: '204th Rd (ENOC Petrol Station & The Sheffield Private School)',
+      shortLabel: 'ENOC / School',
+      description:
+        'View along 204th Rd showcasing ENOC Petrol Station (ZOOM, McDonald’s 24H Drive-Thru, ProWash) and the neoclassical white facade of The Sheffield Private School.',
+      position: { x: 148.0, y: 18.0, z: 878.0 },
+      target: { x: 152.0, y: 8.0, z: 782.0 },
     },
   ];
 

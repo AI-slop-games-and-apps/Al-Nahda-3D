@@ -86,6 +86,16 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: 525, y: 24, z: 255 },
     target: { x: 400, y: 20, z: 245 },
   },
+  // Amman St South (Calicut Paragon, City Exchange/SPA/Rapid 5 Tower, Day to Day Tower & South Arched Residence)
+  amman_south_paragon_daytoday: {
+    position: { x: 548, y: 18, z: 568 },
+    target: { x: 468, y: 16, z: 568 },
+  },
+  // 32 Street north frontage: Al Magrudy West -> 35 32 St -> 33 32 St -> Mirage Tower
+  street32_corridor: {
+    position: { x: 358, y: 14, z: 408 },
+    target: { x: 318, y: 18, z: 356 },
+  },
   // High-altitude district map overview showing Al Nahda 2 OSM network & Pond Park
   al_nahda_map: {
     position: { x: -45, y: 980, z: 320 },
@@ -100,6 +110,21 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
   street19a_west_huraiz_parkone: {
     position: { x: -152, y: 15, z: 454 },
     target: { x: -220, y: 15, z: 456 },
+  },
+  // Elevated view across 1:1 OSM Al Nahda Pond Park (lagoon, fountains, 6 sports courts, organic playground)
+  street19a_pond_park: {
+    position: { x: -215, y: 85, z: 540 },
+    target: { x: -420, y: 4, z: 710 },
+  },
+  // Corner approach to Zulekha Hospital Dubai (38 St × 19A St)
+  street19a_zulekha_hospital: {
+    position: { x: -134, y: 18, z: 724 },
+    target: { x: -72.5, y: 11.5, z: 778 },
+  },
+  // 204th Rd framing ENOC Petrol Station (ZOOM / McDonald's) & The Sheffield Private School
+  street19a_enoc_sheffield: {
+    position: { x: 148, y: 18, z: 878 },
+    target: { x: 152, y: 8, z: 782 },
   },
 };
 
@@ -137,9 +162,9 @@ export const OSM_BUILDING_PLOT_OVERRIDES: Readonly<Record<string, OsmBuildingPlo
 
   // ==================== SE AMMAN SERVICE RD SKYLINE (WEST OF WAY 118142826) ====================
   // Bounded east by Amman Service Rd (118142826) and west by 28 St Loop (1090199906) / 32 St (118142814).
-  al_reem_building: { x: 358.0, z: 168.0, rotationY: -1.12 },
-  shadab_bms_tower: { x: 387.0, z: 212.0, rotationY: 0.42 },
-  ahli_house_c_sava: { x: 403.0, z: 248.0, rotationY: 0.42 },
+  al_reem_building: { x: 328.0, z: 136.0, rotationY: -1.04 },
+  shadab_bms_tower: { x: 348.49, z: 169.61, rotationY: 0.58 },
+  ahli_house_c_sava: { x: 382.0, z: 222.53, rotationY: 0.531 },
   panoor_terracotta_tower: { x: 416.0, z: 282.0, rotationY: 0.40 },
   al_nahda_residence_nawaes: { x: 424.0, z: 310.0, rotationY: 0.36 },
 

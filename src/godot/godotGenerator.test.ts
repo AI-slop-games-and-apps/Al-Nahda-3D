@@ -165,7 +165,7 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 90);
+  assert.equal(STREET_ASSETS.length, 106);
   assert.ok(STREET_ASSETS.some((a) => a.id === 'hassani_4_building'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street1'));
   assert.ok(STREET_ASSETS.some((a) => a.street === 'street2'));
@@ -191,6 +191,11 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   assert.ok(STREET_ASSETS.some((a) => a.id === 'panoor_terracotta_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'al_nahda_residence_nawaes'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'aster_shoe_republic_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'amman_calicut_paragon'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'amman_city_exchange_rapid_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'amman_day_to_day_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'amman_south_arched_residence'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'amman_building_140_al_wakri'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'rta_paid_parking_plaza'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_al_wasl_p526'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street31_al_nahda_p531'));

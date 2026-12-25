@@ -23,6 +23,8 @@ export type CameraPresetId =
   | 'east_west_zone'
   | 'al_reem_parking'
   | 'amman_d97_skyline'
+  | 'amman_south_paragon_daytoday'
+  | 'street32_corridor'
   | 'al_nahda_map'
   | 'east_salma_fitgym'
   | 'kallos_carmel'
@@ -52,7 +54,10 @@ export type CameraPresetId =
   | 'street19a_redwing_yellow'
   | 'street19a_nawaes_32st'
   | 'street19a_west_24_sk'
-  | 'street19a_west_huraiz_parkone';
+  | 'street19a_west_huraiz_parkone'
+  | 'street19a_pond_park'
+  | 'street19a_zulekha_hospital'
+  | 'street19a_enoc_sheffield';
 
 export interface Vec3 {
   x: number;

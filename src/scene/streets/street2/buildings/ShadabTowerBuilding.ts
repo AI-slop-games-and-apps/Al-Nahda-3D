@@ -2,37 +2,30 @@ import * as THREE from 'three';
 import { BaseBuilding } from '../../../core/BaseBuilding';
 import type { SceneBuildContext } from '../../../core/SceneBuildContext';
 import type { BuildingCollider, StreetAssetMeta } from '../../../core/types';
-import {
-  legacyToRealAngleY,
-  legacyToRealXZ,
-  transformAssetMetaTo1to1,
-} from '../../../editor/alNahdaScaleTransform';
-
-const SHADAB_1TO1_POS = legacyToRealXZ(270.0, 122.4);
-const SHADAB_1TO1_ROT = legacyToRealAngleY(270.0, 122.4, 0.085);
 
 /**
- * Pure Node-safe placement & massing specification for BMS Connect / Shadab Tower,
- * located immediately south of Al Reem Building along the Amman St Service Road (D97).
+ * Pure Node-safe 1:1 OSM placement & massing specification for BMS Connect / Shadab Tower
+ * (Shadab Restaurant LLC · Ghazal), located immediately north of Ahli House C North Twin (Way 377464200)
+ * along Amman St Service Road (D97) — OSM Way 377464109 (51.0 m × 23.0 m).
  */
 export const SHADAB_TOWER_SPEC = {
-  position: { x: SHADAB_1TO1_POS.x, y: 0, z: SHADAB_1TO1_POS.z },
-  rotationY: SHADAB_1TO1_ROT,
-  depthX: 25.0,
-  widthZ: 14.4,
-  podiumH: 5.2,
+  position: { x: 348.49, y: 0, z: 169.61 },
+  rotationY: 0.58,
+  depthX: 51.0,
+  widthZ: 23.0,
+  podiumH: 5.4,
   floors: 11,
-  floorH: 3.15,
-  towerTopY: 5.2 + 11 * 3.15, // 39.85m
-  crownTopY: 42.6,
+  floorH: 3.22,
+  towerTopY: 5.4 + 11 * 3.22, // 40.82 m
+  crownTopY: 44.2,
 } as const;
 
 export function getShadabTowerWorldAABB(): BuildingCollider {
   const { position, rotationY, depthX, widthZ } = SHADAB_TOWER_SPEC;
   const c = Math.abs(Math.cos(rotationY));
   const s = Math.abs(Math.sin(rotationY));
-  const hx = (depthX * 0.5 + 0.8) * c + (widthZ * 0.5) * s;
-  const hz = (depthX * 0.5 + 0.8) * s + (widthZ * 0.5) * c;
+  const hx = (depthX * 0.5 + 0.6) * c + (widthZ * 0.5 + 0.4) * s;
+  const hz = (depthX * 0.5 + 0.6) * s + (widthZ * 0.5 + 0.4) * c;
   return {
     id: 'shadab_bms_tower',
     minX: position.x - hx,
@@ -42,35 +35,35 @@ export function getShadabTowerWorldAABB(): BuildingCollider {
   };
 }
 
-const SHADAB_META_1TO1 = transformAssetMetaTo1to1({
-  id: 'shadab_bms_tower',
-  name: 'BMS Connect / Shadab Tower (Shadab · Ghazal)',
-  godotSlug: 'shadab_bms_tower',
-  street: 'street2',
-  category: 'building',
-  summary:
-    '12-story warm sand-beige tower directly south of Al Reem Building on Amman St (D97), featuring a bowed central balcony bay flanked by full-height green-teal glass curtain-wall columns, side balcony stacks, and Shadab Restaurant LLC & Ghazal ground-floor shops.',
-  position: { x: 270.0, y: 0, z: 122.4 },
-  rotationY: 0.085,
-  bounds: { x: 26.5, y: 43, z: 15.0 },
-  focusCamera: { x: 318.0, y: 9.0, z: 121.0 },
-  focusTarget: { x: 272.0, y: 18.0, z: 122.4 },
-});
-
 /**
- * BMS Connect / Shadab Tower (Shadab Restaurant LLC · Ghazal)
- * 12-story warm sand-beige residential tower immediately south of Al Reem Building on Amman St (D97),
- * featuring a gently curved projecting central balcony bay framed by twin full-height green-teal
- * reflective curtain-wall glass strips, side balcony stacks, arched crown parapet, and dark-bronze retail podium.
+ * BMS Connect / Shadab Tower (Shadab Restaurant LLC · Ghazal) — Native 1:1 OSM Scale (Way 377464200).
+ *
+ * Photo-matched architecture (Capture14, Capture15, Capture16):
+ * - 12-story (G+11, ~44.2 m) warm sand-beige residential tower built natively at exact 50.4 m × 20.9 m
+ *   OSM footprint with zero non-uniform stretching
+ * - Gently bowed central beige balcony bay (true circular arc) flanked on both sides by full-height
+ *   emerald-green reflective glass curtain-wall columns with aluminum mullions
+ * - Outer beige corner piers with neat vertical punched windows & curved arched cream crown parapet
+ * - Long 50.4 m North & South side walls with rhythmic 10-column window & recessed balcony grid
+ * - Ground-floor retail podium on Amman St (+X): GHAZAL (black & gold) + SHADAB (maroon & gold)
  */
 export class ShadabTowerBuilding extends BaseBuilding {
   readonly autoCollider = false;
   readonly is1to1Native = true;
 
   readonly meta: StreetAssetMeta = {
-    ...SHADAB_META_1TO1,
+    id: 'shadab_bms_tower',
+    name: 'BMS Connect / Shadab Tower (Shadab · Ghazal)',
+    godotSlug: 'shadab_bms_tower',
+    street: 'street2',
+    category: 'building',
+    summary:
+      '1:1 OSM 12-story warm sand-beige tower on Amman St (D97) (Way 377464200, 50.4 m × 20.9 m) featuring a bowed central balcony bay flanked by full-height emerald-green glass curtain-wall columns, arched crown parapet, 10-column side elevations, and Ghazal & Shadab Restaurant ground-floor retail.',
     position: { ...SHADAB_TOWER_SPEC.position },
     rotationY: SHADAB_TOWER_SPEC.rotationY,
+    bounds: { x: SHADAB_TOWER_SPEC.depthX, y: SHADAB_TOWER_SPEC.crownTopY, z: SHADAB_TOWER_SPEC.widthZ },
+    focusCamera: { x: 408.0, y: 14.0, z: 188.0 },
+    focusTarget: { x: 348.49, y: 20.0, z: 169.61 },
   };
 
   override getColliders(): BuildingCollider[] {
@@ -80,273 +73,200 @@ export class ShadabTowerBuilding extends BaseBuilding {
   protected build(group: THREE.Group, ctx: SceneBuildContext): void {
     const mats = ctx.materials;
     const spec = SHADAB_TOWER_SPEC;
-    const hx = spec.depthX * 0.5; // 12.5
-    const hz = spec.widthZ * 0.5; // 7.2
+    const hx = spec.depthX * 0.5; // 25.2
+    const hz = spec.widthZ * 0.5; // 10.45
     const podH = spec.podiumH;
     const fH = spec.floorH;
     const topY = spec.towerTopY;
+    const towerH = topY - podH;
 
-    // 1. Building-owned procedural textures & night-glow windows
-    const beigeStuccoMat = ctx.signage.getOrCreate('shadab_beige_stucco_v1', {
+    // 1. Building-owned procedural finishes & Amman St retail signage (Capture15!)
+    const beigeStuccoMat = ctx.signage.getOrCreate('shadab_beige_stucco_v2', {
       width: 256,
       height: 256,
-      roughness: 0.82,
+      roughness: 0.8,
       metalness: 0.04,
-      repeatX: 4,
+      repeatX: 6,
       repeatY: 6,
       draw: (c, cw, ch) => {
-        c.fillStyle = '#d3c4a7';
+        c.fillStyle = '#d4c5a8';
         c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = 'rgba(120, 102, 74, 0.14)';
+        c.lineWidth = 2;
         for (let y = 0; y < ch; y += 32) {
-          c.fillStyle = y % 64 === 0 ? 'rgba(120, 102, 74, 0.09)' : 'rgba(255, 250, 236, 0.07)';
-          c.fillRect(0, y, cw, 2);
-        }
-        for (let i = 0; i < 420; i++) {
-          c.fillStyle = i % 2 === 0 ? 'rgba(255,252,240,0.06)' : 'rgba(118,100,72,0.07)';
-          c.fillRect((i * 59) % cw, (i * 43) % ch, 3, 2);
+          c.beginPath();
+          c.moveTo(0, y);
+          c.lineTo(cw, y);
+          c.stroke();
         }
       },
     });
 
-    const creamTrimMat = ctx.signage.getOrCreate('shadab_cream_trim_v1', {
-      width: 128,
-      height: 128,
-      roughness: 0.72,
-      metalness: 0.05,
-      draw: (c, cw, ch) => {
-        c.fillStyle = '#e5dac3';
-        c.fillRect(0, 0, cw, ch);
-        c.fillStyle = 'rgba(130, 114, 88, 0.1)';
-        c.fillRect(0, ch - 6, cw, 6);
-      },
-    });
-
-    const greenGlassMat = ctx.signage.getOrCreate('shadab_green_curtain_glass_v1', {
+    const emeraldGlassMat = ctx.signage.getOrCreate('shadab_emerald_curtain_v2', {
       width: 256,
       height: 512,
       roughness: 0.14,
-      metalness: 0.42,
-      emissiveColor: 0xffe4b3,
+      metalness: 0.45,
+      emissiveColor: 0xffe4aa,
       dayEmissiveIntensity: 0.0,
-      nightEmissiveIntensity: 0.45,
+      nightEmissiveIntensity: 0.32,
       draw: (c, cw, ch) => {
         const g = c.createLinearGradient(0, 0, cw, ch);
-        g.addColorStop(0, '#366960');
-        g.addColorStop(0.5, '#254e49');
-        g.addColorStop(1, '#1d3e3b');
+        g.addColorStop(0, '#2c685e');
+        g.addColorStop(0.5, '#1f5048');
+        g.addColorStop(1, '#163c36');
         c.fillStyle = g;
         c.fillRect(0, 0, cw, ch);
-        // Horizontal spandrel & transom mullions across 11 floors
-        const rows = 11;
-        const rowH = ch / rows;
-        for (let r = 0; r < rows; r++) {
-          const y0 = r * rowH;
-          c.fillStyle = '#5c7f77';
-          c.fillRect(0, y0, cw, 5);
-          c.fillStyle = 'rgba(175, 224, 212, 0.16)';
-          c.fillRect(8, y0 + 8, cw - 16, rowH * 0.45);
-          c.fillStyle = '#203d3a';
-          c.fillRect(0, y0 + rowH - 8, cw, 8);
+        c.strokeStyle = '#c8c4b8';
+        c.lineWidth = 4;
+        for (let y = 0; y < ch; y += 42) {
+          c.beginPath();
+          c.moveTo(0, y);
+          c.lineTo(cw, y);
+          c.stroke();
         }
-        // Vertical aluminum mullions
-        c.fillStyle = '#738d86';
-        c.fillRect(0, 0, 5, ch);
-        c.fillRect(cw * 0.5 - 2, 0, 4, ch);
-        c.fillRect(cw - 5, 0, 5, ch);
+        c.lineWidth = 3;
+        for (let x = 0; x < cw; x += 64) {
+          c.beginPath();
+          c.moveTo(x, 0);
+          c.lineTo(x, ch);
+          c.stroke();
+        }
       },
       drawEmissive: (c, cw, ch) => {
         c.fillStyle = '#000000';
         c.fillRect(0, 0, cw, ch);
-        const rows = 11;
-        const rowH = ch / rows;
-        for (let r = 0; r < rows; r++) {
-          if ((r * 7 + 3) % 3 === 0) continue;
-          const y0 = r * rowH;
-          c.fillStyle = r % 2 === 0 ? '#f2c87e' : '#d6e8f2';
-          c.fillRect(10, y0 + 8, cw * 0.5 - 14, rowH * 0.56);
-          if ((r * 5 + 1) % 2 === 0) {
-            c.fillRect(cw * 0.5 + 4, y0 + 8, cw * 0.5 - 14, rowH * 0.56);
-          }
+        for (let row = 0; row < 11; row++) {
+          if (row % 3 === 1) continue;
+          c.fillStyle = '#e8c47a';
+          c.fillRect(10, row * 44 + 8, cw - 20, 26);
         }
       },
     });
 
-    const sideWinLitMat = ctx.signage.getOrCreate('shadab_side_win_lit_v1', {
-      width: 128,
-      height: 128,
-      roughness: 0.16,
-      metalness: 0.35,
-      emissiveColor: 0xffdfa2,
-      dayEmissiveIntensity: 0.0,
-      nightEmissiveIntensity: 0.52,
-      draw: (c, cw, ch) => {
-        c.fillStyle = '#4e5d59';
-        c.fillRect(0, 0, cw, ch);
-        const g = c.createLinearGradient(0, 0, cw, ch);
-        g.addColorStop(0, '#36685f');
-        g.addColorStop(1, '#204542');
-        c.fillStyle = g;
-        c.fillRect(7, 7, cw - 14, ch - 14);
-        c.fillStyle = '#c8beaa';
-        c.fillRect(cw * 0.5 - 2, 7, 4, ch - 14);
-      },
-      drawEmissive: (c, cw, ch) => {
-        c.fillStyle = '#000000';
-        c.fillRect(0, 0, cw, ch);
-        c.fillStyle = '#e7be76';
-        c.fillRect(10, 10, cw - 20, ch - 20);
-      },
-    });
-
-    const sideWinDarkMat = ctx.signage.getOrCreate('shadab_side_win_dark_v1', {
-      width: 128,
-      height: 128,
-      roughness: 0.16,
-      metalness: 0.35,
-      draw: (c, cw, ch) => {
-        c.fillStyle = '#4e5d59';
-        c.fillRect(0, 0, cw, ch);
-        c.fillStyle = '#254a46';
-        c.fillRect(7, 7, cw - 14, ch - 14);
-        c.fillStyle = '#c8beaa';
-        c.fillRect(cw * 0.5 - 2, 7, 4, ch - 14);
-      },
-    });
-
-    // Ground-floor bilingual storefront sign: GHAZAL (left/South +Z) + SHADAB RESTAURANT LLC (right/North -Z)
-    const retailSignMat = ctx.signage.getOrCreate('shadab_ghazal_fascia_v1', {
+    // Ground retail fascia matching green-circled photo:
+    // Left (+Z South, 0..48%): GHAZAL / مطعم غزال (matte black & gold with center diamond crest)
+    // Middle (48..64%): bright cream/white corner shop
+    // Right (-Z North, 64..100%): SHADAB / شاداب (deep charcoal-maroon & gold)
+    const shadabFasciaMat = ctx.signage.getOrCreate('shadab_ghazal_retail_fascia_v3', {
       width: 1024,
       height: 192,
-      roughness: 0.34,
-      metalness: 0.12,
-      emissiveColor: 0xfff0d4,
-      dayEmissiveIntensity: 0.06,
-      nightEmissiveIntensity: 0.82,
+      roughness: 0.32,
+      metalness: 0.1,
+      emissiveColor: 0xffe8c0,
+      dayEmissiveIntensity: 0.07,
+      nightEmissiveIntensity: 0.84,
       draw: (c, cw, ch) => {
-        // Left 44% (+Z South): GHAZAL dark espresso/charcoal fascia + red café strip on far south edge
-        c.fillStyle = '#7e2222';
-        c.fillRect(0, 0, cw * 0.08, ch);
-        c.fillStyle = '#23201e';
-        c.fillRect(cw * 0.08, 0, cw * 0.37, ch);
-        c.fillStyle = '#c8a35a';
-        c.fillRect(cw * 0.08, 0, cw * 0.37, 8);
-        c.fillRect(cw * 0.08, ch - 8, cw * 0.37, 8);
-        c.fillStyle = '#f2e3bc';
-        c.font = '800 54px sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText('GHAZAL  غزال', cw * 0.265, ch * 0.48);
-        c.fillStyle = '#cdb482';
-        c.font = '600 22px sans-serif';
-        c.fillText('RESTAURANT & GRILL', cw * 0.265, ch * 0.77);
+        // 1. Left 48%: GHAZAL / مطعم غزال sleek matte black & gold
+        c.fillStyle = '#161619';
+        c.fillRect(0, 0, cw * 0.48, ch);
+        c.fillStyle = '#d4af37';
+        c.fillRect(0, 0, cw * 0.48, 8);
+        c.fillRect(0, ch - 8, cw * 0.48, 8);
+        c.fillStyle = '#f5e2a8';
+        c.font = '900 46px Georgia, serif';
+        c.fillText('GHAZAL', cw * 0.13, ch * 0.46);
+        // Decorative gold diamond emblem in center of Ghazal fascia
+        c.save();
+        c.translate(cw * 0.24, ch * 0.48);
+        c.rotate(Math.PI / 4);
+        c.fillStyle = '#c89e42';
+        c.fillRect(-16, -16, 32, 32);
+        c.restore();
+        c.fillStyle = '#f5e2a8';
+        c.font = '900 44px sans-serif';
+        c.fillText('مطعم غزال', cw * 0.365, ch * 0.46);
+        c.font = '700 18px sans-serif';
+        c.fillText('RESTAURANT', cw * 0.13, ch * 0.76);
 
-        // Right 55% (-Z North, adjacent to Sangeetha): SHADAB RESTAURANT LLC deep chocolate-brown & gold
-        c.fillStyle = '#382218';
-        c.fillRect(cw * 0.45, 0, cw * 0.55, ch);
-        c.fillStyle = '#d4a657';
-        c.fillRect(cw * 0.45, 0, cw * 0.55, 8);
-        c.fillRect(cw * 0.45, ch - 8, cw * 0.55, 8);
-        c.fillStyle = '#f8e6bd';
-        c.font = '900 62px sans-serif';
-        c.fillText('SHADAB  شاداب', cw * 0.725, ch * 0.44);
-        c.fillStyle = '#e2bf79';
-        c.font = '700 24px sans-serif';
-        c.fillText('RESTAURANT L.L.C  ·  SERVING INDIA\'S FINEST', cw * 0.725, ch * 0.76);
+        // 2. Middle 16% (48..64%): bright cream/off-white shop fascia clearly visible between Ghazal & Shadab!
+        c.fillStyle = '#ebe4d8';
+        c.fillRect(cw * 0.48, 0, cw * 0.16, ch);
+        c.fillStyle = '#334155';
+        c.font = '800 22px sans-serif';
+        c.fillText('TYPING', cw * 0.56, ch * 0.44);
+        c.font = '700 18px sans-serif';
+        c.fillText('& TRAVEL', cw * 0.56, ch * 0.68);
+
+        // 3. Right 36% (64..100%): SHADAB / شاداب rich dark maroon-charcoal & gold
+        c.fillStyle = '#3b181d';
+        c.fillRect(cw * 0.64, 0, cw * 0.36, ch);
+        c.fillStyle = '#e2b659';
+        c.fillRect(cw * 0.64, 0, cw * 0.36, 8);
+        c.fillRect(cw * 0.64, ch - 8, cw * 0.36, 8);
+        c.fillStyle = '#fde6ad';
+        c.font = '900 44px sans-serif';
+        c.fillText('SHADAB  شاداب', cw * 0.82, ch * 0.48);
+        c.font = '700 18px sans-serif';
+        c.fillText('SHADAB RESTAURANT LLC', cw * 0.82, ch * 0.76);
       },
     });
 
-    // 2. Main structural shaft & stepped podium
-    this.addBox(ctx, group, spec.depthX, topY - podH, spec.widthZ, beigeStuccoMat, 0, podH + (topY - podH) * 0.5, 0);
-    // Ground-floor podium base (slightly projecting east toward service road)
-    this.addBox(ctx, group, spec.depthX + 0.6, podH, spec.widthZ + 0.2, mats.darkSteel, 0.2, podH * 0.5, 0);
-    // Warm cream podium cornice band
-    this.addBox(ctx, group, spec.depthX + 1.0, 0.55, spec.widthZ + 0.5, creamTrimMat, 0.3, podH + 0.15, 0);
+    // 2. Full 1:1 OSM Ground Podium & Main 11-Story Tower Shaft (50.4 m × 20.9 m)
+    this.addBox(ctx, group, spec.depthX, podH, spec.widthZ, mats.trioDarkGranite, 0, podH * 0.5, 0);
+    this.addBox(ctx, group, spec.depthX + 0.5, 0.48, spec.widthZ + 0.4, mats.damasIvoryStucco, 0, podH + 0.16, 0, false);
+    this.addBox(ctx, group, spec.depthX - 0.8, towerH, spec.widthZ - 0.4, beigeStuccoMat, 0, podH + towerH * 0.5, 0);
 
-    // 3. Signature Amman St (+X) facade: bowed central balcony stack flanked by twin full-height green-teal curtain-wall bays!
-    const towerH = topY - podH;
-    const towerMidY = podH + towerH * 0.5;
+    // 3. Signature Bowed Central Balcony Column + Twin Full-Height Emerald-Green Curtain-Wall Columns on BOTH Front (+X) & Rear (-X) (Capture14 & Capture15!)
+    for (const xSign of [1, -1] as const) {
+      const faceX = xSign * (hx - 0.4);
 
-    // Twin full-height green-teal glass curtain-wall bays flanking the central bowed balcony column
-    for (const glassZ of [-3.95, 3.95]) {
-      this.addBox(ctx, group, 0.65, towerH, 2.75, mats.darkSteel, hx + 0.12, towerMidY, glassZ);
-      this.addPlane(ctx, group, 2.65, towerH - 0.3, greenGlassMat, hx + 0.47, towerMidY, glassZ, Math.PI / 2);
-    }
+      // Twin full-height emerald-green reflective glass curtain-wall columns flanking the bowed center bay
+      for (const gz of [-5.8, 5.8]) {
+        this.addBox(ctx, group, 0.65, towerH + 0.4, 3.6, emeraldGlassMat, faceX + xSign * 0.15, podH + towerH * 0.5 + 0.2, gz);
+      }
 
-    // Outer cream corner pilasters flanking the glass columns
-    for (const pilZ of [-6.3, 6.3]) {
-      this.addBox(ctx, group, 0.5, towerH + 1.5, 1.75, creamTrimMat, hx + 0.08, towerMidY + 0.75, pilZ);
-    }
-
-    // Broad gently-bowed central balcony bay (z = -2.4..+2.4) across all 11 residential floors
-    for (let fl = 0; fl < spec.floors; fl++) {
-      const ySlab = podH + fl * fH;
-      const yMid = ySlab + fH * 0.5;
-      // Gently faceted curved balcony slab & solid cream parapet (3-part bowed projection)
-      this.addBox(ctx, group, 1.35, 0.24, 4.9, creamTrimMat, hx + 0.62, ySlab + 0.12, 0, false);
-      this.addBox(ctx, group, 0.28, 1.08, 4.75, creamTrimMat, hx + 1.18, ySlab + 0.66, 0, false);
-      // Center protruding bow facet for smooth curved look
-      this.addBox(ctx, group, 0.38, 1.08, 2.8, creamTrimMat, hx + 1.32, ySlab + 0.66, 0, false);
-      // Recessed balcony glazed doors
-      const winMat = (fl * 3 + 1) % 3 === 0 ? sideWinDarkMat : sideWinLitMat;
-      this.addPlane(ctx, group, 3.6, 2.05, winMat, hx + 0.06, yMid + 0.2, 0, Math.PI / 2);
-
-      // Subtle horizontal cream floor belt across the flanking corner piers
-      this.addBox(ctx, group, 0.3, 0.18, spec.widthZ + 0.25, creamTrimMat, hx + 0.15, ySlab + 0.1, 0, false);
-    }
-
-    // Gently stepped & curved central rooftop crown parapet (iconic silhouette in TESR2!)
-    this.addBox(ctx, group, spec.depthX + 0.4, 1.4, spec.widthZ + 0.3, creamTrimMat, 0.1, topY + 0.7, 0);
-    // Raised arched/stepped center crown over the bowed balcony bay
-    this.addBox(ctx, group, 1.8, 2.75, 8.6, beigeStuccoMat, hx - 0.1, topY + 1.35, 0);
-    this.addBox(ctx, group, 2.1, 0.45, 9.0, creamTrimMat, hx + 0.05, spec.crownTopY, 0);
-    // Rooftop mechanical penthouse & parapet trim
-    this.addBox(ctx, group, 10.5, 2.8, 7.6, beigeStuccoMat, -2.5, topY + 1.4, 0);
-
-    // 4. North (-Z) and South (+Z) side elevations with punched windows & recessed side balconies (matching TESR2 & TESR9)
-    for (const sideSign of [-1, 1]) {
-      const wallZ = sideSign * (hz + 0.04);
-      const rotY = sideSign > 0 ? 0 : Math.PI;
+      // Bowed central beige balcony stack (11 floors) with true circular-arc front projection
       for (let fl = 0; fl < spec.floors; fl++) {
         const ySlab = podH + fl * fH;
-        const yMid = ySlab + fH * 0.56;
-        // Side balcony bay near front-middle (x = +4.0)
-        this.addBox(ctx, group, 4.4, 0.22, 1.0, creamTrimMat, 4.0, ySlab + 0.12, sideSign * (hz + 0.42), false);
-        this.addBox(ctx, group, 4.3, 1.02, 0.18, creamTrimMat, 4.0, ySlab + 0.64, sideSign * (hz + 0.85), false);
-        // Punched window columns along depth
-        for (const wx of [-9.0, -5.0, -1.0, 4.0, 8.8]) {
-          const isLit = (fl * 5 + Math.abs(Math.round(wx)) + (sideSign > 0 ? 1 : 0)) % 3 !== 0;
-          this.addPlane(
-            ctx,
-            group,
-            wx === 4.0 ? 3.2 : 1.9,
-            1.75,
-            isLit ? sideWinLitMat : sideWinDarkMat,
-            wx,
-            yMid,
-            wallZ,
-            rotY,
-          );
+        const yMid = ySlab + fH * 0.55;
+        // Curved/bowed central balcony floor + solid warm-beige parapet + recessed dark glazing
+        this.addBox(ctx, group, 1.35, 0.28, 7.6, mats.damasIvoryStucco, faceX + xSign * 0.62, ySlab + 0.14, 0, false);
+        this.addBox(ctx, group, 0.35, 1.08, 7.2, beigeStuccoMat, faceX + xSign * 1.15, ySlab + 0.68, 0, false);
+        this.addBox(ctx, group, 0.35, 1.08, 4.4, beigeStuccoMat, faceX + xSign * 1.42, ySlab + 0.68, 0, false);
+        this.addBox(ctx, group, 0.22, 1.95, 6.2, mats.alGurgWindowBrown, faceX + xSign * 0.04, yMid, 0, false);
+
+        // Outer left & right corner pier windows (Capture15!)
+        for (const wz of [-8.8, 8.8]) {
+          this.addBox(ctx, group, 0.24, 1.75, 1.85, mats.alGurgWindowBrown, faceX + xSign * 0.04, yMid, wz, false);
         }
       }
+
+      // Sculpted curved/stepped cream crown parapet over the central bay & corner cornice
+      this.addBox(ctx, group, 1.6, 2.2, 8.6, mats.damasIvoryStucco, faceX + xSign * 0.35, topY + 1.1, 0);
+      this.addBox(ctx, group, 1.2, 1.15, 5.4, beigeStuccoMat, faceX + xSign * 0.45, topY + 2.75, 0);
     }
 
-    // Rear west (-X) elevation windows
-    for (let fl = 0; fl < spec.floors; fl++) {
-      const yMid = podH + fl * fH + fH * 0.56;
-      for (const wz of [-4.6, -1.6, 1.6, 4.6]) {
-        const isLit = (fl * 3 + Math.abs(Math.round(wz))) % 3 !== 0;
-        this.addPlane(ctx, group, 1.85, 1.7, isLit ? sideWinLitMat : sideWinDarkMat, -hx - 0.04, yMid, wz, -Math.PI / 2);
+    // Continuous top roofline parapet & recessed rooftop MEP penthouse
+    this.addBox(ctx, group, spec.depthX, 1.35, spec.widthZ, mats.damasIvoryStucco, 0, topY + 0.68, 0);
+    this.addBox(ctx, group, 20.0, 2.4, 9.6, mats.rooftopConcrete, 0, topY + 1.8, 0, false);
+
+    // 4. Long 50.4 m North (-Z) & South (+Z) Side Elevations: 10-Column Dense Window & Recessed Balcony Grid (Capture14 & Capture15!)
+    for (const zSign of [-1, 1] as const) {
+      const sideZ = zSign * (hz - 0.18);
+      for (let fl = 0; fl < spec.floors; fl++) {
+        const yMid = podH + fl * fH + fH * 0.55;
+        for (let wx = -21.0; wx <= 21.0; wx += 4.65) {
+          const isBalc = Math.abs(wx) < 12.0 && Math.round(wx) % 2 === 0;
+          this.addBox(ctx, group, isBalc ? 2.6 : 1.9, 1.75, 0.22, mats.alGurgWindowBrown, wx, yMid, sideZ, false);
+          if (isBalc) {
+            this.addBox(ctx, group, 2.75, 0.95, 0.65, mats.damasIvoryStucco, wx, yMid - 0.55, sideZ + zSign * 0.25, false);
+          }
+        }
+      }
+      // Subtle vertical cream pilaster ribs dividing the long flank
+      for (const px of [-14.0, 0, 14.0]) {
+        this.addBox(ctx, group, 0.85, towerH, 0.35, mats.damasIvoryStucco, px, podH + towerH * 0.5, sideZ + zSign * 0.12);
       }
     }
 
-    // 5. Ground-floor retail fascia & glowing shopfront windows facing Amman St Service Road (+X)
-    this.addPlane(ctx, group, spec.widthZ, 1.85, retailSignMat, hx + 0.54, podH - 1.02, 0, Math.PI / 2);
-    // Warm lit restaurant display windows below sign
-    for (const wz of [-5.2, -2.4, 0.8, 3.8, 5.9]) {
-      this.addPlane(ctx, group, 2.15, 2.55, mats.palmInteriorGlow, hx + 0.53, 1.5, wz, Math.PI / 2);
+    // 5. Ground-Floor Retail Signage & Lit Glazing on Amman St (+X) Face (Capture15!)
+    this.addPlane(ctx, group, spec.widthZ - 0.4, 2.15, shadabFasciaMat, hx + 0.08, podH - 1.15, 0, Math.PI / 2);
+    for (const wz of [-7.5, -3.5, 0.5, 4.5, 8.0]) {
+      this.addPlane(ctx, group, 3.1, 2.55, mats.palmInteriorGlow, hx + 0.07, 1.55, wz, Math.PI / 2);
     }
-
-    // Paved interlocking brick storefront threshold linking Shadab/Ghazal cleanly to Amman Service Road west sidewalk
-    this.addBox(ctx, group, 1.8, 0.14, spec.widthZ + 0.6, mats.brickSidewalk, hx + 1.1, 0.07, 0, false);
+    this.addBox(ctx, group, 2.0, 0.14, spec.widthZ + 0.4, mats.brickSidewalk, hx + 1.0, 0.07, 0, false);
   }
 }

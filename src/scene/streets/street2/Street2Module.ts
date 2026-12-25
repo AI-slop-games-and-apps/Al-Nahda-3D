@@ -47,6 +47,18 @@ import { PanoorTerracottaTowerBuilding } from './buildings/PanoorTerracottaTower
 import { AlNahdaResidenceBuilding } from './buildings/AlNahdaResidenceBuilding';
 import { AsterShoeRepublicBuilding } from './buildings/AsterShoeRepublicBuilding';
 import { RtaPaidParkingPlazaAsset } from './buildings/RtaPaidParkingPlazaAsset';
+import { Street32AlMagrudyWestBuilding } from './buildings/Street32AlMagrudyWestBuilding';
+import { Street32Building35 } from './buildings/Street32Building35';
+import { Street32Building33 } from './buildings/Street32Building33';
+import { MirageTowerBuilding } from './buildings/MirageTowerBuilding';
+import { Street32Building29 } from './buildings/Street32Building29';
+import { DanatAlNahdaBuilding } from './buildings/DanatAlNahdaBuilding';
+import { Street32CornerRibBuilding } from './buildings/Street32CornerRibBuilding';
+import { CalicutParagonBuilding } from './buildings/CalicutParagonBuilding';
+import { CityExchangeRapidTowerBuilding } from './buildings/CityExchangeRapidTowerBuilding';
+import { DayToDayTowerBuilding } from './buildings/DayToDayTowerBuilding';
+import { AmmanSouthArchedResidenceBuilding } from './buildings/AmmanSouthArchedResidenceBuilding';
+import { Building140AlWakriTowerBuilding } from './buildings/Building140AlWakriTowerBuilding';
 
 export class Street2Module extends BaseStreetModule {
   readonly id: StreetGroupId = 'street2';
@@ -69,7 +81,19 @@ export class Street2Module extends BaseStreetModule {
     new AhliHouseCTwinTowersBuilding(),
     new PanoorTerracottaTowerBuilding(),
     new AlNahdaResidenceBuilding(),
+    new Street32AlMagrudyWestBuilding(),
+    new Street32Building35(),
+    new Street32Building33(),
+    new MirageTowerBuilding(),
+    new Street32Building29(),
+    new DanatAlNahdaBuilding(),
+    new Street32CornerRibBuilding(),
     new AsterShoeRepublicBuilding(),
+    new CalicutParagonBuilding(),
+    new CityExchangeRapidTowerBuilding(),
+    new DayToDayTowerBuilding(),
+    new AmmanSouthArchedResidenceBuilding(),
+    new Building140AlWakriTowerBuilding(),
     new RtaPaidParkingPlazaAsset(),
     new DubaiCarmelSchoolBuilding(),
     new AlNahdaMosqueCanopyBuilding(),
@@ -213,6 +237,26 @@ export class Street2Module extends BaseStreetModule {
         'Sweeping view across Main Amman St (D97) and its service road showing Al Reem Building, Shadab/Ghazal Tower, Ahli House C Twin Spire Towers (SAVA & Chicking), Panoor Terracotta Wave Tower, Al Nahda Residence (Nawaes Al Madina & grand maroon arch), and Aster Pharmacy / Shoe Republic across 32 St Inner.',
       position: { x: 380.0, y: 12.5, z: 168.0 },
       target: { x: 276.0, y: 18.0, z: 166.0 },
+    },
+    {
+      id: 'amman_south_paragon_daytoday',
+      street: 'street2',
+      label: 'Amman St South (Calicut Paragon · City Exchange · Day to Day · Arched Residence)',
+      shortLabel: 'Paragon / D2D',
+      description:
+        'Amman St (D97) south of Aster Pharmacy showcasing Calicut Paragon (G+3), City Exchange / SPA / Rapid 5 Tower (G+11), Day to Day Hypermarket & Curved-Balcony Tower (G+11), and the 7-story Arched Terracotta Residence.',
+      position: { x: 548.0, y: 18.0, z: 568.0 },
+      target: { x: 468.0, y: 16.0, z: 568.0 },
+    },
+    {
+      id: 'street32_corridor',
+      street: 'street2',
+      label: '32 Street (Al Magrudy · #35 · #33 · Mirage · #29 · Danat · #24)',
+      shortLabel: '32 St Row',
+      description:
+        'Full 32 Street north corridor showcasing Al Magrudy Residence, #35 (terracotta fin), #33 (silver curved ACP), Mirage Tower (circular oculus), #29 (twin blue-glass columns), Danat Al Nahda (#27), and the 4-story curved-fin corner building (#24 at 43 St).',
+      position: { x: 358.0, y: 14.0, z: 408.0 },
+      target: { x: 318.0, y: 18.0, z: 356.0 },
     },
     {
       id: 'al_nahda_map',

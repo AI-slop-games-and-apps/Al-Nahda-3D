@@ -1752,47 +1752,303 @@ export function buildAlNahdaPondPark(
     makeFlatPolygon(spec.pondWaterPolygon, SURFACE_ELEVATION.SIDEWALK_Y + 0.072, mats.rooftopPoolWater),
   );
 
-  // 4. North-East Park Wing Sports Courts, Shaded Playground Plaza & Entrance Gate Walks
-  const addPlazaSlab = (w: number, d: number, x: number, z: number, mat: THREE.Material, yOff = 0.036) => {
-    const m = new THREE.Mesh(geo.box(w, 0.03, d), mat);
-    m.position.set(x, SURFACE_ELEVATION.SIDEWALK_Y + yOff, z);
+  // 4. Pond Water Features: 3 Tiered Fountains & 2 Timber Lakeside Viewing Piers
+  const baseY = SURFACE_ELEVATION.SIDEWALK_Y;
+  const addBoxAt = (
+    parent: THREE.Object3D,
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    rotY = 0,
+    castShadow = true,
+  ) => {
+    const m = new THREE.Mesh(geo.box(w, h, d), mat);
+    m.position.set(x, y, z);
+    if (rotY !== 0) m.rotation.y = rotY;
+    m.castShadow = castShadow;
     m.receiveShadow = true;
-    group.add(m);
+    parent.add(m);
+    return m;
+  };
+  const addCylAt = (
+    parent: THREE.Object3D,
+    rt: number,
+    rb: number,
+    h: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    segs = 12,
+    castShadow = false,
+  ) => {
+    const m = new THREE.Mesh(geo.cylinder(rt, rb, h, segs), mat);
+    m.position.set(x, y, z);
+    m.castShadow = castShadow;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
   };
 
-  // Multi-sport basketball / tennis court pad in NE park wing (true 1:1 Dubai court dimensions)
-  const courtPos = legacyToRealXZ(-172.0, 323.5);
-  addPlazaSlab(32.0, 19.0, courtPos.x, courtPos.z, mats.parkGreyPaver, 0.034);
-  addPlazaSlab(28.0, 15.0, courtPos.x, courtPos.z, mats.parkTurquoiseTrack, 0.046);
-  // Shaded children's playground island in NW corner of NE park wing
-  const playPos = legacyToRealXZ(-244.0, 323.0);
-  addPlazaSlab(26.0, 18.0, playPos.x, playPos.z, mats.parkGreyPaver, 0.034);
-  addPlazaSlab(21.6, 14.0, playPos.x, playPos.z, mats.gravelYard, 0.044);
+  // Sculptural tiered lagoon fountains in the eastern, central, and western basins
+  for (const [fx, fz, scale] of [
+    [-325.0, 720.0, 1.15],
+    [-475.0, 748.0, 0.95],
+    [-615.0, 758.0, 1.15],
+  ] as const) {
+    addCylAt(group, 4.4 * scale, 4.8 * scale, 0.55, mats.curbstone, fx, baseY + 0.25, fz, 16, false);
+    addCylAt(group, 2.2 * scale, 2.6 * scale, 0.9, mats.alNoorWhiteCladding, fx, baseY + 0.55, fz, 14, false);
+    // Frothy white central spray plume & lower halo ring
+    addCylAt(group, 0.22 * scale, 0.65 * scale, 5.2 * scale, mats.roadMarkingWhite, fx, baseY + 2.9 * scale, fz, 10, false);
+    addCylAt(group, 1.8 * scale, 0.45 * scale, 2.4 * scale, mats.mosqueTensileSail, fx, baseY + 1.9 * scale, fz, 12, false);
+  }
 
-  // Gate walkways linking perimeter avenues to the outer tartan track (true 1:1 coords)
-  const northGate = legacyToRealXZ(-206.0, 312.5);
-  const eastGate = legacyToRealXZ(-137.0, 388.0);
-  const southGate = legacyToRealXZ(-294.0, 461.0);
-  const westGate = legacyToRealXZ(-421.0, 412.0);
-  addPlazaSlab(6.0, 28.0, northGate.x, northGate.z, mats.parkGreyPaver, 0.04); // 22 St North gate
-  addPlazaSlab(22.0, 5.6, eastGate.x, eastGate.z, mats.parkGreyPaver, 0.04); // 19A St East gate
-  addPlazaSlab(6.0, 18.0, southGate.x, southGate.z, mats.parkGreyPaver, 0.04); // Doha Rd South Pier gate
-  addPlazaSlab(18.0, 5.4, westGate.x, westGate.z, mats.parkGreyPaver, 0.04); // 9 St / 7A St West gate
+  // Timber lakeside viewing piers (South-shore OSM pier notch + North-east overlook)
+  for (const [px, pz, pw, pd, rotY] of [
+    [-485.6, 807.8, 16.0, 9.5, 0.0],
+    [-335.0, 626.0, 14.0, 7.2, 0.14],
+  ] as const) {
+    const pier = new THREE.Group();
+    pier.position.set(px, baseY + 0.16, pz);
+    pier.rotation.y = rotY;
+    addBoxAt(pier, pw, 0.24, pd, mats.palmTeakWood, 0, 0, 0, 0, true);
+    // Corner support pilings & dark-steel lakeside balustrade
+    for (const sx of [-pw * 0.45, 0, pw * 0.45]) {
+      for (const sz of [-pd * 0.45, pd * 0.45]) {
+        addCylAt(pier, 0.12, 0.14, 1.15, mats.darkSteel, sx, 0.55, sz, 8, false);
+      }
+    }
+    addBoxAt(pier, pw * 0.92, 0.08, 0.08, mats.darkSteel, 0, 1.05, -pd * 0.45, 0, false);
+    addBoxAt(pier, 0.08, 0.08, pd * 0.92, mats.darkSteel, -pw * 0.45, 1.05, 0, 0, false);
+    addBoxAt(pier, 0.08, 0.08, pd * 0.92, mats.darkSteel, pw * 0.45, 1.05, 0, 0, false);
+    group.add(pier);
+  }
 
-  // 5. Lush Park Shade Trees distributed along the 1:1 outer tartan track & NE park wing
+  // 5. All 6 Real OpenStreetMap Sports Courts (1 Soccer, 2 Tennis, 2 Basketball, 1 Volleyball)
+  for (const court of spec.sportsCourts) {
+    const cg = new THREE.Group();
+    cg.position.set(court.x, baseY + 0.036, court.z);
+    cg.rotation.y = court.rotationY;
+
+    const padW = court.width + 2.4;
+    const padD = court.depth + 2.4;
+    addBoxAt(cg, padW, 0.04, padD, mats.parkGreyPaver, 0, 0, 0, 0, false);
+
+    const surfaceMat =
+      court.sport === 'soccer'
+        ? mats.parkEpdmGreen
+        : court.sport === 'tennis'
+          ? mats.parkCourtAcrylic
+          : court.sport === 'basketball'
+            ? mats.parkTurquoiseTrack
+            : mats.gravelYard;
+    addBoxAt(cg, court.width, 0.045, court.depth, surfaceMat, 0, 0.015, 0, 0, false);
+
+    // Crisp white perimeter court lines & halfway line
+    const lw = court.width * 0.9;
+    const ld = court.depth * 0.88;
+    addBoxAt(cg, lw, 0.015, 0.14, mats.roadMarkingWhite, 0, 0.042, -ld * 0.5, 0, false);
+    addBoxAt(cg, lw, 0.015, 0.14, mats.roadMarkingWhite, 0, 0.042, ld * 0.5, 0, false);
+    addBoxAt(cg, 0.14, 0.015, ld, mats.roadMarkingWhite, -lw * 0.5, 0.042, 0, 0, false);
+    addBoxAt(cg, 0.14, 0.015, ld, mats.roadMarkingWhite, lw * 0.5, 0.042, 0, 0, false);
+    addBoxAt(cg, 0.14, 0.015, ld, mats.roadMarkingWhite, 0, 0.042, 0, 0, false);
+
+    // Sport-specific goals, nets, hoops & perimeter fencing
+    if (court.sport === 'soccer') {
+      for (const side of [-1, 1]) {
+        const gx = side * (lw * 0.49);
+        addBoxAt(cg, 0.12, 2.2, 0.12, mats.roadMarkingWhite, gx, 1.1, -2.5, 0, true);
+        addBoxAt(cg, 0.12, 2.2, 0.12, mats.roadMarkingWhite, gx, 1.1, 2.5, 0, true);
+        addBoxAt(cg, 0.12, 0.12, 5.1, mats.roadMarkingWhite, gx, 2.2, 0, 0, true);
+      }
+      // Corner floodlight masts
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addCylAt(cg, 0.11, 0.15, 9.2, mats.parkTealSteel, sx * (padW * 0.48), 4.6, sz * (padD * 0.48), 8, false);
+          addBoxAt(cg, 0.9, 0.35, 0.35, mats.lampEmissive, sx * (padW * 0.48), 9.2, sz * (padD * 0.48), 0, false);
+        }
+      }
+    } else if (court.sport === 'tennis' || court.sport === 'volleyball') {
+      const netH = court.sport === 'tennis' ? 1.05 : 2.35;
+      addCylAt(cg, 0.06, 0.06, netH + 0.15, mats.parkTealSteel, 0, (netH + 0.15) * 0.5, -ld * 0.46, 8, false);
+      addCylAt(cg, 0.06, 0.06, netH + 0.15, mats.parkTealSteel, 0, (netH + 0.15) * 0.5, ld * 0.46, 8, false);
+      addBoxAt(cg, 0.06, 0.85, ld * 0.92, mats.parkSportsFence, 0, netH - 0.35, 0, 0, false);
+      addBoxAt(cg, 0.08, 0.08, ld * 0.92, mats.roadMarkingWhite, 0, netH + 0.06, 0, 0, false);
+    } else if (court.sport === 'basketball') {
+      for (const side of [-1, 1]) {
+        const hx = side * (lw * 0.47);
+        addCylAt(cg, 0.09, 0.11, 3.6, mats.parkTealSteel, hx, 1.8, 0, 8, true);
+        addBoxAt(cg, 0.1, 1.1, 1.8, mats.roadMarkingWhite, hx - side * 0.55, 3.45, 0, 0, true);
+        addBoxAt(cg, 0.55, 0.08, 0.55, mats.coneOrange, hx - side * 0.9, 3.05, 0, 0, false);
+      }
+    }
+
+    // Green tubular steel & mesh perimeter sports fence on all 4 sides (with entry gap)
+    const fh = court.sport === 'volleyball' ? 2.6 : 4.0;
+    addBoxAt(cg, padW, fh, 0.08, mats.parkSportsFence, 0, fh * 0.5, -padD * 0.5, 0, false);
+    addBoxAt(cg, padW, fh, 0.08, mats.parkSportsFence, 0, fh * 0.5, padD * 0.5, 0, false);
+    addBoxAt(cg, 0.08, fh, padD, mats.parkSportsFence, -padW * 0.5, fh * 0.5, 0, 0, false);
+    addBoxAt(cg, 0.08, fh, padD * 0.72, mats.parkSportsFence, padW * 0.5, fh * 0.5, -padD * 0.14, 0, false);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addCylAt(cg, 0.07, 0.08, fh + 0.15, mats.parkTealSteel, sx * padW * 0.5, fh * 0.5, sz * padD * 0.5, 6, false);
+      }
+    }
+
+    group.add(cg);
+  }
+
+  // 6. Exact 23-Vertex OSM Organic Curved Children's Playground Plaza (WAY 1426845215)
+  group.add(makeFlatPolygon(spec.playgroundPolygon, baseY + 0.034, mats.parkGreyPaver));
+  const playInnerPoly = insetPolygon(spec.playgroundPolygon, 2.8);
+  group.add(makeFlatPolygon(playInnerPoly, baseY + 0.048, mats.parkEpdmNavy));
+
+  // 3 Dubai Public Parks shaded sail canopies & play towers inside the organic playground
+  for (const [sx, sz, rad, sailMat] of [
+    [-412.0, 574.0, 8.2, mats.parkSailMint],
+    [-428.0, 596.0, 7.6, mats.parkSailSlate],
+    [-402.0, 594.0, 6.8, mats.mosqueTensileSail],
+  ] as const) {
+    // 4 corner teal steel canopy posts + hyperbolic-style pitched sail roof
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      addCylAt(group, 0.1, 0.12, 4.4, mats.parkTealSteel, sx + Math.cos(a) * rad, baseY + 2.2, sz + Math.sin(a) * rad, 8, true);
+    }
+    const cone = new THREE.Mesh(geo.cone(rad * 1.12, 1.85, 4), sailMat);
+    cone.position.set(sx, baseY + 5.1, sz);
+    cone.rotation.y = Math.PI / 4;
+    cone.castShadow = true;
+    cone.receiveShadow = true;
+    group.add(cone);
+    // Colorful EPDM pad & play tower under each canopy
+    addCylAt(group, rad * 0.72, rad * 0.72, 0.04, mats.parkTurquoiseTrack, sx, baseY + 0.06, sz, 16, false);
+    addBoxAt(group, 2.6, 2.8, 2.6, mats.excavatorYellow, sx, baseY + 1.4, sz, 0.4, true);
+    addBoxAt(group, 3.0, 0.3, 3.0, mats.parkTealSteel, sx, baseY + 2.9, sz, 0.4, true);
+  }
+
+  // 7. All Real OSM Park Pavilions, Restrooms, Refreshment Kiosks & Pump House
+  for (const pb of spec.parkBuildings) {
+    const bg = new THREE.Group();
+    bg.position.set(pb.x, baseY + 0.02, pb.z);
+    bg.rotation.y = pb.rotationY;
+
+    const wallMat = pb.kind === 'pumphouse' ? mats.mosqueSandWall : mats.alNoorWhiteCladding;
+    addBoxAt(bg, pb.width, pb.height, pb.depth, wallMat, 0, pb.height * 0.5, 0, 0, true);
+    // Cantilevered Dubai Parks overhanging shade fascia & timber soffit accent
+    addBoxAt(bg, pb.width + 1.8, 0.34, pb.depth + 1.8, mats.parkTealSteel, 0, pb.height + 0.14, 0, 0, true);
+    addBoxAt(bg, pb.width + 1.2, 0.16, pb.depth + 1.2, mats.palmTeakWood, 0, pb.height - 0.05, 0, 0, false);
+    // Recessed glass kiosk window / louvered service entry
+    addBoxAt(bg, pb.width * 0.55, pb.height * 0.52, 0.16, mats.alNoorCobaltGlass, 0, pb.height * 0.46, pb.depth * 0.5 + 0.04, 0, false);
+    group.add(bg);
+  }
+
+  // 8. Dubai Public Parks Entrance Gates & Bilingual Monoliths (22 St North Gate & 19A St East Gate)
+  const pondParkSignMat = ctx.signage
+    ? ctx.signage.getOrCreate('al_nahda_pond_park_monolith_v1', {
+        width: 512,
+        height: 256,
+        emissiveColor: 0xffffff,
+        dayEmissiveIntensity: 0.05,
+        nightEmissiveIntensity: 0.55,
+        draw: (c, w, h) => {
+          c.fillStyle = '#0f5c57';
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = '#e7f2f0';
+          c.fillRect(16, 16, w - 32, h - 32);
+          c.fillStyle = '#0e5854';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.font = '800 44px sans-serif';
+          c.fillText('حديقة بحيرة النهدة', w * 0.5, 84);
+          c.font = '800 32px sans-serif';
+          c.fillText('AL NAHDA POND PARK', w * 0.5, 148);
+          c.fillStyle = '#14847a';
+          c.font = '700 20px sans-serif';
+          c.fillText('DUBAI MUNICIPALITY · بلدية دبي', w * 0.5, 200);
+        },
+      })
+    : mats.parkTealSteel;
+
+  for (const [gx, gz, gw, gd, rotY, hasSign] of [
+    [-352.0, 544.0, 9.0, 26.0, 0.0, true], // 22 St Main North Gate
+    [-192.0, 714.0, 22.0, 8.0, Math.PI / 2, true], // 19A St East Gate
+    [-482.0, 842.0, 8.0, 18.0, 0.0, false], // Doha Rd South Gate
+    [-735.0, 750.0, 18.0, 8.0, 0.0, false], // 9 St / 7A St West Gate
+  ] as const) {
+    addBoxAt(group, gw, 0.04, gd, mats.parkGreyPaver, gx, baseY + 0.04, gz, 0, false);
+    if (hasSign) {
+      const sg = new THREE.Group();
+      sg.position.set(gx, baseY + 0.02, gz);
+      sg.rotation.y = rotY;
+      addBoxAt(sg, 4.8, 2.6, 0.45, mats.parkTealSteel, 0, 1.3, 0, 0, true);
+      const faceF = new THREE.Mesh(geo.plane(4.4, 2.2), pondParkSignMat);
+      faceF.position.set(0, 1.35, 0.24);
+      sg.add(faceF);
+      const faceB = new THREE.Mesh(geo.plane(4.4, 2.2), pondParkSignMat);
+      faceB.position.set(0, 1.35, -0.24);
+      faceB.rotation.y = Math.PI;
+      sg.add(faceB);
+      group.add(sg);
+    }
+  }
+
+  // 9. Lakeside Shaded Timber Pergolas, Solar Park Lamps & Lush Shade Trees
+  const isNearCourtOrBuilding = (tx: number, tz: number): boolean => {
+    if (isPointInPolygon2D(tx, tz, spec.playgroundPolygon)) return true;
+    for (const c of spec.sportsCourts) {
+      if (Math.hypot(tx - c.x, tz - c.z) < Math.max(c.width, c.depth) * 0.62) return true;
+    }
+    for (const pb of spec.parkBuildings) {
+      if (Math.hypot(tx - pb.x, tz - pb.z) < Math.max(pb.width, pb.depth) * 0.7 + 3.0) return true;
+    }
+    return false;
+  };
+
   for (let i = 0; i < spec.outerJoggingTrack.length; i += 1) {
     const prev = spec.outerJoggingTrack[(i - 1 + spec.outerJoggingTrack.length) % spec.outerJoggingTrack.length];
     const curr = spec.outerJoggingTrack[i];
     const dx = curr[0] - prev[0];
     const dz = curr[1] - prev[1];
     const len = Math.hypot(dx, dz) || 1;
-    // Offset outward from track onto the surrounding green lawn
-    const tx = curr[0] + (dz / len) * 6.0;
-    const tz = curr[1] - (dx / len) * 6.0;
+    // Solar park lamp every 3rd track node along the jogging loop
+    if (i % 3 === 0) {
+      const lx = curr[0] - (dz / len) * 2.5;
+      const lz = curr[1] + (dx / len) * 2.5;
+      if (isPointInPolygon2D(lx, lz, lawnPolygon) && !isPointInPolygon2D(lx, lz, pondEmbankmentPoly)) {
+        addCylAt(group, 0.06, 0.09, 4.2, mats.darkSteel, lx, baseY + 2.1, lz, 6, false);
+        addBoxAt(group, 0.55, 0.14, 0.35, mats.lampEmissive, lx, baseY + 4.25, lz, 0, false);
+      }
+    }
+    // Shaded lakeside timber pergola gazebo every 8th track node
+    if (i % 8 === 0) {
+      const gx = curr[0] + (dz / len) * 9.5;
+      const gz = curr[1] - (dx / len) * 9.5;
+      if (
+        isPointInPolygon2D(gx, gz, lawnPolygon) &&
+        !isPointInPolygon2D(gx, gz, pondEmbankmentPoly) &&
+        !isNearCourtOrBuilding(gx, gz)
+      ) {
+        for (const ox of [-1.7, 1.7]) {
+          for (const oz of [-1.7, 1.7]) {
+            addCylAt(group, 0.08, 0.09, 2.9, mats.palmTeakWood, gx + ox, baseY + 1.45, gz + oz, 6, true);
+          }
+        }
+        addBoxAt(group, 4.2, 0.22, 4.2, mats.palmTeakWood, gx, baseY + 2.95, gz, 0, true);
+        addBoxAt(group, 2.2, 0.48, 0.6, mats.parkGreyPaver, gx, baseY + 0.26, gz, 0, false);
+      }
+    }
+    // Lush park shade trees & date palms offset outward onto green lawn
+    const tx = curr[0] + (dz / len) * 6.2;
+    const tz = curr[1] - (dx / len) * 6.2;
     if (!isPointInPolygon2D(tx, tz, lawnPolygon)) continue;
     if (isPointInPolygon2D(tx, tz, pondEmbankmentPoly)) continue;
+    if (isNearCourtOrBuilding(tx, tz)) continue;
     const tree = ctx.furniture.createParkTree(1.25 + (i % 3) * 0.2);
-    tree.position.set(tx, SURFACE_ELEVATION.SIDEWALK_Y + 0.02, tz);
+    tree.position.set(tx, baseY + 0.02, tz);
     tree.rotation.y = i * 1.15;
     group.add(tree);
   }

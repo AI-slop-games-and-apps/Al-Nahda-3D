@@ -12,7 +12,7 @@ import {
   isPositionBlocked,
 } from '../character/CharacterController';
 
-test('StreetRegistry registers all 5 Dubai streets in display order with 90 unique assets', () => {
+test('StreetRegistry registers all 5 Dubai streets in display order with 106 unique assets', () => {
   const streets = StreetRegistry.getStreets();
   assert.deepEqual(
     streets.map((s) => s.id),
@@ -20,7 +20,7 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 90 uniq
   );
 
   const assets = StreetRegistry.getAllAssets();
-  assert.equal(assets.length, 90);
+  assert.equal(assets.length, 106);
   assert.ok(assets.some((a) => a.id === 'street19a_west_mashrabiya_residence'), '19A St West Mashrabiya Residence must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_ahmed_farooq_bldg'), 'Ahmed Farooq Al Awar Building must be registered');
   assert.ok(assets.some((a) => a.id === 'street19a_west_nahda_oasis_2_sbk'), 'Nahda Oasis Residence 2 must be registered');
@@ -36,7 +36,19 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 90 uniq
   assert.ok(assets.some((a) => a.id === 'ahli_house_c_sava'), 'Ahli House C Twin Towers must be registered');
   assert.ok(assets.some((a) => a.id === 'panoor_terracotta_tower'), 'Panoor Terracotta Tower must be registered');
   assert.ok(assets.some((a) => a.id === 'al_nahda_residence_nawaes'), 'Al Nahda Residence must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_al_magrudy_west'), 'Al Magrudy Residence West must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_bldg_35_terracotta_fin'), '35, 32 Street must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_bldg_33_silver_curve'), '33, 32 Street must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_mirage_tower'), 'Mirage Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_bldg_29_twin_glass'), '29, 32 Street must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_danat_al_nahda'), 'Danat Al Nahda must be registered');
+  assert.ok(assets.some((a) => a.id === 'street32_bldg_24_curved_corner'), '24, 32 Street curved corner must be registered');
   assert.ok(assets.some((a) => a.id === 'aster_shoe_republic_tower'), 'Aster Pharmacy Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'amman_calicut_paragon'), 'Calicut Paragon Building must be registered');
+  assert.ok(assets.some((a) => a.id === 'amman_city_exchange_rapid_tower'), 'City Exchange / SPA / Rapid 5 Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'amman_day_to_day_tower'), 'Day to Day Hypermarket & Tower must be registered');
+  assert.ok(assets.some((a) => a.id === 'amman_south_arched_residence'), 'South Amman Arched Terracotta Residence must be registered');
+  assert.ok(assets.some((a) => a.id === 'amman_building_140_al_wakri'), 'Building 140 Al Wakri Tower must be registered');
   assert.ok(assets.some((a) => a.id === 'rta_paid_parking_plaza'), 'RTA Paid Parking plaza must be registered');
   assert.ok(assets.some((a) => a.id === 'haji_ali_al_ahli'), 'Haji Ali / Al Ahli Building must be registered');
   assert.ok(assets.some((a) => a.id === 'emarat_petrol_station'), 'Emarat Petrol Station must be registered');
@@ -44,6 +56,10 @@ test('StreetRegistry registers all 5 Dubai streets in display order with 90 uniq
   assert.ok(assets.some((a) => a.id === 'al_amin_bombay_naan_tower'), 'Al Amin Opticals Corner Tower must be registered');
   assert.ok(assets.some((a) => a.id === 'amman_steps_clinic_twin_towers'), 'Steps Clinic Twin Towers must be registered');
   assert.ok(assets.some((a) => a.id === 'nmc_specialty_hospital'), 'NMC Specialty Hospital must be registered');
+  assert.ok(assets.some((a) => a.id === 'zulekha_hospital_dubai'), 'Zulekha Hospital Dubai must be registered');
+  assert.ok(assets.some((a) => a.id === 'zulekha_mosque_al_nahda'), 'Al Nahda 2 Mosque near Zulekha Hospital must be registered');
+  assert.ok(assets.some((a) => a.id === 'enoc_petrol_station_204rd'), 'ENOC Petrol Station on 204th Rd must be registered');
+  assert.ok(assets.some((a) => a.id === 'sheffield_private_school'), 'The Sheffield Private School must be registered');
   assert.ok(assets.some((a) => a.id === 'emirates_stars_hotel_apartments'), 'Emirates Stars Hotel Apartments must be registered');
 
   const ids = new Set<string>();
