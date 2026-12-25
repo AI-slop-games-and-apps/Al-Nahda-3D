@@ -261,12 +261,12 @@ export class Street19AModule extends BaseStreetModule {
     {
       id: 'street19a_zulekha_hospital',
       street: 'street19a',
-      label: 'Zulekha Hospital, Dubai (38 St × 19A St)',
+      label: 'Zulekha Hospital, Dubai (19A St × 42 St)',
       shortLabel: 'Zulekha Hosp',
       description:
-        'Corner approach to Zulekha Hospital Dubai showing the G+4 pearl-silver pilaster facade, modern full-glass South Expansion Wing, 24x7 Pharmacy skybridge, Emergency bay, scalloped compound wall, and adjacent Al Nahda 2 Mosque.',
-      position: { x: -134.0, y: 18.0, z: 724.0 },
-      target: { x: -72.5, y: 11.5, z: 778.0 },
+        'Pond-Park corner view of Zulekha Hospital Dubai showcasing the smooth curved satin-silver SW corner, vertical sun-fin 42 St facade with sky-cutout rooftop signage, 24x7 Pharmacy atrium, Emergency wing, adjacent Al Nahda 2 Mosque, and perimeter surface parking on all four sides.',
+      position: { x: -168.0, y: 14.0, z: 846.0 },
+      target: { x: -80.0, y: 12.0, z: 794.0 },
     },
     {
       id: 'street19a_enoc_sheffield',

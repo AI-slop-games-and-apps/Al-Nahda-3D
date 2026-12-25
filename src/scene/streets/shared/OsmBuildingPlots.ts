@@ -116,15 +116,15 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: -215, y: 85, z: 540 },
     target: { x: -420, y: 4, z: 710 },
   },
-  // Corner approach to Zulekha Hospital Dubai (38 St × 19A St)
-  street19a_zulekha_hospital: {
-    position: { x: -134, y: 18, z: 724 },
-    target: { x: -72.5, y: 11.5, z: 778 },
-  },
   // 204th Rd framing ENOC Petrol Station (ZOOM / McDonald's) & The Sheffield Private School
   street19a_enoc_sheffield: {
     position: { x: 148, y: 18, z: 878 },
     target: { x: 152, y: 8, z: 782 },
+  },
+  // 19A St × 42 St across from Al Nahda Pond Park framing Zulekha Hospital's curved metallic wing, signage & perimeter parking
+  street19a_zulekha_hospital: {
+    position: { x: -168, y: 14, z: 846 },
+    target: { x: -80, y: 12, z: 794 },
   },
 };
 
