@@ -77,6 +77,7 @@ export interface BaseTextureSet {
   dubaiLicensePlateMap: THREE.CanvasTexture;
   carGrilleMeshMap: THREE.CanvasTexture;
 
+  rehydrate: () => void;
   dispose: () => void;
 }
 
@@ -1713,7 +1714,7 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
   }
   const carGrilleMeshMap = track(finalizeTexture(gmC, true, aniso, 4, 2));
 
-  return {
+  const result: BaseTextureSet = {
     asphaltMap,
     asphaltBump,
     brickSidewalkMap,
@@ -1777,10 +1778,32 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
     greenBarrelRoofTileMap,
     dubaiLicensePlateMap,
     carGrilleMeshMap,
+    rehydrate: () => {
+      const fresh = createBaseTextures(maxAnisotropy);
+      const keys = Object.keys(result) as (keyof BaseTextureSet)[];
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        const target = result[key];
+        const source = fresh[key];
+        if (
+          target &&
+          source &&
+          typeof target === 'object' &&
+          'isTexture' in target &&
+          typeof source === 'object' &&
+          'isTexture' in source
+        ) {
+          target.image = source.image;
+          target.needsUpdate = true;
+        }
+      }
+      fresh.dispose();
+    },
     dispose: () => {
       created.forEach((t) => t.dispose());
     },
   };
+  return result;
 }
 
 /**
@@ -1898,6 +1921,18 @@ export function createVehicleOnlyTextures(maxAnisotropy: number): BaseTextureSet
     greenBarrelRoofTileMap: stub,
     dubaiLicensePlateMap,
     carGrilleMeshMap,
+    rehydrate: () => {
+      const fresh = createVehicleOnlyTextures(maxAnisotropy);
+      stub.image = fresh.asphaltMap.image;
+      stub.needsUpdate = true;
+      contactShadowMap.image = fresh.contactShadowMap.image;
+      contactShadowMap.needsUpdate = true;
+      dubaiLicensePlateMap.image = fresh.dubaiLicensePlateMap.image;
+      dubaiLicensePlateMap.needsUpdate = true;
+      carGrilleMeshMap.image = fresh.carGrilleMeshMap.image;
+      carGrilleMeshMap.needsUpdate = true;
+      fresh.dispose();
+    },
     dispose: () => {
       created.forEach((t) => t.dispose());
     },

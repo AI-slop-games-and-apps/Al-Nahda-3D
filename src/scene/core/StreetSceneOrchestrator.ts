@@ -68,6 +68,8 @@ export interface BuiltStreetScene {
     frustum: THREE.Frustum,
     distances: SpatialCullDistances,
   ) => void;
+  /** Repaints all building-owned Canvas2D signs and rebuilds packed signage atlases after GPU eviction */
+  rehydrateProceduralTextures: () => void;
   disposeGeometries: () => void;
 }
 
@@ -382,6 +384,12 @@ export function createProgressiveAlNahdaStreetScene(
     },
     applySpatialCulling: (camPos, frustum, distances) => {
       staticBatcher.applySpatialCulling(camPos, frustum, distances);
+    },
+    rehydrateProceduralTextures: () => {
+      ctx.signage.rehydrate();
+      if (staticBatcher.isBuilt()) {
+        staticBatcher.rehydrateSignageAtlases();
+      }
     },
     disposeGeometries,
     startStreaming: () => {
@@ -711,6 +719,12 @@ export function buildAlNahdaStreetScene(
     },
     applySpatialCulling: (camPos, frustum, distances) => {
       staticBatcher.applySpatialCulling(camPos, frustum, distances);
+    },
+    rehydrateProceduralTextures: () => {
+      ctx.signage.rehydrate();
+      if (staticBatcher.isBuilt()) {
+        staticBatcher.rehydrateSignageAtlases();
+      }
     },
     disposeGeometries: () => {
       const seen = new Set<THREE.BufferGeometry>();

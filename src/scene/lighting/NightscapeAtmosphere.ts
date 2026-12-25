@@ -18,6 +18,7 @@ import {
 export interface NightscapeAtmosphereHandle {
   group: THREE.Group;
   setVisible: (isNight: boolean) => void;
+  rehydrate: () => void;
   dispose: () => void;
 }
 
@@ -78,42 +79,41 @@ export function buildNightscapeAtmosphere(
     return t;
   };
 
+  const glowRecipes: { tex: THREE.CanvasTexture; stops: readonly [number, string][]; size: number }[] = [];
+  const createTrackedGlow = (stops: readonly [number, string][], size = 128): THREE.CanvasTexture => {
+    const tex = trackTex(createRadialGlowTexture(stops, size));
+    glowRecipes.push({ tex, stops, size });
+    return tex;
+  };
+
   // Shared soft radial glow textures
-  const roadPoolTex = trackTex(
-    createRadialGlowTexture([
-      [0.0, 'rgba(255, 244, 214, 0.85)'],
-      [0.28, 'rgba(255, 218, 152, 0.45)'],
-      [0.62, 'rgba(255, 188, 102, 0.14)'],
-      [1.0, 'rgba(255, 165, 70, 0.0)'],
-    ]),
-  );
+  const roadPoolTex = createTrackedGlow([
+    [0.0, 'rgba(255, 244, 214, 0.85)'],
+    [0.28, 'rgba(255, 218, 152, 0.45)'],
+    [0.62, 'rgba(255, 188, 102, 0.14)'],
+    [1.0, 'rgba(255, 165, 70, 0.0)'],
+  ]);
 
-  const haloTex = trackTex(
-    createRadialGlowTexture([
-      [0.0, 'rgba(255, 255, 255, 1.0)'],
-      [0.18, 'rgba(255, 248, 228, 0.82)'],
-      [0.48, 'rgba(255, 224, 165, 0.28)'],
-      [1.0, 'rgba(255, 200, 120, 0.0)'],
-    ]),
-  );
+  const haloTex = createTrackedGlow([
+    [0.0, 'rgba(255, 255, 255, 1.0)'],
+    [0.18, 'rgba(255, 248, 228, 0.82)'],
+    [0.48, 'rgba(255, 224, 165, 0.28)'],
+    [1.0, 'rgba(255, 200, 120, 0.0)'],
+  ]);
 
-  const beaconTex = trackTex(
-    createRadialGlowTexture([
-      [0.0, 'rgba(255, 220, 220, 1.0)'],
-      [0.24, 'rgba(255, 58, 48, 0.88)'],
-      [0.58, 'rgba(220, 24, 24, 0.24)'],
-      [1.0, 'rgba(180, 0, 0, 0.0)'],
-    ]),
-  );
+  const beaconTex = createTrackedGlow([
+    [0.0, 'rgba(255, 220, 220, 1.0)'],
+    [0.24, 'rgba(255, 58, 48, 0.88)'],
+    [0.58, 'rgba(220, 24, 24, 0.24)'],
+    [1.0, 'rgba(180, 0, 0, 0.0)'],
+  ]);
 
-  const blueNeonTex = trackTex(
-    createRadialGlowTexture([
-      [0.0, 'rgba(235, 248, 255, 0.95)'],
-      [0.25, 'rgba(120, 195, 255, 0.56)'],
-      [0.62, 'rgba(56, 130, 246, 0.16)'],
-      [1.0, 'rgba(37, 99, 235, 0.0)'],
-    ]),
-  );
+  const blueNeonTex = createTrackedGlow([
+    [0.0, 'rgba(235, 248, 255, 0.95)'],
+    [0.25, 'rgba(120, 195, 255, 0.56)'],
+    [0.62, 'rgba(56, 130, 246, 0.16)'],
+    [1.0, 'rgba(37, 99, 235, 0.0)'],
+  ]);
 
   // 1. Automatically extract all streetlamp luminaire world positions from the built scene
   sceneRoot.updateMatrixWorld(true);
@@ -481,6 +481,15 @@ export function buildNightscapeAtmosphere(
     group,
     setVisible: (isNight: boolean) => {
       group.visible = isNight;
+    },
+    rehydrate: () => {
+      for (let i = 0; i < glowRecipes.length; i++) {
+        const r = glowRecipes[i];
+        const fresh = createRadialGlowTexture(r.stops, r.size);
+        r.tex.image = fresh.image;
+        r.tex.needsUpdate = true;
+        fresh.dispose();
+      }
     },
     dispose: () => {
       for (const g of ownedGeos) g.dispose();

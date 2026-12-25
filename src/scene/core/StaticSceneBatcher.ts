@@ -106,6 +106,20 @@ interface AtlasSlot {
   readonly material: THREE.MeshLambertMaterial;
 }
 
+interface SignageAtlasPlacement {
+  readonly mat: THREE.MeshLambertMaterial;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+interface SignageAtlasPageRecord {
+  readonly diffuseTex: THREE.CanvasTexture;
+  readonly emissiveTex?: THREE.CanvasTexture;
+  readonly placements: readonly SignageAtlasPlacement[];
+}
+
 const SIGN_ATLAS_SIZE = 2048;
 const SIGN_ATLAS_PAD = 2;
 const SIGN_MAX_SLOT_W = 384;
@@ -158,6 +172,7 @@ function buildSignageAtlasMap(
   cells: Map<string, MeshEntry[]>,
   ownedTextures: THREE.Texture[],
   ownedMaterials: THREE.MeshLambertMaterial[],
+  atlasPages: SignageAtlasPageRecord[],
   isNight: boolean,
   maxSlotW = SIGN_MAX_SLOT_W,
   maxSlotH = SIGN_MAX_SLOT_H,
@@ -208,7 +223,7 @@ function buildSignageAtlasMap(
     cursorX: number;
     cursorY: number;
     shelfH: number;
-    placements: Array<{ mat: THREE.Material; x: number; y: number; w: number; h: number }>;
+    placements: SignageAtlasPlacement[];
   }
 
   const createPage = (): PageState | null => {
@@ -313,6 +328,11 @@ function buildSignageAtlasMap(
     atlasMat.userData.isSignageMaterial = true;
     atlasMat.userData.hasNightEmissive = Boolean(emissiveTex);
     ownedMaterials.push(atlasMat);
+    atlasPages.push({
+      diffuseTex,
+      emissiveTex,
+      placements: pg.placements,
+    });
 
     for (let k = 0; k < pg.placements.length; k++) {
       const pl = pg.placements[k];
@@ -464,6 +484,7 @@ export class StaticSceneBatcher {
   private ownedGeometries: THREE.BufferGeometry[] = [];
   private ownedAtlasTextures: THREE.Texture[] = [];
   private ownedAtlasMaterials: THREE.MeshLambertMaterial[] = [];
+  private atlasPages: SignageAtlasPageRecord[] = [];
   private batchedStaticMeshes: THREE.Mesh[] = [];
   private batchedVehicleBindings: HotSwappableVehicleBinding[] = [];
 
@@ -530,6 +551,7 @@ export class StaticSceneBatcher {
       this.ownedAtlasTextures[i].dispose();
     }
     this.ownedAtlasTextures = [];
+    this.atlasPages = [];
     this.buildingChunks = [];
     this.signageChunks = [];
     this.propFoliageChunks = [];
@@ -776,6 +798,7 @@ export class StaticSceneBatcher {
       buildingCells,
       this.ownedAtlasTextures,
       this.ownedAtlasMaterials,
+      this.atlasPages,
       this.isNight,
       512,
       512,
@@ -784,6 +807,7 @@ export class StaticSceneBatcher {
       signageCells,
       this.ownedAtlasTextures,
       this.ownedAtlasMaterials,
+      this.atlasPages,
       this.isNight,
       SIGN_MAX_SLOT_W,
       SIGN_MAX_SLOT_H,
@@ -887,6 +911,62 @@ export class StaticSceneBatcher {
 
   isSuspended(): boolean {
     return this.suspended;
+  }
+
+  isBuilt(): boolean {
+    return this.built;
+  }
+
+  /**
+   * Repaints all packed signage atlas CanvasTextures onto fresh `<canvas>` elements from their
+   * freshly rehydrated source sign textures, without disposing or rebuilding merged geometries.
+   */
+  rehydrateSignageAtlases(): void {
+    if (typeof document === 'undefined' || typeof HTMLCanvasElement === 'undefined') return;
+    for (let p = 0; p < this.atlasPages.length; p++) {
+      const pg = this.atlasPages[p];
+      const diffuseCanvas = document.createElement('canvas');
+      diffuseCanvas.width = SIGN_ATLAS_SIZE;
+      diffuseCanvas.height = SIGN_ATLAS_SIZE;
+      const diffuseCtx = diffuseCanvas.getContext('2d');
+      if (!diffuseCtx) continue;
+
+      let emissiveCanvas: HTMLCanvasElement | null = null;
+      let emissiveCtx: CanvasRenderingContext2D | null = null;
+      if (pg.emissiveTex) {
+        emissiveCanvas = document.createElement('canvas');
+        emissiveCanvas.width = SIGN_ATLAS_SIZE;
+        emissiveCanvas.height = SIGN_ATLAS_SIZE;
+        emissiveCtx = emissiveCanvas.getContext('2d');
+        if (emissiveCtx) {
+          emissiveCtx.fillStyle = '#000000';
+          emissiveCtx.fillRect(0, 0, SIGN_ATLAS_SIZE, SIGN_ATLAS_SIZE);
+        }
+      }
+
+      for (let k = 0; k < pg.placements.length; k++) {
+        const pl = pg.placements[k];
+        const mapImg = pl.mat.map?.image;
+        if (mapImg instanceof HTMLCanvasElement) {
+          diffuseCtx.drawImage(mapImg, pl.x - 1, pl.y - 1, pl.w + 2, pl.h + 2);
+          diffuseCtx.drawImage(mapImg, pl.x, pl.y, pl.w, pl.h);
+        }
+        if (emissiveCtx) {
+          const emImg = pl.mat.emissiveMap?.image;
+          if (emImg instanceof HTMLCanvasElement) {
+            emissiveCtx.drawImage(emImg, pl.x - 1, pl.y - 1, pl.w + 2, pl.h + 2);
+            emissiveCtx.drawImage(emImg, pl.x, pl.y, pl.w, pl.h);
+          }
+        }
+      }
+
+      pg.diffuseTex.image = diffuseCanvas;
+      pg.diffuseTex.needsUpdate = true;
+      if (pg.emissiveTex && emissiveCanvas) {
+        pg.emissiveTex.image = emissiveCanvas;
+        pg.emissiveTex.needsUpdate = true;
+      }
+    }
   }
 
   /** Reset all spatial chunk visibilities to true (e.g., for shadow bake or high-altitude overview). */

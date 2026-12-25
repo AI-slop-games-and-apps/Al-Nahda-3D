@@ -39,8 +39,16 @@ interface IlluminatedSignEntry {
  * while guaranteeing SRGBColorSpace, max anisotropy, night-mode emissive switching, and full disposal.
  * Uses lightweight Lambert shading for matte non-metallic signs to avoid costly per-sign PBR IBL lookups.
  */
+interface TextureRecipe {
+  texture: THREE.CanvasTexture;
+  width: number;
+  height: number;
+  draw: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+}
+
 export class SignageFactory {
   private readonly textures: THREE.CanvasTexture[] = [];
+  private readonly recipes: TextureRecipe[] = [];
   private readonly materials: SignMaterial[] = [];
   private readonly illuminated: IlluminatedSignEntry[] = [];
   private readonly cache = new Map<string, SignMaterial>();
@@ -74,6 +82,7 @@ export class SignageFactory {
     }
     tex.needsUpdate = true;
     this.textures.push(tex);
+    this.recipes.push({ texture: tex, width, height, draw });
     return tex;
   }
 
@@ -159,11 +168,31 @@ export class SignageFactory {
     }
   }
 
+  /**
+   * Repaints every procedural signage CanvasTexture onto a brand-new HTMLCanvasElement
+   * and flags `needsUpdate = true` (recovers cleanly from Android Chrome GPU/2D canvas eviction).
+   */
+  rehydrate(): void {
+    for (let i = 0; i < this.recipes.length; i++) {
+      const r = this.recipes[i];
+      const freshCanvas = document.createElement('canvas');
+      freshCanvas.width = r.width;
+      freshCanvas.height = r.height;
+      const ctx = freshCanvas.getContext('2d');
+      if (ctx) {
+        r.draw(ctx, r.width, r.height);
+        r.texture.image = freshCanvas;
+        r.texture.needsUpdate = true;
+      }
+    }
+  }
+
   dispose(): void {
     this.materials.forEach((m) => m.dispose());
     this.textures.forEach((t) => t.dispose());
     this.materials.length = 0;
     this.textures.length = 0;
+    this.recipes.length = 0;
     this.illuminated.length = 0;
     this.cache.clear();
   }

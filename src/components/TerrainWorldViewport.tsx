@@ -6,6 +6,11 @@ import type { GraphicsQualityPreset, LightingPreset } from '../scene/core/types'
 import type { BaseTerrainWorldModule } from '../scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult } from '../scene/worlds/types';
 import { SceneLoadingBadge } from './SceneLoadingBadge';
+import {
+  createCanvasEvictionCanary,
+  markSceneGpuResourcesDirty,
+  shouldRecoverOnVisibilityResume,
+} from '../scene/core/WebGlRecovery';
 import { GeometryPool } from '../scene/core/GeometryPool';
 import { createVehicleOnlyTextures } from '../scene/materials/BaseTextureLibrary';
 import { createBaseMaterialPalette } from '../scene/materials/BaseMaterialPalette';
@@ -242,10 +247,14 @@ export const TerrainWorldViewport = forwardRef<
     scene.background = new THREE.Color(0xaad6f2);
 
     // Studio PMREM reflection environment for copper/gold temple roofs & water sheen
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const buildTerrainEnvTarget = () => {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const rt = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      pmrem.dispose();
+      return rt;
+    };
+    let envTarget = buildTerrainEnvTarget();
     scene.environment = envTarget.texture;
-    pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(46, width / height, 2, 12000);
     const initialPreset =
@@ -358,7 +367,7 @@ export const TerrainWorldViewport = forwardRef<
       return tex;
     };
 
-    const headBeamTex = makeBeamTex(
+    let headBeamTex = makeBeamTex(
       'rgba(255, 250, 232, 0.62)',
       'rgba(255, 242, 208, 0.22)',
       'rgba(255, 235, 190, 0.0)',
@@ -374,7 +383,7 @@ export const TerrainWorldViewport = forwardRef<
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -6,
     });
-    const brakeHaloTex = makeBeamTex(
+    let brakeHaloTex = makeBeamTex(
       'rgba(255, 36, 36, 0.95)',
       'rgba(255, 16, 24, 0.45)',
       'rgba(255, 0, 0, 0.0)',
@@ -602,15 +611,19 @@ export const TerrainWorldViewport = forwardRef<
     let lastFpsEmitAt = 0;
     let smoothedFps = 0;
 
+    let terrainContextLost = false;
     const requestRender = () => {
-      if (disposed) return;
+      if (disposed || terrainContextLost) return;
       if (renderBusy) {
         renderDirty = true;
         return;
       }
       renderBusy = true;
       frameId = requestAnimationFrame(() => {
-        if (disposed) return;
+        if (disposed || terrainContextLost) {
+          renderBusy = false;
+          return;
+        }
         renderDirty = false;
         const now = performance.now();
         const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
@@ -1027,6 +1040,112 @@ export const TerrainWorldViewport = forwardRef<
       },
     };
 
+    // WebGL context-loss & mobile minimize/resume recovery for Terrain World
+    let terrainLostWhileHidden = false;
+    let terrainHiddenAtMs: number | null = null;
+    const terrainCanary = createCanvasEvictionCanary();
+
+    const recoverTerrainGpuResources = () => {
+      if (disposed) return;
+      const gl = renderer.getContext();
+      if (gl && gl.isContextLost()) return;
+
+      terrainContextLost = false;
+      terrainLostWhileHidden = false;
+      renderer.state.reset();
+
+      const prevEnv = envTarget;
+      envTarget = buildTerrainEnvTarget();
+      scene.environment = envTarget.texture;
+      prevEnv.dispose();
+
+      vehicleTextures.rehydrate();
+      const nextHead = makeBeamTex(
+        'rgba(255, 250, 232, 0.62)',
+        'rgba(255, 242, 208, 0.22)',
+        'rgba(255, 235, 190, 0.0)',
+        112,
+      );
+      headBeamMat.map = nextHead;
+      headBeamMat.needsUpdate = true;
+      headBeamTex.dispose();
+      headBeamTex = nextHead;
+
+      const nextBrake = makeBeamTex(
+        'rgba(255, 36, 36, 0.95)',
+        'rgba(255, 16, 24, 0.45)',
+        'rgba(255, 0, 0, 0.0)',
+        64,
+      );
+      brakeHaloMat.map = nextBrake;
+      brakeHaloMat.needsUpdate = true;
+      brakeHaloTex.dispose();
+      brakeHaloTex = nextBrake;
+
+      markSceneGpuResourcesDirty(scene);
+      if (renderer.shadowMap.enabled) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(computeTerrainPixelRatio(graphicsQualityRef.current, isSoftwareGl));
+      renderer.setSize(w, h);
+
+      terrainCanary.repaint();
+      lastFrameTime = performance.now();
+      renderBusy = false;
+      requestRender();
+    };
+
+    const onTerrainContextLost = (e: Event) => {
+      e.preventDefault();
+      terrainContextLost = true;
+      terrainLostWhileHidden = true;
+      renderBusy = false;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+    };
+    const onTerrainContextRestored = () => {
+      requestAnimationFrame(() => {
+        recoverTerrainGpuResources();
+      });
+    };
+    const onTerrainVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        terrainHiddenAtMs = performance.now();
+        pressedKeys.clear();
+        virtualKeys.clear();
+        return;
+      }
+      const hiddenDurationMs = terrainHiddenAtMs !== null ? performance.now() - terrainHiddenAtMs : 0;
+      terrainHiddenAtMs = null;
+      if (
+        shouldRecoverOnVisibilityResume({
+          hiddenDurationMs,
+          canaryEvicted: terrainCanary.isEvicted(),
+          contextWasLost: terrainLostWhileHidden || terrainContextLost,
+        })
+      ) {
+        requestAnimationFrame(() => recoverTerrainGpuResources());
+      } else {
+        lastFrameTime = performance.now();
+        requestRender();
+      }
+    };
+    const onTerrainPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        requestAnimationFrame(() => recoverTerrainGpuResources());
+      }
+    };
+
+    renderer.domElement.addEventListener('webglcontextlost', onTerrainContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onTerrainContextRestored);
+    document.addEventListener('visibilitychange', onTerrainVisibilityChange);
+    window.addEventListener('pageshow', onTerrainPageShow);
+
     return () => {
       disposed = true;
       streamHandle.cancel();
@@ -1039,6 +1158,10 @@ export const TerrainWorldViewport = forwardRef<
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('webglcontextlost', onTerrainContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onTerrainContextRestored);
+      document.removeEventListener('visibilitychange', onTerrainVisibilityChange);
+      window.removeEventListener('pageshow', onTerrainPageShow);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);

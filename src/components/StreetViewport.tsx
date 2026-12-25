@@ -25,6 +25,11 @@ import {
 } from '../scene/core/StreetSceneOrchestrator';
 import { SceneLoadingBadge } from './SceneLoadingBadge';
 import { raycastWithBoundsPrefilter } from '../scene/core/MeshOptimizer';
+import {
+  createCanvasEvictionCanary,
+  markSceneGpuResourcesDirty,
+  shouldRecoverOnVisibilityResume,
+} from '../scene/core/WebGlRecovery';
 import { applyCharacterPose } from '../scene/character/CharacterRigBuilder';
 import {
   buildStreetCollidersWithOverrides,
@@ -683,11 +688,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       scene.fog = new THREE.FogExp2(LIGHTING_CONFIGS.noon.fogColor, currentBaseFogDensity);
 
       // Mandatory studio environment reflections via RoomEnvironment on every device
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      const buildRoomEnvironmentTarget = () => {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const rt = pmrem.fromScene(new RoomEnvironment(), 0.04);
+        pmrem.dispose();
+        return rt;
+      };
+      let envRT = buildRoomEnvironmentTarget();
       scene.environment = envRT.texture;
       scene.environmentIntensity = LIGHTING_CONFIGS.noon.environmentIntensity;
-      pmrem.dispose();
 
       // Gradient sky dome centered on the camera every frame so it never clips far plane
       const skyGeo = new THREE.SphereGeometry(3400, 32, 20);
@@ -819,7 +828,23 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         return tex;
       };
 
-      const playerBrakeHaloTex = makeRadialGlowTex(
+      const makePlayerHeadlightBeamTex = (): THREE.CanvasTexture => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d')!;
+        const grad = g.createRadialGradient(64, 112, 6, 64, 54, 62);
+        grad.addColorStop(0.0, 'rgba(255, 250, 232, 0.65)');
+        grad.addColorStop(0.45, 'rgba(255, 244, 210, 0.24)');
+        grad.addColorStop(1.0, 'rgba(255, 236, 190, 0.0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        return tex;
+      };
+      let playerBrakeHaloTex = makeRadialGlowTex(
         'rgba(255, 36, 36, 0.95)',
         'rgba(255, 16, 24, 0.45)',
         'rgba(255, 0, 0, 0.0)',
@@ -845,22 +870,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       playerCarRoot.add(playerBrakeHalos);
 
       // Auto night headlight projected beams + forward road illumination light
-      const playerHeadlightBeamTex = (() => {
-        const c = document.createElement('canvas');
-        c.width = 128;
-        c.height = 128;
-        const g = c.getContext('2d')!;
-        const grad = g.createRadialGradient(64, 112, 6, 64, 54, 62);
-        grad.addColorStop(0.0, 'rgba(255, 250, 232, 0.65)');
-        grad.addColorStop(0.45, 'rgba(255, 244, 210, 0.24)');
-        grad.addColorStop(1.0, 'rgba(255, 236, 190, 0.0)');
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 128, 128);
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.needsUpdate = true;
-        return tex;
-      })();
+      let playerHeadlightBeamTex = makePlayerHeadlightBeamTex();
       const playerHeadlightBeamMat = new THREE.MeshBasicMaterial({
         map: playerHeadlightBeamTex,
         transparent: true,
@@ -2175,15 +2185,23 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
       }
 
+      let contextIsLost = false;
+      let contextWasLostWhileHidden = false;
+      let hiddenAtMs: number | null = null;
+      const canvasCanary = createCanvasEvictionCanary();
+
       function requestRender() {
-        if (disposed) return;
+        if (disposed || contextIsLost) return;
         if (renderBusy) {
           renderDirty = true;
           return;
         }
         renderBusy = true;
         frameId = requestAnimationFrame(() => {
-          if (disposed) return;
+          if (disposed || contextIsLost) {
+            renderBusy = false;
+            return;
+          }
           renderDirty = false;
           const now = performance.now();
           const dt = Math.min(0.08, Math.max(0.008, (now - lastTickTime) / 1000));
@@ -3359,17 +3377,132 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       };
       window.addEventListener('resize', onResize);
 
-      // WebGL context loss safety
+      // Full GPU / WebGL recovery after mobile minimize/resume or context restoration:
+      // Mobile Chrome (Android) evicts GPU-backed 2D <canvas> surfaces, PMREM RenderTargets,
+      // and static shadow maps when backgrounded, turning sky & textured buildings black unless
+      // procedural canvases, RoomEnvironment, and shadows are cleanly regenerated.
+      const recoverGpuResources = () => {
+        if (disposed) return;
+        const gl = renderer.getContext();
+        if (gl && gl.isContextLost()) return;
+
+        contextIsLost = false;
+        contextWasLostWhileHidden = false;
+        setContextLost(false);
+
+        renderer.state.reset();
+
+        // 1. Repaint sky dome gradient onto a fresh canvas
+        const cfg = LIGHTING_CONFIGS[lightingPresetRef.current];
+        const nextSky = createSkyDomeTexture(cfg);
+        skyMat.map = nextSky;
+        skyMat.needsUpdate = true;
+        skyTex.dispose();
+        skyTex = nextSky;
+
+        // 2. Regenerate RoomEnvironment PMREM RenderTarget
+        const prevEnvRT = envRT;
+        envRT = buildRoomEnvironmentTarget();
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = cfg.environmentIntensity;
+        prevEnvRT.dispose();
+
+        // 3. Rehydrate all procedural Canvas2D textures (roads, buildings, signs, atlases, night glows)
+        textures.rehydrate();
+        built.rehydrateProceduralTextures();
+        nightscape?.rehydrate();
+
+        const nextBrakeTex = makeRadialGlowTex(
+          'rgba(255, 36, 36, 0.95)',
+          'rgba(255, 16, 24, 0.45)',
+          'rgba(255, 0, 0, 0.0)',
+        );
+        playerBrakeHaloMat.map = nextBrakeTex;
+        playerBrakeHaloMat.needsUpdate = true;
+        playerBrakeHaloTex.dispose();
+        playerBrakeHaloTex = nextBrakeTex;
+
+        const nextHeadTex = makePlayerHeadlightBeamTex();
+        playerHeadlightBeamMat.map = nextHeadTex;
+        playerHeadlightBeamMat.needsUpdate = true;
+        playerHeadlightBeamTex.dispose();
+        playerHeadlightBeamTex = nextHeadTex;
+
+        // 4. Flag all scene materials & textures (including GLB car/character maps) for fresh upload
+        markSceneGpuResourcesDirty(scene);
+
+        // 5. Re-bake one-shot static shadow map so cleared depth buffer doesn't shadow the whole city
+        if (renderer.shadowMap.enabled) {
+          renderer.shadowMap.needsUpdate = true;
+        }
+
+        // 6. Resync viewport dimensions (mobile browser chrome often resizes on resume)
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(computeTargetPixelRatio(graphicsQualityRef.current, isSoftwareGl));
+        renderer.setSize(w, h);
+
+        canvasCanary.repaint();
+        lastTickTime = performance.now();
+        renderBusy = false;
+        requestRender();
+      };
+
+      // WebGL context loss & mobile visibility-resume recovery
       const onContextLost = (e: Event) => {
         e.preventDefault();
+        contextIsLost = true;
+        contextWasLostWhileHidden = true;
+        renderBusy = false;
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
         setContextLost(true);
       };
       const onContextRestored = () => {
-        setContextLost(false);
-        requestRender();
+        // Defer one frame so Three.js's internal onContextRestore finishes resetting its caches first
+        requestAnimationFrame(() => {
+          recoverGpuResources();
+        });
       };
+      const onVisibilityChange = () => {
+        if (document.visibilityState === 'hidden') {
+          hiddenAtMs = performance.now();
+          pressedKeys.clear();
+          virtualKeys.clear();
+          return;
+        }
+        const hiddenDurationMs = hiddenAtMs !== null ? performance.now() - hiddenAtMs : 0;
+        hiddenAtMs = null;
+        const skyCanvas = skyTex.image instanceof HTMLCanvasElement ? skyTex.image : null;
+        const needsRecovery = shouldRecoverOnVisibilityResume({
+          hiddenDurationMs,
+          canaryEvicted: canvasCanary.isEvicted(skyCanvas),
+          contextWasLost: contextWasLostWhileHidden,
+        });
+        if (needsRecovery) {
+          // Wait one animation frame for Android Chrome's compositor surface to finish reattaching
+          requestAnimationFrame(() => {
+            recoverGpuResources();
+          });
+        } else {
+          lastTickTime = performance.now();
+          requestRender();
+        }
+      };
+      const onPageShow = (e: PageTransitionEvent) => {
+        if (e.persisted) {
+          requestAnimationFrame(() => {
+            recoverGpuResources();
+          });
+        }
+      };
+
       renderer.domElement.addEventListener('webglcontextlost', onContextLost);
       renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('pageshow', onPageShow);
 
       // Trigger immediate frame-1 paint (sky, lighting, roads, walker) before streaming buildings
       requestRender();
@@ -3466,6 +3599,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
         renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('pageshow', onPageShow);
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
         window.removeEventListener('blur', onWindowBlur);
@@ -3554,9 +3689,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         {contextLost && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-slate-100 p-6">
             <div className="max-w-sm text-center space-y-2">
-              <p className="text-base font-semibold">3D WebGL context paused</p>
+              <p className="text-base font-semibold">Restoring 3D graphics...</p>
               <p className="text-sm text-slate-400">
-                Graphics context was temporarily suspended. Reload the page to restore the Al Nahda 3D viewport.
+                Graphics context was paused while the browser was in the background and will resume automatically.
               </p>
             </div>
           </div>
