@@ -1,6 +1,9 @@
 import { Car, ChevronDown, ChevronUp, CircleDot, Gauge, Moon, Mountain, Sun, Sunset } from 'lucide-react';
 import type { LightingPreset } from '../scene/core/types';
 import type { WorldDescriptor } from '../scene/worlds/types';
+import type { LiveGpsViewportState } from '../geo/GpsBeaconMesh';
+import type { GpsConnectionStatus } from '../geo/GpsLocationService';
+import { CollapsedGpsPills, DockGpsButtons } from './GpsDockControls';
 
 interface TerrainControlDockProps {
   world: WorldDescriptor;
@@ -9,6 +12,9 @@ interface TerrainControlDockProps {
   verticalScale: number;
   showRadiusRing: boolean;
   driveMode: boolean;
+  liveGps: LiveGpsViewportState;
+  gpsStatus: GpsConnectionStatus;
+  gpsError?: string | null;
   trafficEnabled: boolean;
   collapsed: boolean;
   onSelectPreset: (presetId: string) => void;
@@ -16,6 +22,8 @@ interface TerrainControlDockProps {
   onChangeVerticalScale: (scale: number) => void;
   onToggleRadiusRing: () => void;
   onToggleDriveMode: () => void;
+  onToggleLiveGps: () => void;
+  onCycleCompassLock: () => void;
   onToggleTraffic: () => void;
   onToggleCollapsed: () => void;
 }
@@ -27,6 +35,9 @@ export function TerrainControlDock({
   verticalScale,
   showRadiusRing,
   driveMode,
+  liveGps,
+  gpsStatus,
+  gpsError,
   trafficEnabled,
   collapsed,
   onSelectPreset,
@@ -34,12 +45,14 @@ export function TerrainControlDock({
   onChangeVerticalScale,
   onToggleRadiusRing,
   onToggleDriveMode,
+  onToggleLiveGps,
+  onCycleCompassLock,
   onToggleTraffic,
   onToggleCollapsed,
 }: TerrainControlDockProps) {
   return (
     <div
-      className="fixed bottom-4 left-3 right-3 z-20 flex flex-col items-center pointer-events-none"
+      className="fixed bottom-4 pb-[env(safe-area-inset-bottom)] left-3 right-3 z-20 flex flex-col items-center pointer-events-none"
       data-testid="terrain-control-dock"
     >
       <div className="mb-1.5 flex items-center gap-1.5">
@@ -62,6 +75,15 @@ export function TerrainControlDock({
             <Gauge className="w-3.5 h-3.5" />
             <span>Exit Drive</span>
           </button>
+        )}
+        {collapsed && (
+          <CollapsedGpsPills
+            liveGps={liveGps}
+            gpsStatus={gpsStatus}
+            gpsError={gpsError}
+            onToggleLiveGps={onToggleLiveGps}
+            onCycleCompassLock={onCycleCompassLock}
+          />
         )}
       </div>
 
@@ -220,6 +242,15 @@ export function TerrainControlDock({
               )}
             </span>
           </button>
+
+          {/* Real-Time Device GPS Tracking (Walk <-> Car Auto-Switch + Compass Rotation) */}
+          <DockGpsButtons
+            liveGps={liveGps}
+            gpsStatus={gpsStatus}
+            gpsError={gpsError}
+            onToggleLiveGps={onToggleLiveGps}
+            onCycleCompassLock={onCycleCompassLock}
+          />
 
           {/* Autonomous Kerala Left-Hand Traffic Toggle */}
           <button

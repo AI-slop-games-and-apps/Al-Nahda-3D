@@ -112,6 +112,18 @@ import {
 import { GeometryPool } from '../scene/core/GeometryPool';
 import { VehicleFactory } from '../scene/kits/VehicleFactory';
 import type { ViewportFpsStats } from './FpsCounterHud';
+import {
+  DEFAULT_LIVE_GPS_VIEWPORT_STATE,
+  createGpsBeaconMesh,
+  type LiveGpsViewportState,
+} from '../geo/GpsBeaconMesh';
+import {
+  compassBearingToWorldYaw,
+  lerpAngleRad,
+  shortestAngleDeltaRad,
+  stepGpsCarTowardTarget,
+  stepGpsCharacterTowardTarget,
+} from '../geo/liveGpsMath';
 
 export interface StreetViewportHandle {
   flyToPreset: (presetId: CameraPresetId) => void;
@@ -120,6 +132,8 @@ export interface StreetViewportHandle {
   focusRoadTarget: (target: SelectedRoadTarget) => void;
   enterWalkMode: (street: StreetGroupId) => void;
   enterDriveMode: (street: StreetGroupId) => void;
+  getWalkerPosition: () => { x: number; z: number };
+  recenterLiveGpsCamera: () => void;
   setVirtualKey: (code: string, pressed: boolean) => void;
   clearVirtualKeys: () => void;
   exportAssetGlb: (assetId: string) => Promise<void>;
@@ -132,6 +146,8 @@ interface StreetViewportProps {
   selectedAssetId: string | null;
   walkMode: boolean;
   driveMode: boolean;
+  liveGps?: LiveGpsViewportState;
+  onReleaseCompassLock?: () => void;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
@@ -365,6 +381,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       selectedAssetId,
       walkMode,
       driveMode,
+      liveGps = DEFAULT_LIVE_GPS_VIEWPORT_STATE,
+      onReleaseCompassLock,
       trafficEnabled,
       vehicleModelMode,
       onVehicleGlbStatusChange,
@@ -454,6 +472,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     walkModeRef.current = walkMode;
     const driveModeRef = useRef(driveMode);
     driveModeRef.current = driveMode;
+    const liveGpsRef = useRef<LiveGpsViewportState>(liveGps);
+    liveGpsRef.current = liveGps;
+    const onReleaseCompassLockRef = useRef(onReleaseCompassLock);
+    onReleaseCompassLockRef.current = onReleaseCompassLock;
     const trafficEnabledRef = useRef(trafficEnabled);
     trafficEnabledRef.current = trafficEnabled;
     const editModeRef = useRef(editMode);
@@ -491,6 +513,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       focusRoadTarget: (target: SelectedRoadTarget) => void;
       enterWalkMode: (street: StreetGroupId) => void;
       enterDriveMode: (street: StreetGroupId) => void;
+      getWalkerPosition: () => { x: number; z: number };
+      recenterLiveGpsCamera: () => void;
+      syncLiveGps: (gps: LiveGpsViewportState) => void;
       setDriveModeVisible: (visible: boolean) => void;
       setVirtualKey: (code: string, pressed: boolean) => void;
       clearVirtualKeys: () => void;
@@ -538,6 +563,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
         enterDriveMode: (street: StreetGroupId) => {
           sceneApiRef.current?.enterDriveMode(street);
+        },
+        getWalkerPosition: () => {
+          return sceneApiRef.current?.getWalkerPosition() ?? { x: 0, z: 0 };
+        },
+        recenterLiveGpsCamera: () => {
+          sceneApiRef.current?.recenterLiveGpsCamera();
         },
         setVirtualKey: (code: string, pressed: boolean) => {
           sceneApiRef.current?.setVirtualKey(code, pressed);
@@ -607,6 +638,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     useEffect(() => {
       sceneApiRef.current?.setDriveModeVisible(driveMode);
     }, [driveMode]);
+
+    // Sync Live GPS target, walk/car transport switch, and compass bearing without recreating WebGL scene
+    useEffect(() => {
+      sceneApiRef.current?.syncLiveGps(liveGps);
+    }, [liveGps]);
 
     // Sync Procedural vs GLB car model toggle without recreating WebGL scene
     useEffect(() => {
@@ -810,6 +846,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       playerCarRoot.visible = driveModeRef.current;
       scene.add(playerCarRoot);
 
+      const gpsBeacon = createGpsBeaconMesh();
+      scene.add(gpsBeacon.group);
+      let gpsSnappedFirstFix = false;
+      let lastGpsTransportMode: 'walk' | 'car' = 'walk';
+
       // Dynamic player-car brake light halos + auto night headlight beams & forward road light
       const makeRadialGlowTex = (innerRgba: string, midRgba: string, outerRgba: string): THREE.CanvasTexture => {
         const c = document.createElement('canvas');
@@ -978,7 +1019,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       };
 
       const syncPlayerCarLights = (braking: boolean, night: boolean) => {
-        const showLights = driveModeRef.current;
+        const showLights =
+          driveModeRef.current ||
+          (liveGpsRef.current.enabled && liveGpsRef.current.transportMode === 'car');
         playerBrakeHalos.visible = showLights && braking;
         const brakeIntensity = braking ? 3.8 : night ? 1.55 : 0.25;
         for (let i = 0; i < playerCarBrakeMats.length; i++) {
@@ -1880,7 +1923,136 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
         }
 
-        if (driveModeRef.current) {
+        if (liveGpsRef.current.enabled) {
+          const gps = liveGpsRef.current;
+          const northYawRad = editorStateRef.current.geoOrigin.northYawRad;
+          const compassWorldYaw =
+            gps.compassBearingDeg !== null
+              ? compassBearingToWorldYaw(gps.compassBearingDeg, northYawRad)
+              : null;
+          const courseWorldYaw =
+            gps.courseHeadingDeg !== null
+              ? compassBearingToWorldYaw(gps.courseHeadingDeg, northYawRad)
+              : null;
+
+          let entityX = charState.x;
+          let entityY = charState.y;
+          let entityZ = charState.z;
+          let entityYaw = charState.yaw;
+
+          if (gps.hasFix) {
+            isFlying = false;
+            if (gps.transportMode === 'car') {
+              const prevX = driveState.x;
+              const prevY = driveState.y;
+              const prevZ = driveState.z;
+              const curGroundY = sampleWalkableGroundY(driveState.x, driveState.z);
+              const stepped = stepGpsCarTowardTarget({
+                state: driveState,
+                targetX: gps.targetX,
+                targetZ: gps.targetZ,
+                courseWorldYaw: courseWorldYaw ?? compassWorldYaw,
+                gpsSpeedMps: gps.speedMps,
+                dt,
+                targetGroundY: curGroundY,
+              });
+              driveState = stepped.state;
+              syncPlayerCarTransform();
+              if (stepped.stillMoving) keepAnimating = true;
+
+              camera.position.x += driveState.x - prevX;
+              camera.position.y += driveState.y - prevY;
+              camera.position.z += driveState.z - prevZ;
+              controls.target.set(driveState.x, driveState.y + 1.35, driveState.z);
+
+              entityX = driveState.x;
+              entityY = driveState.y;
+              entityZ = driveState.z;
+              entityYaw = driveState.yaw;
+            } else {
+              const prevX = charState.x;
+              const prevY = charState.y;
+              const prevZ = charState.z;
+              const curGroundY = sampleWalkableGroundY(charState.x, charState.z);
+              const stepped = stepGpsCharacterTowardTarget({
+                state: charState,
+                targetX: gps.targetX,
+                targetZ: gps.targetZ,
+                compassWorldYaw: compassWorldYaw ?? courseWorldYaw,
+                gpsSpeedMps: gps.speedMps,
+                dt,
+                colliders: streetColliders,
+                targetGroundY: curGroundY,
+              });
+              const landedY =
+                Math.abs(stepped.state.x - prevX) > 1e-4 || Math.abs(stepped.state.z - prevZ) > 1e-4
+                  ? sampleWalkableGroundY(stepped.state.x, stepped.state.z)
+                  : curGroundY;
+              if (landedY > stepped.state.y + 0.002) {
+                const stepUpBlend = 1 - Math.exp(-32.0 * Math.max(0.008, Math.min(0.1, dt)));
+                stepped.state.y += (landedY - stepped.state.y) * stepUpBlend;
+              }
+              charState = stepped.state;
+              syncCharacterTransform();
+              if (stepped.stillMoving) keepAnimating = true;
+
+              camera.position.x += charState.x - prevX;
+              camera.position.y += charState.y - prevY;
+              camera.position.z += charState.z - prevZ;
+              controls.target.set(charState.x, charState.y + 1.48, charState.z);
+
+              entityX = charState.x;
+              entityY = charState.y;
+              entityZ = charState.z;
+              entityYaw = charState.yaw;
+            }
+          } else if (compassWorldYaw !== null && gps.transportMode === 'walk') {
+            if (Math.abs(shortestAngleDeltaRad(charState.yaw, compassWorldYaw)) > 0.012) {
+              charState = {
+                ...charState,
+                yaw: lerpAngleRad(charState.yaw, compassWorldYaw, 1 - Math.exp(-10 * dt)),
+              };
+              syncCharacterTransform();
+              keepAnimating = true;
+            }
+            entityYaw = charState.yaw;
+          }
+
+          const effectiveHeadingYaw =
+            gps.transportMode === 'car' || gps.speedMps >= 3.0
+              ? (courseWorldYaw ?? entityYaw)
+              : (compassWorldYaw ?? courseWorldYaw ?? entityYaw);
+
+          gpsBeacon.update(
+            entityX,
+            entityY,
+            entityZ,
+            effectiveHeadingYaw,
+            gps.accuracyMeters,
+            gps.hasFix,
+          );
+
+          if (gps.compassLock === 'heading' || gps.compassLock === 'north') {
+            const desiredLookYaw =
+              gps.compassLock === 'north'
+                ? compassBearingToWorldYaw(0, northYawRad)
+                : effectiveHeadingYaw;
+            const offX = controls.target.x - camera.position.x;
+            const offZ = controls.target.z - camera.position.z;
+            const horizDist = Math.max(2.6, Math.hypot(offX, offZ));
+            const curLookYaw = Math.atan2(offX, offZ);
+            if (Math.abs(shortestAngleDeltaRad(curLookYaw, desiredLookYaw)) > 0.004) {
+              const nextLookYaw = lerpAngleRad(
+                curLookYaw,
+                desiredLookYaw,
+                1 - Math.exp(-7.5 * dt),
+              );
+              camera.position.x = controls.target.x - Math.sin(nextLookYaw) * horizDist;
+              camera.position.z = controls.target.z - Math.cos(nextLookYaw) * horizDist;
+              keepAnimating = true;
+            }
+          }
+        } else if (driveModeRef.current) {
           const throttle =
             (isKeyDown('KeyW') || isKeyDown('ArrowUp') ? 1 : 0) -
             (isKeyDown('KeyS') || isKeyDown('ArrowDown') ? 1 : 0);
@@ -2016,17 +2188,21 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
         // Advance smart autonomous neighborhood traffic (paused automatically during Edit Mode)
         if (trafficEnabledRef.current && !editModeRef.current && trafficSim) {
+          const gpsCarActive =
+            liveGpsRef.current.enabled && liveGpsRef.current.transportMode === 'car';
           trafficSim.step(dt, {
-            x: driveModeRef.current ? driveState.x : charState.x,
-            z: driveModeRef.current ? driveState.z : charState.z,
-            active: walkModeRef.current || driveModeRef.current,
+            x: driveModeRef.current || gpsCarActive ? driveState.x : charState.x,
+            z: driveModeRef.current || gpsCarActive ? driveState.z : charState.z,
+            active: walkModeRef.current || driveModeRef.current || liveGpsRef.current.enabled,
           });
           camera.updateMatrixWorld();
           _cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
           _cullFrustum.setFromProjectionMatrix(_cullProjScreen);
           const trafficMaxDist = getViewportCullConfig(
             graphicsQualityRef.current,
-            walkModeRef.current || driveModeRef.current,
+            walkModeRef.current ||
+              driveModeRef.current ||
+              (liveGpsRef.current.enabled && camera.position.y < 45),
           ).trafficMaxDist;
           trafficRenderer.syncFromSimulator(trafficSim, {
             camX: camera.position.x,
@@ -2118,7 +2294,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           return;
         }
 
-        const isGroundMode = walkModeRef.current || driveModeRef.current;
+        const isGroundMode =
+          walkModeRef.current ||
+          driveModeRef.current ||
+          (liveGpsRef.current.enabled && camera.position.y < 45);
         camera.updateMatrixWorld();
         _cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         _cullFrustum.setFromProjectionMatrix(_cullProjScreen);
@@ -2211,7 +2390,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           const dampingActive = controls.update();
           const nextNear = computeAdaptiveNearPlane(
             camera.position.distanceTo(controls.target),
-            walkModeRef.current || driveModeRef.current,
+            walkModeRef.current || driveModeRef.current || liveGpsRef.current.enabled,
           );
           if (Math.abs(camera.near - nextNear) > 0.05) {
             camera.near = nextNear;
@@ -3043,7 +3222,126 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           lastTickTime = performance.now();
           requestRender();
         },
+        getWalkerPosition: () => ({ x: charState.x, z: charState.z }),
+        recenterLiveGpsCamera: () => {
+          const gps = liveGpsRef.current;
+          if (!gps.enabled) return;
+          const northYawRad = editorStateRef.current.geoOrigin.northYawRad;
+          const isCar = gps.transportMode === 'car';
+          const ex = isCar ? driveState.x : charState.x;
+          const ey = isCar ? driveState.y : charState.y;
+          const ez = isCar ? driveState.z : charState.z;
+          const lookYaw =
+            gps.compassLock === 'north'
+              ? compassBearingToWorldYaw(0, northYawRad)
+              : gps.compassBearingDeg !== null
+                ? compassBearingToWorldYaw(gps.compassBearingDeg, northYawRad)
+                : isCar
+                  ? driveState.yaw
+                  : charState.yaw;
+          const dist = isCar ? 15.5 : 11.5;
+          const height = isCar ? 7.5 : 6.2;
+          controls.target.set(ex, ey + 1.45, ez);
+          camera.position.set(
+            ex - Math.sin(lookYaw) * dist,
+            ey + height,
+            ez - Math.cos(lookYaw) * dist,
+          );
+          isFlying = false;
+          controls.update();
+          lastTickTime = performance.now();
+          requestRender();
+        },
+        syncLiveGps: (gps: LiveGpsViewportState) => {
+          liveGpsRef.current = gps;
+          if (!gps.enabled) {
+            gpsSnappedFirstFix = false;
+            lastGpsTransportMode = 'walk';
+            gpsBeacon.update(0, 0, 0, 0, 10, false);
+            built.characterRig.root.visible = true;
+            playerCarRoot.visible = driveModeRef.current;
+            syncPlayerCarLights(driveState.braking, isNightActive);
+            requestRender();
+            return;
+          }
+
+          const isCar = gps.transportMode === 'car';
+          if (gps.transportMode !== lastGpsTransportMode) {
+            if (isCar) {
+              driveState = {
+                ...driveState,
+                x: charState.x,
+                y: charState.y,
+                z: charState.z,
+                yaw: charState.yaw,
+                speed: Math.max(driveState.speed, gps.speedMps),
+                braking: false,
+              };
+              syncPlayerCarTransform();
+            } else {
+              charState = {
+                ...charState,
+                x: driveState.x,
+                y: driveState.y,
+                z: driveState.z,
+                yaw: driveState.yaw,
+                speed: Math.min(2.4, gps.speedMps),
+              };
+              syncCharacterTransform();
+            }
+            lastGpsTransportMode = gps.transportMode;
+          }
+
+          built.characterRig.root.visible = !isCar;
+          playerCarRoot.visible = isCar;
+          syncPlayerCarLights(driveState.braking, isNightActive);
+
+          if (gps.hasFix && !gpsSnappedFirstFix) {
+            gpsSnappedFirstFix = true;
+            const gy = sampleWalkableGroundY(gps.targetX, gps.targetZ);
+            const northYawRad = editorStateRef.current.geoOrigin.northYawRad;
+            const initYaw =
+              gps.compassBearingDeg !== null
+                ? compassBearingToWorldYaw(gps.compassBearingDeg, northYawRad)
+                : gps.courseHeadingDeg !== null
+                  ? compassBearingToWorldYaw(gps.courseHeadingDeg, northYawRad)
+                  : charState.yaw;
+            charState = {
+              ...charState,
+              x: gps.targetX,
+              y: gy,
+              z: gps.targetZ,
+              yaw: initYaw,
+              speed: 0,
+            };
+            driveState = {
+              ...driveState,
+              x: gps.targetX,
+              y: gy,
+              z: gps.targetZ,
+              yaw: initYaw,
+              speed: isCar ? gps.speedMps : 0,
+            };
+            syncCharacterTransform(true);
+            syncPlayerCarTransform();
+
+            const dist = isCar ? 15.5 : 11.5;
+            const height = isCar ? 7.5 : 6.2;
+            controls.target.set(gps.targetX, gy + 1.45, gps.targetZ);
+            camera.position.set(
+              gps.targetX - Math.sin(initYaw) * dist,
+              gy + height,
+              gps.targetZ - Math.cos(initYaw) * dist,
+            );
+            isFlying = false;
+            controls.update();
+          }
+
+          lastTickTime = performance.now();
+          requestRender();
+        },
         setDriveModeVisible: (visible: boolean) => {
+          if (liveGpsRef.current.enabled) return;
           playerCarRoot.visible = visible;
           if (!visible) {
             virtualKeys.clear();
@@ -3177,15 +3475,39 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       // Pointer click-to-select buildings/props/road-handles (ignores orbit & gizmo drags)
       const raycaster = new THREE.Raycaster();
+      const activePointers = new Set<number>();
+      let compassReleasedInDrag = false;
       let downX = 0;
       let downY = 0;
 
       const onPointerDown = (e: PointerEvent) => {
+        activePointers.add(e.pointerId);
+        compassReleasedInDrag = false;
         downX = e.clientX;
         downY = e.clientY;
       };
 
+      const onPointerMove = (e: PointerEvent) => {
+        if (
+          activePointers.size === 1 &&
+          activePointers.has(e.pointerId) &&
+          !compassReleasedInDrag &&
+          liveGpsRef.current.enabled &&
+          liveGpsRef.current.compassLock !== 'free' &&
+          Math.abs(e.clientX - downX) > 14 &&
+          Math.abs(e.clientX - downX) > Math.abs(e.clientY - downY)
+        ) {
+          compassReleasedInDrag = true;
+          onReleaseCompassLockRef.current?.();
+        }
+      };
+
+      const onPointerCancel = (e: PointerEvent) => {
+        activePointers.delete(e.pointerId);
+      };
+
       const onPointerUp = (e: PointerEvent) => {
+        activePointers.delete(e.pointerId);
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
         if (transformControls.dragging || performance.now() - lastGizmoDragEnd < 200) return;
 
@@ -3307,7 +3629,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       };
 
       renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
       renderer.domElement.addEventListener('pointerup', onPointerUp);
+      renderer.domElement.addEventListener('pointercancel', onPointerCancel);
 
       // Keyboard WASD / Arrow navigation on window
       const navKeys = new Set([
@@ -3596,7 +3920,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         controls.removeEventListener('change', onControlChange);
         controls.dispose();
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+        renderer.domElement.removeEventListener('pointermove', onPointerMove);
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
+        renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
         renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
         document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -3646,6 +3972,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         playerHeadlightBeamTex.dispose();
         ownedPlayerLightMats.forEach((m) => m.dispose());
         playerCarPool.dispose();
+        gpsBeacon.dispose();
         carGlbLibrary.dispose();
         built.characterRig.setGlbRig(null, false);
         characterGlbLoader.dispose();
@@ -3665,6 +3992,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         data-loading-state={loadProgress.ready ? 'ready' : 'loading'}
         data-walk-mode={walkMode ? 'active' : 'orbit'}
         data-drive-mode={driveMode ? 'active' : 'off'}
+        data-live-gps={liveGps.enabled ? liveGps.transportMode : 'off'}
+        data-compass-lock={liveGps.enabled ? liveGps.compassLock : 'off'}
         data-traffic={trafficEnabled ? (editMode ? 'paused' : 'active') : 'off'}
         data-vehicle-models={vehicleModelMode}
         data-edit-mode={editMode ? editorTab : 'off'}

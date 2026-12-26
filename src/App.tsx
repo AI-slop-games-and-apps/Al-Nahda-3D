@@ -85,6 +85,22 @@ import {
   getOsmProjectedRoundaboutTarget,
   solveOsmGeoOriginAlignment,
 } from './scene/editor/osmRoadReference';
+import {
+  DEFAULT_LIVE_GPS_VIEWPORT_STATE,
+  type LiveGpsViewportState,
+} from './geo/GpsBeaconMesh';
+import {
+  GpsLocationService,
+  type GpsConnectionStatus,
+} from './geo/GpsLocationService';
+import {
+  createInitialTransportTrackerState,
+  detectMatchingWorldForGps,
+  evaluateGpsTransportMode,
+  projectGpsFixToWorld,
+  type GpsTransportTrackerState,
+  type RelativeSpawnAnchor,
+} from './geo/liveGpsMath';
 
 type ActivePanel = 'none' | 'godot';
 
@@ -187,6 +203,9 @@ export default function App() {
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('noon');
   const [walkMode, setWalkMode] = useState(false);
   const [driveMode, setDriveMode] = useState(false);
+  const [liveGps, setLiveGps] = useState<LiveGpsViewportState>(DEFAULT_LIVE_GPS_VIEWPORT_STATE);
+  const [gpsStatus, setGpsStatus] = useState<GpsConnectionStatus>('off');
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
   const [vehicleModelMode, setVehicleModelMode] = useState<VehicleModelMode>('procedural');
   const [vehicleGlbStatus, setVehicleGlbStatus] = useState<VehicleGlbStatus | undefined>(undefined);
@@ -231,6 +250,32 @@ export default function App() {
   editorStateRef.current = editorState;
   const selectedRoadTargetRef = useRef<SelectedRoadTarget>(selectedRoadTarget);
   selectedRoadTargetRef.current = selectedRoadTarget;
+  const activeWorldIdRef = useRef<WorldId>(activeWorldId);
+  activeWorldIdRef.current = activeWorldId;
+  const activeStreetRef = useRef<StreetGroupId>(activeStreet);
+  activeStreetRef.current = activeStreet;
+
+  const gpsServiceRef = useRef<GpsLocationService | null>(null);
+  const transportTrackerRef = useRef<GpsTransportTrackerState>(
+    createInitialTransportTrackerState(),
+  );
+  const relativeAnchorRef = useRef<RelativeSpawnAnchor | null>(null);
+  const lastCompassUiEmitRef = useRef<{ deg: number; atMs: number }>({ deg: -999, atMs: 0 });
+
+  const stopLiveGps = useCallback(() => {
+    gpsServiceRef.current?.stop();
+    transportTrackerRef.current = createInitialTransportTrackerState();
+    relativeAnchorRef.current = null;
+    setGpsStatus('off');
+    setGpsError(null);
+    setLiveGps((prev) => (prev.enabled ? { ...DEFAULT_LIVE_GPS_VIEWPORT_STATE } : prev));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      gpsServiceRef.current?.stop();
+    };
+  }, []);
 
   const [sceneStats, setSceneStats] = useState<{
     statsById: Record<string, AssetStats>;
@@ -404,6 +449,7 @@ export default function App() {
     setEditMode((prev) => {
       const next = !prev;
       if (next) {
+        stopLiveGps();
         setActivePanel('none');
         setWalkMode(false);
         setDriveMode(false);
@@ -411,13 +457,15 @@ export default function App() {
       }
       return next;
     });
-  }, []);
+  }, [stopLiveGps]);
 
   const handleSelectWorld = useCallback((worldId: WorldId) => {
     setActiveWorldId(worldId);
     setSelectedTerrainRoad(null);
     setWalkMode(false);
     setDriveMode(false);
+    relativeAnchorRef.current = null;
+    setLiveGps((prev) => (prev.enabled ? { ...prev, hasFix: false } : prev));
     const desc = WorldRegistry.getWorld(worldId);
     if (desc.engineKind === 'osm_terrain') {
       setEditMode(false);
@@ -427,34 +475,47 @@ export default function App() {
     }
   }, []);
 
-  const handleSelectTerrainPreset = useCallback((presetId: string) => {
-    setTerrainPresetId(presetId);
-    setDriveMode(false);
-    terrainViewportRef.current?.flyToPreset(presetId);
-  }, []);
+  const handleSelectTerrainPreset = useCallback(
+    (presetId: string) => {
+      stopLiveGps();
+      setTerrainPresetId(presetId);
+      setDriveMode(false);
+      terrainViewportRef.current?.flyToPreset(presetId);
+    },
+    [stopLiveGps],
+  );
 
-  const handleSelectPreset = useCallback((presetId: CameraPresetId) => {
-    const preset = StreetRegistry.getPreset(presetId);
-    setActiveStreet(preset.street);
-    setActivePreset(presetId);
-    setWalkMode(false);
-    setDriveMode(false);
-    viewportRef.current?.flyToPreset(presetId);
-  }, []);
+  const handleSelectPreset = useCallback(
+    (presetId: CameraPresetId) => {
+      stopLiveGps();
+      const preset = StreetRegistry.getPreset(presetId);
+      setActiveStreet(preset.street);
+      setActivePreset(presetId);
+      setWalkMode(false);
+      setDriveMode(false);
+      viewportRef.current?.flyToPreset(presetId);
+    },
+    [stopLiveGps],
+  );
 
-  const handleSelectStreet = useCallback((street: StreetGroupId) => {
-    setActiveStreet(street);
-    setWalkMode(false);
-    setDriveMode(false);
-    const defaultPreset = StreetRegistry.getStreet(street).defaultPresetId;
-    setActivePreset(defaultPreset);
-    viewportRef.current?.flyToPreset(defaultPreset);
-  }, []);
+  const handleSelectStreet = useCallback(
+    (street: StreetGroupId) => {
+      stopLiveGps();
+      setActiveStreet(street);
+      setWalkMode(false);
+      setDriveMode(false);
+      const defaultPreset = StreetRegistry.getStreet(street).defaultPresetId;
+      setActivePreset(defaultPreset);
+      viewportRef.current?.flyToPreset(defaultPreset);
+    },
+    [stopLiveGps],
+  );
 
   const handleToggleWalkMode = useCallback(() => {
     setWalkMode((prev) => {
       const next = !prev;
       if (next) {
+        stopLiveGps();
         setDriveMode(false);
         setEditMode(false);
         setSelectedAssetId(null);
@@ -467,12 +528,13 @@ export default function App() {
       }
       return next;
     });
-  }, [activeStreet]);
+  }, [activeStreet, stopLiveGps]);
 
   const handleToggleDriveMode = useCallback(() => {
     setDriveMode((prev) => {
       const next = !prev;
       if (next) {
+        stopLiveGps();
         setWalkMode(false);
         setEditMode(false);
         setSelectedAssetId(null);
@@ -490,7 +552,136 @@ export default function App() {
       }
       return next;
     });
-  }, [activeStreet, activeWorld.engineKind]);
+  }, [activeStreet, activeWorld.engineKind, stopLiveGps]);
+
+  const handleToggleLiveGps = useCallback(() => {
+    if (liveGps.enabled) {
+      stopLiveGps();
+      return;
+    }
+
+    setWalkMode(false);
+    setDriveMode(false);
+    setEditMode(false);
+    setSelectedAssetId(null);
+    viewportRef.current?.clearVirtualKeys();
+    terrainViewportRef.current?.clearVirtualKeys();
+    if (window.innerWidth < 1024) {
+      setDockCollapsed(true);
+    }
+
+    transportTrackerRef.current = createInitialTransportTrackerState();
+    relativeAnchorRef.current = null;
+    setGpsStatus('acquiring');
+    setGpsError(null);
+    setLiveGps({
+      ...DEFAULT_LIVE_GPS_VIEWPORT_STATE,
+      enabled: true,
+      compassLock: 'heading',
+    });
+
+    if (!gpsServiceRef.current) {
+      gpsServiceRef.current = new GpsLocationService();
+    }
+
+    void gpsServiceRef.current.start({
+      onStatusChange: (status, message) => {
+        setGpsStatus(status);
+        if (message) setGpsError(message);
+        else if (status === 'active') setGpsError(null);
+      },
+      onCompassBearing: (bearingDeg) => {
+        const now = performance.now();
+        const prevEmit = lastCompassUiEmitRef.current;
+        const delta = Math.abs(
+          ((bearingDeg - prevEmit.deg + 540) % 360) - 180,
+        );
+        if (delta < 0.75 && now - prevEmit.atMs < 90) return;
+        if (now - prevEmit.atMs < 40) return;
+        lastCompassUiEmitRef.current = { deg: bearingDeg, atMs: now };
+        setLiveGps((prev) =>
+          prev.enabled ? { ...prev, compassBearingDeg: bearingDeg } : prev,
+        );
+      },
+      onGpsFix: (fix) => {
+        const allWorlds = WorldRegistry.getAllWorlds();
+        const matchedWorldId = detectMatchingWorldForGps(fix.lat, fix.lng, allWorlds);
+        let targetWorldId = activeWorldIdRef.current;
+        if (matchedWorldId && matchedWorldId !== targetWorldId) {
+          targetWorldId = matchedWorldId;
+          activeWorldIdRef.current = matchedWorldId;
+          relativeAnchorRef.current = null;
+          setActiveWorldId(matchedWorldId);
+        }
+
+        const worldDesc = WorldRegistry.getWorld(targetWorldId);
+        const fallbackSpawn =
+          worldDesc.engineKind === 'urban_street_builder'
+            ? (viewportRef.current?.getWalkerPosition() ??
+              StreetRegistry.getWalkerSpawn(activeStreetRef.current))
+            : (terrainViewportRef.current?.getSpawnPosition() ?? { x: -25, z: -10 });
+
+        const { projected, nextRelativeAnchor } = projectGpsFixToWorld({
+          fix,
+          world: worldDesc,
+          alNahdaGeoOrigin: editorStateRef.current.geoOrigin,
+          fallbackSpawn,
+          relativeAnchor: relativeAnchorRef.current,
+        });
+        relativeAnchorRef.current = nextRelativeAnchor;
+
+        const nextTracker = evaluateGpsTransportMode(transportTrackerRef.current, fix);
+        transportTrackerRef.current = nextTracker;
+
+        setLiveGps((prev) => {
+          if (!prev.enabled) return prev;
+          return {
+            ...prev,
+            hasFix: true,
+            fixSeq: prev.fixSeq + 1,
+            transportMode: nextTracker.mode,
+            mappingKind: projected.mappingKind,
+            targetX: projected.x,
+            targetZ: projected.z,
+            accuracyMeters: fix.accuracyMeters,
+            speedMps: nextTracker.smoothedSpeedMps,
+            courseHeadingDeg:
+              fix.courseHeadingDeg !== null ? fix.courseHeadingDeg : prev.courseHeadingDeg,
+          };
+        });
+      },
+    });
+  }, [liveGps.enabled, stopLiveGps]);
+
+  const handleReleaseCompassLock = useCallback(() => {
+    setLiveGps((prev) =>
+      prev.enabled && prev.compassLock !== 'free'
+        ? { ...prev, compassLock: 'free' }
+        : prev,
+    );
+  }, []);
+
+  const handleCycleCompassLock = useCallback(() => {
+    setLiveGps((prev) => {
+      if (!prev.enabled) return prev;
+      const nextLock =
+        prev.compassLock === 'free'
+          ? 'heading'
+          : prev.compassLock === 'heading'
+            ? 'north'
+            : 'heading';
+      if (prev.compassLock === 'free') {
+        requestAnimationFrame(() => {
+          if (activeWorldIdRef.current === 'al_nahda') {
+            viewportRef.current?.recenterLiveGpsCamera();
+          } else {
+            terrainViewportRef.current?.recenterLiveGpsCamera();
+          }
+        });
+      }
+      return { ...prev, compassLock: nextLock };
+    });
+  }, []);
 
   const handleTouchKeyChange = useCallback(
     (code: TouchKeyCode, pressed: boolean) => {
@@ -1425,6 +1616,8 @@ export default function App() {
             selectedAssetId={selectedAssetId}
             walkMode={walkMode}
             driveMode={driveMode}
+            liveGps={liveGps}
+            onReleaseCompassLock={handleReleaseCompassLock}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
             onVehicleGlbStatusChange={setVehicleGlbStatus}
@@ -1465,6 +1658,8 @@ export default function App() {
             verticalScale={terrainVerticalScale}
             showRadiusRing={showRadiusRing}
             driveMode={driveMode}
+            liveGps={liveGps}
+            onReleaseCompassLock={handleReleaseCompassLock}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
             graphicsQuality={graphicsQuality}
@@ -1633,6 +1828,9 @@ export default function App() {
           lightingPreset={lightingPreset}
           walkMode={walkMode}
           driveMode={driveMode}
+          liveGps={liveGps}
+          gpsStatus={gpsStatus}
+          gpsError={gpsError}
           trafficEnabled={trafficEnabled}
           collapsed={dockCollapsed}
           drawerOpen={activePanel !== 'none' || editMode}
@@ -1641,6 +1839,8 @@ export default function App() {
           onSelectLighting={setLightingPreset}
           onToggleWalkMode={handleToggleWalkMode}
           onToggleDriveMode={handleToggleDriveMode}
+          onToggleLiveGps={handleToggleLiveGps}
+          onCycleCompassLock={handleCycleCompassLock}
           onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
           onToggleCollapsed={() => setDockCollapsed((c) => !c)}
         />
@@ -1652,6 +1852,9 @@ export default function App() {
           verticalScale={terrainVerticalScale}
           showRadiusRing={showRadiusRing}
           driveMode={driveMode}
+          liveGps={liveGps}
+          gpsStatus={gpsStatus}
+          gpsError={gpsError}
           trafficEnabled={trafficEnabled}
           collapsed={dockCollapsed}
           onSelectPreset={handleSelectTerrainPreset}
@@ -1659,6 +1862,8 @@ export default function App() {
           onChangeVerticalScale={setTerrainVerticalScale}
           onToggleRadiusRing={() => setShowRadiusRing((v) => !v)}
           onToggleDriveMode={handleToggleDriveMode}
+          onToggleLiveGps={handleToggleLiveGps}
+          onCycleCompassLock={handleCycleCompassLock}
           onToggleTraffic={() => setTrafficEnabled((prev) => !prev)}
           onToggleCollapsed={() => setDockCollapsed((c) => !c)}
         />

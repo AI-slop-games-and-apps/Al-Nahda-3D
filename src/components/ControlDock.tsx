@@ -5,6 +5,9 @@ import type {
   LightingPreset,
   StreetGroupId,
 } from '../scene/core/types';
+import type { LiveGpsViewportState } from '../geo/GpsBeaconMesh';
+import type { GpsConnectionStatus } from '../geo/GpsLocationService';
+import { CollapsedGpsPills, DockGpsButtons } from './GpsDockControls';
 
 interface ControlDockProps {
   activeStreet: StreetGroupId;
@@ -12,6 +15,9 @@ interface ControlDockProps {
   lightingPreset: LightingPreset;
   walkMode: boolean;
   driveMode: boolean;
+  liveGps: LiveGpsViewportState;
+  gpsStatus: GpsConnectionStatus;
+  gpsError?: string | null;
   trafficEnabled: boolean;
   collapsed: boolean;
   drawerOpen: boolean;
@@ -20,6 +26,8 @@ interface ControlDockProps {
   onSelectLighting: (preset: LightingPreset) => void;
   onToggleWalkMode: () => void;
   onToggleDriveMode: () => void;
+  onToggleLiveGps: () => void;
+  onCycleCompassLock: () => void;
   onToggleTraffic: () => void;
   onToggleCollapsed: () => void;
 }
@@ -30,6 +38,9 @@ export function ControlDock({
   lightingPreset,
   walkMode,
   driveMode,
+  liveGps,
+  gpsStatus,
+  gpsError,
   trafficEnabled,
   collapsed,
   drawerOpen,
@@ -38,6 +49,8 @@ export function ControlDock({
   onSelectLighting,
   onToggleWalkMode,
   onToggleDriveMode,
+  onToggleLiveGps,
+  onCycleCompassLock,
   onToggleTraffic,
   onToggleCollapsed,
 }: ControlDockProps) {
@@ -46,7 +59,7 @@ export function ControlDock({
 
   return (
     <div
-      className={`fixed bottom-4 left-3 z-20 flex flex-col items-center pointer-events-none transition-[right] duration-200 ${
+      className={`fixed bottom-4 pb-[env(safe-area-inset-bottom)] left-3 z-20 flex flex-col items-center pointer-events-none transition-[right] duration-200 ${
         drawerOpen ? 'right-3 lg:right-[364px]' : 'right-3'
       }`}
       data-testid="control-dock"
@@ -81,6 +94,15 @@ export function ControlDock({
             <Gauge className="w-3.5 h-3.5" />
             <span>Exit Drive</span>
           </button>
+        )}
+        {collapsed && (
+          <CollapsedGpsPills
+            liveGps={liveGps}
+            gpsStatus={gpsStatus}
+            gpsError={gpsError}
+            onToggleLiveGps={onToggleLiveGps}
+            onCycleCompassLock={onCycleCompassLock}
+          />
         )}
       </div>
 
@@ -236,6 +258,15 @@ export function ControlDock({
               )}
             </span>
           </button>
+
+          {/* Real-Time Device GPS Tracking (Walk <-> Car Auto-Switch + Compass Rotation) */}
+          <DockGpsButtons
+            liveGps={liveGps}
+            gpsStatus={gpsStatus}
+            gpsError={gpsError}
+            onToggleLiveGps={onToggleLiveGps}
+            onCycleCompassLock={onCycleCompassLock}
+          />
 
           {/* Autonomous Neighborhood Traffic Toggle (OFF by default) */}
           <button
