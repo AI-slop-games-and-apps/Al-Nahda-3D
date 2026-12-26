@@ -30,9 +30,13 @@ import { buildAlNahdaPondPark } from './NeighborhoodRoadGridBuilder';
 import { buildCustomPathRoadGeometry } from './CustomPathRoadBuilder';
 import {
   OSM_AL_NAHDA_WORLD_ROADS,
+  OSM_ROAD_BY_ID,
   clipPolylineOutsideCircles,
+  getCombinedOsmWayPoints,
   isPointInsidePondPark,
   isPointNearAnyOsmRoad,
+  pointToSegmentDist2D,
+  samplePolyline,
   type Circle2D,
   type OsmPoint2D,
   type OsmRoadTier,
@@ -42,7 +46,12 @@ import {
   AMMAN_SERVICE_RTA_PARKING_WAYS,
   LOCAL_PARALLEL_RTA_PARKING_WAYS,
   OSM_SURFACE_PARKING_LOTS,
+  STREET_19A_BOULEVARD_WAYS,
+  STREET_19A_BUS_LAYBYS,
+  STREET_19A_CROSSINGS,
+  type Street19ABusLaybySpec,
 } from './OsmRoadRtaMeta';
+import { createBoulevardDualLamp, createMedianBushCluster } from './RoadDivider';
 import { OSM_BUILDING_FOOTPRINTS } from './OsmBuildingFootprints';
 import {
   OSM_CURB_WIDTH,
@@ -56,6 +65,103 @@ import {
 const CURB_WIDTH = OSM_CURB_WIDTH;
 const AMMAN_SERVICE_WAY_IDS = AMMAN_SERVICE_RTA_PARKING_WAYS;
 const ARTERIAL_ROADS_CACHE = OSM_AL_NAHDA_WORLD_ROADS.filter((r) => r.tier === 'a');
+
+/** Paired opposing carriageway way IDs for each of 19A Street's 8 dual-carriageway OSM ways. */
+const STREET_19A_OPPOSITE_WAYS: Readonly<Record<number, readonly number[]>> = {
+  118163955: [1431678407, 1431678406, 118163952],
+  1431678407: [118163955],
+  1431678406: [118163955],
+  118163952: [118163955],
+  118163963: [118163962],
+  118163962: [118163963],
+  118163960: [182735664],
+  182735664: [118163960],
+};
+
+function getStreet19AInnerCurbGap(wayId: number, wx: number, wz: number, ownHalfW: number): number {
+  const oppIds = STREET_19A_OPPOSITE_WAYS[wayId];
+  if (!oppIds) return 4.8;
+  let best = Infinity;
+  for (const oid of oppIds) {
+    const opp = OSM_ROAD_BY_ID.get(`osm_${oid}`);
+    if (!opp) continue;
+    const pts = opp.points;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d =
+        pointToSegmentDist2D(wx, wz, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z) -
+        ownHalfW -
+        opp.halfWidth;
+      if (d < best) best = d;
+    }
+  }
+  return Number.isFinite(best) ? best : 4.8;
+}
+
+function isNearStreet19ACrossing(wx: number, wz: number, radius: number): boolean {
+  const rSq = radius * radius;
+  for (const c of STREET_19A_CROSSINGS) {
+    const midX = (c.eastX + c.westX) * 0.5;
+    const midZ = (c.eastZ + c.westZ) * 0.5;
+    if (
+      (wx - c.eastX) * (wx - c.eastX) + (wz - c.eastZ) * (wz - c.eastZ) <= rSq ||
+      (wx - c.westX) * (wx - c.westX) + (wz - c.westZ) * (wz - c.westZ) <= rSq ||
+      (wx - midX) * (wx - midX) + (wz - midZ) * (wz - midZ) <= rSq
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findMatching19ABusLayby(
+  wayId: number,
+  wx: number,
+  wz: number,
+): Street19ABusLaybySpec | null {
+  for (const lb of STREET_19A_BUS_LAYBYS) {
+    if (lb.wayId !== wayId) continue;
+    const dx = wx - lb.x;
+    const dz = wz - lb.z;
+    if (dx * dx + dz * dz <= lb.halfLength * lb.halfLength) {
+      return lb;
+    }
+  }
+  return null;
+}
+
+function nearestPointOnPolyline2D(
+  px: number,
+  pz: number,
+  pts: readonly OsmPoint2D[],
+): { x: number; z: number; tx: number; tz: number; dist: number } | null {
+  if (pts.length < 2) return null;
+  let bestDistSq = Infinity;
+  let bestX = pts[0].x;
+  let bestZ = pts[0].z;
+  let bestTx = 0;
+  let bestTz = 1;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const lenSq = abx * abx + abz * abz;
+    if (lenSq < 1e-8) continue;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * abx + (pz - a.z) * abz) / lenSq));
+    const qx = a.x + abx * t;
+    const qz = a.z + abz * t;
+    const d2 = (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestX = qx;
+      bestZ = qz;
+      const len = Math.sqrt(lenSq);
+      bestTx = abx / len;
+      bestTz = abz / len;
+    }
+  }
+  return { x: bestX, z: bestZ, tx: bestTx, tz: bestTz, dist: Math.sqrt(bestDistSq) };
+}
 
 /** Returns squared distance from `(px, pz)` to the nearest tier-'a' arterial road (Amman St D97, etc.). */
 function distSqToNearestArterial(px: number, pz: number): number {
@@ -533,6 +639,7 @@ export function buildOsmAlNahdaRoadNetwork(
     l: new DynamicMeshAccumulator(),
   };
   const sidewalkAcc = new DynamicMeshAccumulator();
+  const medianSandAcc = new DynamicMeshAccumulator();
   const curbAcc = new DynamicMeshAccumulator();
   const whiteMarkAcc = new DynamicMeshAccumulator();
   const yellowMarkAcc = new DynamicMeshAccumulator();
@@ -567,6 +674,7 @@ export function buildOsmAlNahdaRoadNetwork(
     depth1: number,
     walkW0: number,
     walkW1: number,
+    useMedianSand = false,
   ): void => {
     const spanLen = d1 - d0;
     if (spanLen < 0.08) return;
@@ -662,13 +770,20 @@ export function buildOsmAlNahdaRoadNetwork(
       0.45,
     );
 
-    // Raised interlocking-brick sidewalk top + outer edge wall
+    // Raised interlocking-brick sidewalk (or landscaped central median sand bed) + outer edge wall
     const wo0x = p0x + nx * woOff0;
     const wo0z = p0z + nz * woOff0;
     const wo1x = p1x + nx * woOff1;
     const wo1z = p1z + nz * woOff1;
 
-    sidewalkAcc.addFlatQuad(
+    const surfaceAcc = useMedianSand ? medianSandAcc : sidewalkAcc;
+    const uMax = useMedianSand
+      ? Math.max(walkW0, walkW1) / 4.2
+      : Math.max(walkW0, walkW1) / 3.0;
+    // brickSidewalkMap has repeat (2, 22) -> 11:1 ratio, so divide V by 33.0 for true 18.8cm x 9.4cm Dubai pavers
+    const vMax = useMedianSand ? spanLen / 4.2 : spanLen / 33.0;
+
+    surfaceAcc.addFlatQuad(
       co0x,
       co0z,
       co1x,
@@ -679,22 +794,23 @@ export function buildOsmAlNahdaRoadNetwork(
       wo0z,
       SURFACE_ELEVATION.SIDEWALK_Y,
       0,
-      Math.max(walkW0, walkW1) / 3.0,
+      uMax,
       0,
-      // brickSidewalkMap has repeat (2, 22) -> 11:1 ratio, so divide V by 33.0 for true 18.8cm x 9.4cm Dubai pavers
-      spanLen / 33.0,
+      vMax,
     );
-    sidewalkAcc.addVerticalFace(
-      wo0x,
-      wo0z,
-      wo1x,
-      wo1z,
-      SURFACE_ELEVATION.SLAB_BASE_Y,
-      SURFACE_ELEVATION.SIDEWALK_Y,
-      nx,
-      nz,
-      0.3,
-    );
+    if (!useMedianSand) {
+      sidewalkAcc.addVerticalFace(
+        wo0x,
+        wo0z,
+        wo1x,
+        wo1z,
+        SURFACE_ELEVATION.SLAB_BASE_Y,
+        SURFACE_ELEVATION.SIDEWALK_Y,
+        nx,
+        nz,
+        0.3,
+      );
+    }
   };
 
   // Pre-clip all OSM roads and solve rounded angled sidewalk intersections & outer bends
@@ -1111,6 +1227,7 @@ export function buildOsmAlNahdaRoadNetwork(
     const rz = tx;
     const isAmmanService = AMMAN_SERVICE_WAY_IDS.has(seg.wayId);
     const isLocalParkingStreet = LOCAL_PARALLEL_RTA_PARKING_WAYS.has(seg.wayId);
+    const is19ABoulevard = STREET_19A_BOULEVARD_WAYS.has(seg.wayId);
     const road = {
       id: seg.roadId,
       halfWidth: seg.halfWidth,
@@ -1136,8 +1253,9 @@ export function buildOsmAlNahdaRoadNetwork(
         d0: number;
         d1: number;
         parkingDepth: number;
-        parkingKind: 'none' | 'angled_60' | 'parallel';
+        parkingKind: 'none' | 'angled_60' | 'parallel' | 'bus_layby';
         effectiveWalkW: number;
+        useMedianSand: boolean;
         blocked: boolean;
       }
       const slots: SidewalkSlot[] = [];
@@ -1154,8 +1272,40 @@ export function buildOsmAlNahdaRoadNetwork(
           const pmz = a.z + tz * dm;
 
           let parkingDepth = 0;
-          let parkingKind: 'none' | 'angled_60' | 'parallel' = 'none';
-          if (isAmmanService) {
+          let parkingKind: 'none' | 'angled_60' | 'parallel' | 'bus_layby' = 'none';
+          let effectiveWalkW = walkW;
+          let useMedianSand = false;
+
+          if (is19ABoulevard) {
+            if (side === -1) {
+              // Inner side of 19A St's 4-lane divided boulevard: landscaped central sand median
+              // with exact half-gap width (zero z-fighting between opposing carriageways) and
+              // interlocking-brick pedestrian refuge islands at the 3 OSM zebra crossings.
+              const innerGap = getStreet19AInnerCurbGap(seg.wayId, pmx, pmz, road.halfWidth);
+              effectiveWalkW = Math.max(0.25, Math.min(2.65, innerGap * 0.5 - CURB_WIDTH));
+              useMedianSand = !isNearStreet19ACrossing(pmx, pmz, 4.8);
+            } else {
+              // Outer side (`side === +1`) of 19A St: recessed 2.6 m parallel RTA parking bays
+              // and 3.0–3.3 m recessed RTA bus stop lay-bys, suppressed at zebra crossings.
+              const nearCrossing = isNearStreet19ACrossing(pmx, pmz, 8.5);
+              if (!nearCrossing) {
+                const probeX = pmx + nx * (road.halfWidth + 1.5);
+                const probeZ = pmz + nz * (road.halfWidth + 1.5);
+                const busLayby = findMatching19ABusLayby(seg.wayId, probeX, probeZ);
+                if (busLayby) {
+                  parkingDepth = busLayby.depth;
+                  parkingKind = 'bus_layby';
+                } else if (
+                  usableLen >= 10.0 &&
+                  d0 >= startTrim + 3.5 &&
+                  d1 <= segLen - endTrim - 3.5
+                ) {
+                  parkingDepth = 2.6;
+                  parkingKind = 'parallel';
+                }
+              }
+            }
+          } else if (isAmmanService) {
             const dSide = distSqToNearestArterial(pmx + nx * 16, pmz + nz * 16);
             const dOpp = distSqToNearestArterial(pmx - nx * 16, pmz - nz * 16);
             if (dSide < dOpp && dSide < 42 * 42) {
@@ -1170,7 +1320,6 @@ export function buildOsmAlNahdaRoadNetwork(
             parkingKind = 'parallel';
           }
 
-          let effectiveWalkW = walkW;
           if (parkingKind === 'angled_60') {
             effectiveWalkW = 0.75;
             const checkAngled = (depth: number) => {
@@ -1185,6 +1334,36 @@ export function buildOsmAlNahdaRoadNetwork(
             if (checkAngled(5.2)) {
               if (!checkAngled(4.2)) {
                 parkingDepth = 4.2;
+              } else {
+                parkingDepth = 0;
+                parkingKind = 'none';
+                effectiveWalkW = walkW;
+              }
+            }
+          } else if (is19ABoulevard && parkingDepth > 0) {
+            const check19APocketBlocked = (depth: number, testWalkW: number): boolean => {
+              const parkOuterTest = road.halfWidth + depth + CURB_WIDTH + testWalkW * 0.5;
+              const parkBuildingTest = road.halfWidth + depth + CURB_WIDTH + 0.55;
+              return (
+                isPointNearAnyOsmRoad(p0x + nx * parkOuterTest, p0z + nz * parkOuterTest, 1.0, road.id) ||
+                isPointNearAnyOsmRoad(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.0, road.id) ||
+                isPointNearAnyOsmRoad(p1x + nx * parkOuterTest, p1z + nz * parkOuterTest, 1.0, road.id) ||
+                isPointInAnyRoundabout(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, activeRoundabouts, 4.5) ||
+                isPointInsidePondPark(pmx + nx * parkOuterTest, pmz + nz * parkOuterTest, 1.0) ||
+                isPointInsideAnyOsmBuilding(p0x + nx * parkBuildingTest, p0z + nz * parkBuildingTest, 0.2) ||
+                isPointInsideAnyOsmBuilding(pmx + nx * parkBuildingTest, pmz + nz * parkBuildingTest, 0.2) ||
+                isPointInsideAnyOsmBuilding(p1x + nx * parkBuildingTest, p1z + nz * parkBuildingTest, 0.2)
+              );
+            };
+            if (check19APocketBlocked(parkingDepth, effectiveWalkW)) {
+              if (!check19APocketBlocked(parkingDepth, 1.6)) {
+                effectiveWalkW = 1.6;
+              } else if (parkingKind === 'bus_layby' && !check19APocketBlocked(2.6, 1.5)) {
+                parkingDepth = 2.6;
+                effectiveWalkW = 1.5;
+              } else if (parkingKind === 'parallel' && !check19APocketBlocked(2.0, 1.4)) {
+                parkingDepth = 2.0;
+                effectiveWalkW = 1.4;
               } else {
                 parkingDepth = 0;
                 parkingKind = 'none';
@@ -1224,7 +1403,15 @@ export function buildOsmAlNahdaRoadNetwork(
             isPointInAnyRoundabout(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, activeRoundabouts, 2.0) ||
             isPointInsidePondPark(pmx + nx * checkMidOffset, pmz + nz * checkMidOffset, 1.2);
 
-          slots.push({ d0, d1, parkingDepth, parkingKind, effectiveWalkW, blocked });
+          slots.push({
+            d0,
+            d1,
+            parkingDepth,
+            parkingKind,
+            effectiveWalkW,
+            useMedianSand,
+            blocked,
+          });
         }
 
         // Emit each unblocked slot with 45-degree angled interlock transitions into/out of parking bays!
@@ -1258,6 +1445,7 @@ export function buildOsmAlNahdaRoadNetwork(
               slot.parkingDepth,
               walkW,
               slot.effectiveWalkW,
+              slot.useMedianSand,
             );
           }
 
@@ -1284,6 +1472,7 @@ export function buildOsmAlNahdaRoadNetwork(
             slot.parkingDepth,
             slot.effectiveWalkW,
             slot.effectiveWalkW,
+            slot.useMedianSand,
           );
 
           if (slot.parkingDepth > nextDepth + 0.05) {
@@ -1303,65 +1492,151 @@ export function buildOsmAlNahdaRoadNetwork(
               nextDepth,
               slot.effectiveWalkW,
               walkW,
+              slot.useMedianSand,
             );
           }
 
-          // Crisp white painted RTA bay markings inside the straight recessed pocket
+          // Crisp white carriageway edge stripes along 19A St's 4-lane boulevard (except at zebra crossings)
+          const slotMidD = (innerD0 + innerD1) * 0.5;
+          const smx = a.x + tx * slotMidD;
+          const smz = a.z + tz * slotMidD;
           const bayLen = innerD1 - innerD0;
-          if (slot.parkingDepth > 0 && bayLen > 0.8) {
-            const bayMidD = (innerD0 + innerD1) * 0.5;
-            const bmx = a.x + tx * bayMidD;
-            const bmz = a.z + tz * bayMidD;
-
+          if (
+            is19ABoulevard &&
+            slot.parkingDepth === 0 &&
+            bayLen > 0.6 &&
+            !isNearStreet19ACrossing(smx, smz, 4.2)
+          ) {
             whiteMarkAcc.addOrientedRect(
-              bmx + nx * (road.halfWidth + 0.08),
-              bmz + nz * (road.halfWidth + 0.08),
+              smx + nx * (road.halfWidth - 0.22),
+              smz + nz * (road.halfWidth - 0.22),
               tx,
               tz,
-              bayLen * 0.48,
-              0.065,
+              bayLen * 0.5,
+              0.06,
               SURFACE_ELEVATION.MARKING_Y,
             );
+          }
 
-            if (slot.parkingKind === 'angled_60') {
-              const cos60 = 0.5;
-              const sin60 = 0.866;
-              const stallDirX = tx * cos60 + nx * sin60;
-              const stallDirZ = tz * cos60 + nz * sin60;
-              const stallCount = Math.max(1, Math.floor(bayLen / 2.75));
-              const stallStep = bayLen / stallCount;
-              for (let k = 0; k < stallCount; k++) {
-                const sd = innerD0 + (k + 0.5) * stallStep;
-                const sx = a.x + tx * sd + nx * (road.halfWidth + slot.parkingDepth * 0.5);
-                const sz = a.z + tz * sd + nz * (road.halfWidth + slot.parkingDepth * 0.5);
-                whiteMarkAcc.addOrientedRect(
-                  sx,
-                  sz,
-                  stallDirX,
-                  stallDirZ,
-                  slot.parkingDepth * 0.48,
-                  0.06,
-                  SURFACE_ELEVATION.MARKING_Y,
-                );
-              }
-            } else if (s % 3 === 0) {
-              // Parallel RTA bay divider ticks every ~6.0 m
-              const tickX = a.x + tx * innerD0 + nx * (road.halfWidth + slot.parkingDepth * 0.5);
-              const tickZ = a.z + tz * innerD0 + nz * (road.halfWidth + slot.parkingDepth * 0.5);
+          // Crisp painted RTA bay markings inside the straight recessed pocket
+          if (slot.parkingDepth > 0 && bayLen > 0.8) {
+            const bmx = smx;
+            const bmz = smz;
+
+            if (slot.parkingKind === 'bus_layby') {
+              // Yellow RTA bus lay-by solid boundary line + diagonal yellow box ticks
+              yellowMarkAcc.addOrientedRect(
+                bmx + nx * (road.halfWidth + 0.08),
+                bmz + nz * (road.halfWidth + 0.08),
+                tx,
+                tz,
+                bayLen * 0.49,
+                0.08,
+                SURFACE_ELEVATION.MARKING_Y,
+              );
+              const diagX = tx * 0.707 + nx * 0.707;
+              const diagZ = tz * 0.707 + nz * 0.707;
+              yellowMarkAcc.addOrientedRect(
+                bmx + nx * (road.halfWidth + slot.parkingDepth * 0.52),
+                bmz + nz * (road.halfWidth + slot.parkingDepth * 0.52),
+                diagX,
+                diagZ,
+                slot.parkingDepth * 0.46,
+                0.08,
+                SURFACE_ELEVATION.MARKING_Y,
+              );
+            } else {
               whiteMarkAcc.addOrientedRect(
-                tickX,
-                tickZ,
-                nx,
-                nz,
-                slot.parkingDepth * 0.42,
+                bmx + nx * (road.halfWidth + 0.08),
+                bmz + nz * (road.halfWidth + 0.08),
+                tx,
+                tz,
+                bayLen * 0.48,
                 0.065,
                 SURFACE_ELEVATION.MARKING_Y,
               );
+
+              if (slot.parkingKind === 'angled_60') {
+                const cos60 = 0.5;
+                const sin60 = 0.866;
+                const stallDirX = tx * cos60 + nx * sin60;
+                const stallDirZ = tz * cos60 + nz * sin60;
+                const stallCount = Math.max(1, Math.floor(bayLen / 2.75));
+                const stallStep = bayLen / stallCount;
+                for (let k = 0; k < stallCount; k++) {
+                  const sd = innerD0 + (k + 0.5) * stallStep;
+                  const sx = a.x + tx * sd + nx * (road.halfWidth + slot.parkingDepth * 0.5);
+                  const sz = a.z + tz * sd + nz * (road.halfWidth + slot.parkingDepth * 0.5);
+                  whiteMarkAcc.addOrientedRect(
+                    sx,
+                    sz,
+                    stallDirX,
+                    stallDirZ,
+                    slot.parkingDepth * 0.48,
+                    0.06,
+                    SURFACE_ELEVATION.MARKING_Y,
+                  );
+                }
+              } else if (s % 3 === 0) {
+                // Parallel RTA bay divider ticks every ~6.0 m
+                const tickX = a.x + tx * innerD0 + nx * (road.halfWidth + slot.parkingDepth * 0.5);
+                const tickZ = a.z + tz * innerD0 + nz * (road.halfWidth + slot.parkingDepth * 0.5);
+                whiteMarkAcc.addOrientedRect(
+                  tickX,
+                  tickZ,
+                  nx,
+                  nz,
+                  slot.parkingDepth * 0.42,
+                  0.065,
+                  SURFACE_ELEVATION.MARKING_Y,
+                );
+              }
             }
           }
         }
       }
     }
+
+  // 2a-ii. Real OpenStreetMap GPS pedestrian zebra crossings + upstream stop bars across 19A Street
+  for (const crossing of STREET_19A_CROSSINGS) {
+    const legs: readonly [number, number, number][] = [
+      [crossing.eastWayId, crossing.eastX, crossing.eastZ],
+      [crossing.westWayId, crossing.westX, crossing.westZ],
+    ];
+    for (const [wayId, cx, cz] of legs) {
+      const road = OSM_ROAD_BY_ID.get(`osm_${wayId}`);
+      if (!road) continue;
+      const hit = nearestPointOnPolyline2D(cx, cz, road.points);
+      if (!hit) continue;
+      const rx = -hit.tz;
+      const rz = hit.tx;
+      const stripeCount = 7;
+      const usableSpan = road.halfWidth * 2 - 0.9;
+      for (let i = 0; i < stripeCount; i++) {
+        const frac = stripeCount > 1 ? i / (stripeCount - 1) - 0.5 : 0;
+        const lat = frac * usableSpan;
+        whiteMarkAcc.addOrientedRect(
+          hit.x + rx * lat,
+          hit.z + rz * lat,
+          hit.tx,
+          hit.tz,
+          1.7,
+          0.24,
+          SURFACE_ELEVATION.MARKING_Y + 0.002,
+        );
+      }
+      // Upstream white stop bar facing approaching one-way traffic
+      whiteMarkAcc.addOrientedRect(
+        hit.x - hit.tx * 4.3,
+        hit.z - hit.tz * 4.3,
+        rx,
+        rz,
+        road.halfWidth - 0.35,
+        0.21,
+        SURFACE_ELEVATION.MARKING_Y + 0.002,
+      );
+    }
+  }
 
   // 2b. Real OpenStreetMap surface parking lots (paved asphalt + painted RTA stall dividers)
   const parkingLotGroup = new THREE.Group();
@@ -1413,6 +1688,15 @@ export function buildOsmAlNahdaRoadNetwork(
   );
   if (sidewalkMesh) group.add(sidewalkMesh);
 
+  const medianSandMesh = medianSandAcc.buildMesh(
+    mats.gravelYard,
+    ownedGeometries,
+    'osm_median_sand',
+    true,
+    false,
+  );
+  if (medianSandMesh) group.add(medianSandMesh);
+
   const curbMesh = curbAcc.buildMesh(
     mats.curbstone,
     ownedGeometries,
@@ -1439,6 +1723,125 @@ export function buildOsmAlNahdaRoadNetwork(
     false,
   );
   if (yellowMarkMesh) group.add(yellowMarkMesh);
+
+  // 2c. Landscaped 19A Street central boulevard median: dual-arm streetlamps, desert trees & green shrubs
+  const medianPropsGroup = new THREE.Group();
+  medianPropsGroup.name = 'street19a_landscaped_median';
+  const medianSections: ReadonlyArray<{
+    readonly name: string;
+    readonly eastPts: readonly OsmPoint2D[];
+    readonly westPts: readonly OsmPoint2D[];
+  }> = [
+    {
+      name: 'north',
+      eastPts: getCombinedOsmWayPoints([{ wayId: 118163955, reverse: true }]),
+      westPts: getCombinedOsmWayPoints([
+        { wayId: 1431678407 },
+        { wayId: 1431678406 },
+        { wayId: 118163952 },
+      ]),
+    },
+    {
+      name: 'main',
+      eastPts: getCombinedOsmWayPoints([{ wayId: 118163963, reverse: true }]),
+      westPts: getCombinedOsmWayPoints([{ wayId: 118163962 }]),
+    },
+    {
+      name: 'south',
+      eastPts: getCombinedOsmWayPoints([{ wayId: 118163960, reverse: true }]),
+      westPts: getCombinedOsmWayPoints([{ wayId: 182735664 }]),
+    },
+  ];
+
+  let medianLampIdx = 0;
+  let medianFoliageIdx = 0;
+  for (const sec of medianSections) {
+    if (sec.eastPts.length < 2 || sec.westPts.length < 2) continue;
+    let totalLen = 0;
+    for (let i = 1; i < sec.eastPts.length; i++) {
+      totalLen += Math.hypot(
+        sec.eastPts[i].x - sec.eastPts[i - 1].x,
+        sec.eastPts[i].z - sec.eastPts[i - 1].z,
+      );
+    }
+    if (totalLen < 20) continue;
+
+    const stepMeters = 2.0;
+    const sampleCount = Math.floor(totalLen / stepMeters);
+    const placedLamps: Array<[number, number]> = [];
+    let runMeters = 0;
+    let sinceLamp = 22.0;
+    let sinceFoliage = 7.0;
+
+    for (let i = 0; i <= sampleCount; i++) {
+      const t = i / Math.max(1, sampleCount);
+      const eastSample = samplePolyline(sec.eastPts, t);
+      const westHit = nearestPointOnPolyline2D(eastSample.x, eastSample.z, sec.westPts);
+      if (!westHit) {
+        runMeters = 0;
+        continue;
+      }
+      const innerGap = westHit.dist - 7.5;
+      const midX = (eastSample.x + westHit.x) * 0.5;
+      const midZ = (eastSample.z + westHit.z) * 0.5;
+
+      const validMedian =
+        innerGap >= 1.8 &&
+        !isPointInAnyRoundabout(midX, midZ, activeRoundabouts, 9.5) &&
+        !isNearStreet19ACrossing(midX, midZ, 8.5) &&
+        !isPointNearAnyOsmRoad(midX, midZ, 0.5);
+
+      if (!validMedian) {
+        runMeters = 0;
+        continue;
+      }
+
+      runMeters += stepMeters;
+      sinceLamp += stepMeters;
+      sinceFoliage += stepMeters;
+
+      // Require >= 6 m inside a continuous median stretch before placing props
+      if (runMeters < 6.0) continue;
+
+      if (sinceLamp >= 36.0) {
+        const lamp = createBoulevardDualLamp(ctx, 9.4);
+        lamp.name = `s19a_median_lamp_${medianLampIdx++}`;
+        lamp.position.set(midX, SURFACE_ELEVATION.SIDEWALK_Y, midZ);
+        lamp.rotation.y = Math.atan2(eastSample.tangentX, eastSample.tangentZ);
+        medianPropsGroup.add(lamp);
+        placedLamps.push([midX, midZ]);
+        sinceLamp = 0;
+      }
+
+      if (sinceFoliage >= 14.0) {
+        let tooCloseToLamp = false;
+        for (const [lx, lz] of placedLamps) {
+          if ((midX - lx) * (midX - lx) + (midZ - lz) * (midZ - lz) < 3.6 * 3.6) {
+            tooCloseToLamp = true;
+            break;
+          }
+        }
+        if (!tooCloseToLamp) {
+          if (medianFoliageIdx % 2 === 0) {
+            const tree = ctx.furniture.createParkTree(0.52 + (medianFoliageIdx % 3) * 0.06);
+            tree.name = `s19a_median_tree_${medianFoliageIdx}`;
+            tree.position.set(midX, SURFACE_ELEVATION.SIDEWALK_Y, midZ);
+            medianPropsGroup.add(tree);
+          } else {
+            const bush = createMedianBushCluster(ctx, 0.92);
+            bush.name = `s19a_median_bush_${medianFoliageIdx}`;
+            bush.position.set(midX, SURFACE_ELEVATION.SIDEWALK_Y, midZ);
+            medianPropsGroup.add(bush);
+          }
+          medianFoliageIdx++;
+          sinceFoliage = 0;
+        }
+      }
+    }
+  }
+  if (medianPropsGroup.children.length > 0) {
+    group.add(medianPropsGroup);
+  }
 
   // 3. Exact 1:1 GPS OpenStreetMap Roundabouts + Sharjah S115
   for (const rb of activeRoundabouts) {

@@ -411,6 +411,119 @@ export const AMMAN_SERVICE_RTA_PARKING_WAYS: ReadonlySet<number> = new Set([
 ]);
 
 /**
+ * All 8 real OpenStreetMap dual-carriageway ways forming 19A Street (OSM "25 Street"),
+ * Al Nahda 2, Dubai. Every way is a 2-lane one-way carriageway (halfWidth = 3.75 m -> 4 lanes
+ * divided total) whose right-hand side (`side = +1`) is the outer building/park edge carrying
+ * recessed 2.6 m Dubai RTA parallel parking bays & 3.0–3.3 m RTA bus stop lay-bys, and whose
+ * left-hand side (`side = -1`) borders the landscaped central boulevard median.
+ */
+export const STREET_19A_BOULEVARD_WAYS: ReadonlySet<number> = new Set([
+  1431678407, // North-West SB (rb_service_19a -> Smart Cut)
+  1431678406, // North-West SB (Smart Cut -> Al Madar 4)
+  118163952,  // North-West SB (Al Madar 4 -> rb_19a_mid)
+  118163955,  // North-East NB (rb_19a_mid -> rb_service_19a)
+  118163963,  // Main East NB (rb_19a_38st -> rb_19a_mid, 650 m)
+  118163962,  // Main West SB (rb_19a_mid -> rb_19a_38st, 650 m)
+  118163960,  // South East NB (Doha Rd -> rb_19a_38st, Zulekha Hospital)
+  182735664,  // South West SB (rb_19a_38st -> Doha Rd, Pond Park South)
+]);
+
+export interface Street19ACrossingSpec {
+  readonly id: string;
+  readonly label: string;
+  /** East NB carriageway crossing point (real 1:1 GPS OSM node projected to world XZ) */
+  readonly eastX: number;
+  readonly eastZ: number;
+  /** West SB carriageway crossing point (real 1:1 GPS OSM node projected to world XZ) */
+  readonly westX: number;
+  readonly westZ: number;
+  /** Paired OSM way IDs crossed */
+  readonly eastWayId: number;
+  readonly westWayId: number;
+}
+
+/** Real OpenStreetMap GPS pedestrian zebra crossings across 19A Street's 4-lane boulevard. */
+export const STREET_19A_CROSSINGS: readonly Street19ACrossingSpec[] = [
+  {
+    id: 's19a_crossing_north',
+    label: '19A St North Zebra Crossing (OSM 10951258445 / 10951258446)',
+    eastX: -114.2,
+    eastZ: -181.0,
+    westX: -121.6,
+    westZ: -184.2,
+    eastWayId: 118163955,
+    westWayId: 1431678407,
+  },
+  {
+    id: 's19a_crossing_mid',
+    label: '19A St Mid Zebra Crossing (OSM 13115917816 / 13115917895)',
+    eastX: -174.4,
+    eastZ: 300.9,
+    westX: -187.6,
+    westZ: 301.5,
+    eastWayId: 118163963,
+    westWayId: 118163962,
+  },
+  {
+    id: 's19a_crossing_pond_park',
+    label: '19A St Pond Park Zebra Crossing (OSM 6446496153 / 6446496154)',
+    eastX: -163.0,
+    eastZ: 604.2,
+    westX: -176.1,
+    westZ: 604.8,
+    eastWayId: 118163963,
+    westWayId: 118163962,
+  },
+];
+
+export interface Street19ABusLaybySpec {
+  readonly id: string;
+  readonly label: string;
+  readonly osmNodeId?: number;
+  readonly wayId: number;
+  /** World XZ center of the bus stop platform / lay-by */
+  readonly x: number;
+  readonly z: number;
+  /** Recessed asphalt lay-by depth beyond carriageway edge in meters */
+  readonly depth: number;
+  /** Half-length of the bus lay-by along the street in meters */
+  readonly halfLength: number;
+}
+
+/** Real OpenStreetMap GPS & satellite-verified RTA Bus Stop lay-bys along 19A Street. */
+export const STREET_19A_BUS_LAYBYS: readonly Street19ABusLaybySpec[] = [
+  {
+    id: 's19a_bus_north_east',
+    label: '19A St North Bus Stop (Highway Computer Service / Al Madar)',
+    wayId: 118163955,
+    x: -145.2,
+    z: -98.5,
+    depth: 3.0,
+    halfLength: 13.0,
+  },
+  {
+    id: 's19a_bus_madina_east',
+    label: 'Al Nahda, Madina Supermarket Bus Stop (OSM 4175873424)',
+    osmNodeId: 4175873424,
+    wayId: 118163963,
+    x: -161.3,
+    z: 515.2,
+    depth: 2.7,
+    halfLength: 13.5,
+  },
+  {
+    id: 's19a_bus_pond_park_west',
+    label: 'Al Nahda, 19A Street Pond Park Bus Stop (OSM 4164260091)',
+    osmNodeId: 4164260091,
+    wayId: 118163962,
+    x: -183.0,
+    z: 626.9,
+    depth: 3.3,
+    halfLength: 15.0,
+  },
+];
+
+/**
  * Local commercial/residential streets with painted 2.2 m Dubai RTA parallel curbside parking pockets
  * (auto-suppressed at junctions, roundabouts, and corners).
  */

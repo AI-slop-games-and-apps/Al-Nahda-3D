@@ -14,6 +14,17 @@ import type { VehicleVariant } from '../../kits/VehicleFactory';
 import { sampleStreet19ACenterline } from './centerline';
 import { SURFACE_ELEVATION } from '../shared/SurfaceLayering';
 import {
+  OSM_ROAD_BY_ID,
+  isPointInsidePondPark,
+  isPointNearAnyOsmRoad,
+  samplePolyline,
+  type OsmPoint2D,
+} from '../shared/OsmAlNahdaRoadSpec';
+import {
+  STREET_19A_BUS_LAYBYS,
+  STREET_19A_CROSSINGS,
+} from '../shared/OsmRoadRtaMeta';
+import {
   legacyToRealAngleY,
   legacyToRealXZ,
   realToLegacyXZ,
@@ -112,6 +123,99 @@ function createWhiteBoxTruck(ctx: SceneBuildContext): THREE.Group {
     }
   }
   return g;
+}
+
+function createDubaiRtaBusShelter(ctx: SceneBuildContext): THREE.Group {
+  const mats = ctx.mats;
+  const g = new THREE.Group();
+  g.name = 'DubaiRtaAcBusShelter';
+  g.userData.preserveTrueScale = true;
+
+  // Local +Z faces the road (toward the bus lay-by); local -Z is the back wall
+  const signMat = ctx.signage.getOrCreate('rta_bus_shelter_fascia', {
+    width: 512,
+    height: 96,
+    emissiveColor: 0xffffff,
+    nightEmissiveIntensity: 0.72,
+    draw: (c) => {
+      c.fillStyle = '#0f2744';
+      c.fillRect(0, 0, 512, 96);
+      c.fillStyle = '#dc2626';
+      c.fillRect(0, 0, 96, 96);
+      c.fillStyle = '#ffffff';
+      c.font = '800 34px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('RTA', 48, 48);
+      c.font = '700 32px sans-serif';
+      c.textAlign = 'left';
+      c.fillText('BUS STOP   19A ST', 118, 48);
+    },
+  });
+
+  // Plinth base
+  g.add(makePooledBox(ctx, 5.2, 0.12, 1.95, mats.curbstone, 0, 0.06, 0, false));
+
+  // Back wall frame + glazed AC enclosure panels
+  g.add(makePooledBox(ctx, 4.9, 2.55, 0.08, mats.carGlass, 0, 1.42, -0.82, false));
+  for (const px of [-2.42, -0.8, 0.8, 2.42]) {
+    g.add(makePooledBox(ctx, 0.11, 2.68, 0.11, mats.darkSteel, px, 1.42, -0.82));
+  }
+
+  // Side glazed windscreens + slim mullions
+  for (const sx of [-2.42, 2.42]) {
+    g.add(makePooledBox(ctx, 0.08, 2.52, 1.48, mats.carGlass, sx, 1.4, -0.06, false));
+    g.add(makePooledBox(ctx, 0.11, 2.68, 0.11, mats.darkSteel, sx, 1.42, 0.68));
+  }
+
+  // Curved-feel metallic cantilever roof + bronze-charcoal fascia + illuminated RTA sign
+  g.add(makePooledBox(ctx, 5.36, 0.24, 2.18, mats.darkSteel, 0, 2.82, -0.02));
+  g.add(makePooledBox(ctx, 5.22, 0.08, 2.04, mats.chromeTrim, 0, 2.97, -0.02, false));
+  const fasciaSign = new THREE.Mesh(ctx.geometries.plane(3.6, 0.56), signMat);
+  fasciaSign.position.set(0, 2.82, 1.09);
+  g.add(fasciaSign);
+
+  // Interior stainless waiting bench
+  g.add(makePooledBox(ctx, 3.4, 0.08, 0.46, mats.chromeTrim, 0, 0.52, -0.45, false));
+  for (const bx of [-1.4, 0, 1.4]) {
+    g.add(makePooledBox(ctx, 0.09, 0.46, 0.36, mats.darkSteel, bx, 0.28, -0.45, false));
+  }
+
+  return g;
+}
+
+function nearestPointOnOsmWay(
+  px: number,
+  pz: number,
+  pts: readonly OsmPoint2D[],
+): { x: number; z: number; tx: number; tz: number; angleY: number } | null {
+  if (pts.length < 2) return null;
+  let bestD2 = Infinity;
+  let bx = pts[0].x;
+  let bz = pts[0].z;
+  let btx = 0;
+  let btz = 1;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq < 1e-8) continue;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / lenSq));
+    const qx = a.x + dx * t;
+    const qz = a.z + dz * t;
+    const d2 = (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bx = qx;
+      bz = qz;
+      const len = Math.sqrt(lenSq);
+      btx = dx / len;
+      btz = dz / len;
+    }
+  }
+  return { x: bx, z: bz, tx: btx, tz: btz, angleY: Math.atan2(btx, btz) };
 }
 
 export class Street19AModule extends BaseStreetModule {
@@ -337,123 +441,243 @@ export class Street19AModule extends BaseStreetModule {
     const group = new THREE.Group();
     group.name = 'Street19APropsAndVehicles';
 
-    const placeOn19A = (t: number, lateralWest: number, y: number) => {
-      const p = sampleStreet19ACenterline(t);
-      const rightX = -p.tangentZ;
-      const rightZ = p.tangentX;
+    const sampleWayOffset = (wayId: number, t: number, outerOffset: number) => {
+      const road = OSM_ROAD_BY_ID.get(`osm_${wayId}`);
+      if (!road) return null;
+      const s = samplePolyline(road.points, t);
+      const rx = -s.tangentZ;
+      const rz = s.tangentX;
       return {
-        x: p.x + rightX * lateralWest,
-        y,
-        z: p.z + rightZ * lateralWest,
-        angleY: p.angleY,
-        rightX,
-        rightZ,
+        x: s.x + rx * outerOffset,
+        z: s.z + rz * outerOffset,
+        angleY: s.angleY,
+        rx,
+        rz,
+        tx: s.tangentX,
+        tz: s.tangentZ,
+        roadId: road.id,
       };
     };
 
-    // NOTE: 19A St median sand divider, dual-arm boulevard streetlamps, median trees/bushes,
-    // and the editable 19A roundabout are now built cleanly by RoadNetworkBuilder using
-    // LandscapedMedianDivider (subclass of sand-only BaseSandDivider) and EditableRoundaboutSpec[].
-    const bushGeo42 = ctx.geometries.dodecahedron(0.42, 0);
+    const isClearOfCrossingsAndLaybys = (wx: number, wz: number, crossingR = 11.5, laybyR = 16.5) => {
+      for (const c of STREET_19A_CROSSINGS) {
+        if (
+          Math.hypot(wx - c.eastX, wz - c.eastZ) < crossingR ||
+          Math.hypot(wx - c.westX, wz - c.westZ) < crossingR
+        ) {
+          return false;
+        }
+      }
+      for (const lb of STREET_19A_BUS_LAYBYS) {
+        if (Math.hypot(wx - lb.x, wz - lb.z) < Math.max(laybyR, lb.halfLength + 2.5)) {
+          return false;
+        }
+      }
+      return true;
+    };
 
-    // 3. Circular Red-Border "60" km/h Dubai Speed Limit Signs
-    for (const [t, lateral] of [
-      [0.56, 0.9],
-      [0.78, 11.4],
-    ] as [number, number][]) {
-      const pt = placeOn19A(t, lateral, 0.2);
+    const sampleTrueMedian = (eastWayId: number, westWayId: number, tEast: number) => {
+      const eastRoad = OSM_ROAD_BY_ID.get(`osm_${eastWayId}`);
+      const westRoad = OSM_ROAD_BY_ID.get(`osm_${westWayId}`);
+      if (!eastRoad || !westRoad) return null;
+      const es = samplePolyline(eastRoad.points, tEast);
+      const wh = nearestPointOnOsmWay(es.x, es.z, westRoad.points);
+      if (!wh) return null;
+      return {
+        x: (es.x + wh.x) * 0.5,
+        z: (es.z + wh.z) * 0.5,
+        angleY: es.angleY,
+      };
+    };
+
+    // 3. Circular Red-Border "60" km/h Dubai Speed Limit Signs in the true 19A St central median
+    for (const tEast of [0.28, 0.72]) {
+      const mPt = sampleTrueMedian(118163963, 118163962, tEast);
+      if (!mPt) continue;
       const signGroup = new THREE.Group();
-      signGroup.position.set(pt.x, pt.y, pt.z);
+      signGroup.position.set(mPt.x, SURFACE_ELEVATION.SIDEWALK_Y, mPt.z);
       const pole = new THREE.Mesh(ctx.geometries.cylinder(0.04, 0.04, 2.55, 8), mats.chromeTrim);
       pole.position.y = 1.28;
       signGroup.add(pole);
       const board = new THREE.Mesh(ctx.geometries.plane(0.76, 0.76), mats.speed60Sign);
       board.position.set(0, 2.42, -0.05);
-      board.rotation.y = pt.angleY + Math.PI;
+      board.rotation.y = mPt.angleY + Math.PI;
       signGroup.add(board);
       group.add(signGroup);
     }
 
-    // 4. Illuminated Median Roadside Advertising Billboard Kiosk
-    const bbPt = placeOn19A(0.62, 0.0, 0.2);
-    const billboard = new THREE.Group();
-    billboard.name = 'street19a_median_billboard';
-    billboard.position.set(bbPt.x, bbPt.y, bbPt.z);
-    billboard.rotation.y = bbPt.angleY;
-    billboard.add(makePooledBox(ctx, 0.32, 0.9, 0.36, mats.darkSteel, 0, 0.45, 0));
-    billboard.add(makePooledBox(ctx, 1.42, 2.05, 0.22, mats.darkSteel, 0, 1.9, 0));
-    const posterFront = new THREE.Mesh(ctx.geometries.plane(1.26, 1.85), mats.boulevardBillboard);
-    posterFront.position.set(0, 1.9, -0.12);
-    posterFront.rotation.y = Math.PI;
-    billboard.add(posterFront);
-    const posterBack = new THREE.Mesh(ctx.geometries.plane(1.26, 1.85), mats.boulevardBillboard);
-    posterBack.position.set(0, 1.9, 0.12);
-    billboard.add(posterBack);
-    group.add(billboard);
-
-    // 5. Blue RTA Paid Parking "P 241C" Posts along 19A St East Sidewalk
-    for (const t of [0.21, 0.39, 0.81]) {
-      const pt = placeOn19A(t, -10.8, 0.18);
-      const rta = ctx.furniture.createRtaParkingPost();
-      rta.position.set(pt.x, pt.y, pt.z);
-      rta.rotation.y = pt.angleY + Math.PI;
-      group.add(rta);
+    // 4. Illuminated Median Roadside Advertising Billboard Kiosk (centered in true 19A St sand median)
+    const bbPt = sampleTrueMedian(118163963, 118163962, 0.52);
+    if (bbPt) {
+      const billboard = new THREE.Group();
+      billboard.name = 'street19a_median_billboard';
+      billboard.position.set(bbPt.x, SURFACE_ELEVATION.SIDEWALK_Y, bbPt.z);
+      billboard.rotation.y = bbPt.angleY;
+      billboard.add(makePooledBox(ctx, 0.32, 0.9, 0.36, mats.darkSteel, 0, 0.45, 0));
+      billboard.add(makePooledBox(ctx, 1.42, 2.05, 0.22, mats.darkSteel, 0, 1.9, 0));
+      const posterFront = new THREE.Mesh(ctx.geometries.plane(1.26, 1.85), mats.boulevardBillboard);
+      posterFront.position.set(0, 1.9, -0.12);
+      posterFront.rotation.y = Math.PI;
+      billboard.add(posterFront);
+      const posterBack = new THREE.Mesh(ctx.geometries.plane(1.26, 1.85), mats.boulevardBillboard);
+      posterBack.position.set(0, 1.9, 0.12);
+      billboard.add(posterBack);
+      group.add(billboard);
     }
 
-    // Sidewalk shade tree outside Smart Cut
-    const smartTreePt = placeOn19A(0.145, -11.4, 0.18);
-    const smartTree = ctx.furniture.createParkTree(0.72);
-    smartTree.name = 'street19a_smart_cut_tree';
-    smartTree.position.set(smartTreePt.x, smartTreePt.y, smartTreePt.z);
-    group.add(smartTree);
+    // 5. Dubai RTA AC Bus Shelters (or slim RTA Bus Stop totem where storefront is tight) behind all 3 19A St bus lay-bys
+    for (const lb of STREET_19A_BUS_LAYBYS) {
+      const road = OSM_ROAD_BY_ID.get(`osm_${lb.wayId}`);
+      if (!road) continue;
+      const hit = nearestPointOnOsmWay(lb.x, lb.z, road.points);
+      if (!hit) continue;
+      const rx = -hit.tz;
+      const rz = hit.tx;
 
-    // 6. Brick Plaza Potted Plants & Triangular Yield Sign outside Peach Curved Building
-    const potGeo = ctx.geometries.cylinder(0.34, 0.24, 0.56, 10);
-    for (const [idx, t] of [0.49, 0.515, 0.54, 0.565].entries()) {
-      const pt = placeOn19A(t, -12.6 + (idx % 2) * 0.9, 0.18);
-      const pot = new THREE.Mesh(potGeo, mats.starResTerracotta);
-      pot.position.set(pt.x, pt.y + 0.28, pt.z);
-      group.add(pot);
-      const plant = new THREE.Mesh(
-        bushGeo42,
-        idx % 2 === 0 ? mats.treeFoliage : mats.treeFoliageLight,
-      );
-      plant.position.set(pt.x, pt.y + 0.78, pt.z);
-      group.add(plant);
+      if (lb.id === 's19a_bus_madina_east') {
+        // Al Madeena Supermarket's storefront sits ~8.9 m from centerline (and the VIVA lot just north
+        // already has a full AC bus shelter), so place a crisp RTA Bus Stop totem pole on the curb edge.
+        const poleOff = road.halfWidth + lb.depth + 0.35 + 0.45;
+        const totem = new THREE.Group();
+        totem.name = `street19a_bus_totem_${lb.id}`;
+        totem.position.set(
+          hit.x + rx * poleOff,
+          SURFACE_ELEVATION.SIDEWALK_Y,
+          hit.z + rz * poleOff,
+        );
+        totem.rotation.y = Math.atan2(-rx, -rz);
+        totem.add(makePooledBox(ctx, 0.16, 2.85, 0.12, mats.darkSteel, 0, 1.425, 0));
+        totem.add(makePooledBox(ctx, 0.62, 0.92, 0.14, mats.barrierRed, 0, 2.48, 0));
+        totem.add(makePooledBox(ctx, 0.56, 0.54, 0.16, mats.barrierWhite, 0, 2.34, 0, false));
+        group.add(totem);
+        continue;
+      }
+
+      const shelterOffset = road.halfWidth + lb.depth + 0.35 + 1.05;
+      const sx = hit.x + rx * shelterOffset;
+      const sz = hit.z + rz * shelterOffset;
+      if (isPointInsidePondPark(sx, sz, 0.35)) continue;
+
+      const shelter = createDubaiRtaBusShelter(ctx);
+      shelter.name = `street19a_bus_shelter_${lb.id}`;
+      shelter.position.set(sx, SURFACE_ELEVATION.SIDEWALK_Y, sz);
+      // Local +Z faces inward toward the bus lay-by (-rx, -rz)
+      shelter.rotation.y = Math.atan2(-rx, -rz);
+      group.add(shelter);
     }
-    const peachWarnPt = placeOn19A(0.555, -10.6, 0.18);
-    const warnSign = new THREE.Group();
-    warnSign.position.set(peachWarnPt.x, peachWarnPt.y, peachWarnPt.z);
-    const wPole = new THREE.Mesh(ctx.geometries.cylinder(0.038, 0.038, 2.45, 8), mats.chromeTrim);
-    wPole.position.y = 1.22;
-    warnSign.add(wPole);
-    const wBoard = new THREE.Mesh(ctx.geometries.plane(0.78, 0.72), mats.yieldSign);
-    wBoard.position.set(0, 2.32, -0.04);
-    wBoard.rotation.y = peachWarnPt.angleY + Math.PI;
-    warnSign.add(wBoard);
-    group.add(warnSign);
 
-    // 7. Photo-Matched 19A St Vehicles
-    const vehicles19A: [number, number, VehicleVariant, boolean][] = [
-      [0.115, -8.3, 'sedan_white', false],
-      [0.17, -8.3, 'suv_white', false],
-      [0.375, -8.3, 'sedan_silver', false],
-      [0.415, -8.2, 'suv_white', false],
-      [0.53, -4.3, 'suv_white', true],
-      [0.775, -8.0, 'suv_white', true],
-      [0.77, 6.2, 'sedan_silver', true],
+    // 6. Blue RTA Paid Parking "P 241C" Posts & Green Solar Meters along the 19A St outer sidewalks
+    const rtaPostPlacements: ReadonlyArray<[number, number, boolean]> = [
+      [118163955, 0.42, true],
+      [118163963, 0.18, true],
+      [118163963, 0.44, false],
+      [118163963, 0.78, true],
+      [118163962, 0.32, false],
+      [118163962, 0.62, true],
     ];
+    rtaPostPlacements.forEach(([wayId, t, includeMeter], idx) => {
+      const pt = sampleWayOffset(wayId, t, 3.75 + 2.6 + 0.35 + 0.72);
+      if (!pt) return;
+      if (
+        !isClearOfCrossingsAndLaybys(pt.x, pt.z, 10.0, 15.0) ||
+        isPointNearAnyOsmRoad(pt.x, pt.z, 1.4, pt.roadId) ||
+        isPointInsidePondPark(pt.x, pt.z, 0.8)
+      ) {
+        return;
+      }
+      const rta = ctx.furniture.createRtaParkingPost();
+      rta.name = `street19a_rta_post_${idx + 1}`;
+      rta.position.set(pt.x, SURFACE_ELEVATION.SIDEWALK_Y, pt.z);
+      rta.rotation.y = Math.atan2(-pt.rx, -pt.rz);
+      group.add(rta);
 
-    vehicles19A.forEach(([t, lateral, variant, facingNorth], idx) => {
-      const pt = placeOn19A(t, lateral, 0.025);
-      const car = ctx.vehicles.createVehicle(variant);
-      car.name = `street19a_vehicle_${idx + 1}`;
-      car.position.set(pt.x, pt.y, pt.z);
-      car.rotation.y = pt.angleY + (facingNorth ? Math.PI : 0);
-      group.add(car);
+      if (includeMeter) {
+        const meter = ctx.furniture.createRtaSolarMeter();
+        meter.name = `street19a_rta_meter_${idx + 1}`;
+        meter.position.set(pt.x + pt.tx * 2.2, SURFACE_ELEVATION.SIDEWALK_Y, pt.z + pt.tz * 2.2);
+        meter.rotation.y = Math.atan2(-pt.rx, -pt.rz);
+        group.add(meter);
+      }
     });
 
-    // 3 Parked Cars lined up along East edge of open gravel parking lot
+    // Sidewalk shade tree & Noon delivery bike along North 19A East sidewalk
+    const smartTreePt = sampleWayOffset(118163955, 0.68, 7.8);
+    if (smartTreePt && !isPointNearAnyOsmRoad(smartTreePt.x, smartTreePt.z, 1.6, smartTreePt.roadId)) {
+      const smartTree = ctx.furniture.createParkTree(0.72);
+      smartTree.name = 'street19a_smart_cut_tree';
+      smartTree.position.set(smartTreePt.x, SURFACE_ELEVATION.SIDEWALK_Y, smartTreePt.z);
+      group.add(smartTree);
+    }
+
+    const noonPt = sampleWayOffset(118163955, 0.36, 7.6);
+    if (noonPt && !isPointNearAnyOsmRoad(noonPt.x, noonPt.z, 1.4, noonPt.roadId)) {
+      const noonBike = createNoonDeliveryBike(ctx);
+      noonBike.name = 'street19a_noon_motorbike';
+      noonBike.position.set(noonPt.x, SURFACE_ELEVATION.SIDEWALK_Y, noonPt.z);
+      noonBike.rotation.y = noonPt.angleY + 0.3;
+      group.add(noonBike);
+    }
+
+    // 7. Vehicles cleanly parked inside 19A Street's newly carved 2.6 m recessed parallel parking bays
+    const parkedBayVehicles: ReadonlyArray<{
+      readonly wayId: number;
+      readonly t: number;
+      readonly kind: VehicleVariant | 'hiace_van' | 'box_truck';
+    }> = [
+      // North 19A East NB bays (Smart Cut / Highway Computer Service / Al Madar 4)
+      { wayId: 118163955, t: 0.24, kind: 'sedan_white' },
+      { wayId: 118163955, t: 0.31, kind: 'suv_white' },
+      { wayId: 118163955, t: 0.64, kind: 'sedan_silver' },
+      { wayId: 118163955, t: 0.72, kind: 'suv_white' },
+      // North 19A West SB bays (beside open sand lot opposite Smart Cut)
+      { wayId: 1431678406, t: 0.35, kind: 'sedan_charcoal' },
+      { wayId: 1431678406, t: 0.58, kind: 'suv_white' },
+      // Main 19A East NB bays (Dodo Pizza -> Al Madeena -> VIVA -> Nawaes -> Park View -> Chicky's -> Al Madina)
+      { wayId: 118163963, t: 0.08, kind: 'sedan_white' },
+      { wayId: 118163963, t: 0.11, kind: 'suv_white' },
+      { wayId: 118163963, t: 0.21, kind: 'sedan_silver' },
+      { wayId: 118163963, t: 0.24, kind: 'sedan_charcoal' },
+      { wayId: 118163963, t: 0.36, kind: 'suv_maroon' },
+      { wayId: 118163963, t: 0.39, kind: 'hiace_van' },
+      { wayId: 118163963, t: 0.48, kind: 'sedan_white' },
+      { wayId: 118163963, t: 0.51, kind: 'suv_white' },
+      { wayId: 118163963, t: 0.68, kind: 'box_truck' },
+      { wayId: 118163963, t: 0.74, kind: 'sedan_silver' },
+      { wayId: 118163963, t: 0.85, kind: 'suv_white' },
+      { wayId: 118163963, t: 0.88, kind: 'sedan_white' },
+      // Main 19A West SB bays (opposite Chicky's -> Ahmed Farooq -> Park 1–3 -> Al Nahda Pond Park)
+      { wayId: 118163962, t: 0.14, kind: 'sedan_silver' },
+      { wayId: 118163962, t: 0.26, kind: 'suv_white' },
+      { wayId: 118163962, t: 0.35, kind: 'sedan_charcoal' },
+      { wayId: 118163962, t: 0.54, kind: 'sedan_white' },
+      { wayId: 118163962, t: 0.74, kind: 'suv_maroon' },
+      { wayId: 118163962, t: 0.78, kind: 'sedan_white' },
+    ];
+
+    let vehicleIdx = 0;
+    for (const spec of parkedBayVehicles) {
+      const pt = sampleWayOffset(spec.wayId, spec.t, 3.75 + 1.32);
+      if (!pt) continue;
+      if (
+        !isClearOfCrossingsAndLaybys(pt.x, pt.z, 11.0, 16.0) ||
+        isPointNearAnyOsmRoad(pt.x, pt.z, 1.35, pt.roadId) ||
+        isPointInsidePondPark(pt.x, pt.z, 1.2)
+      ) {
+        continue;
+      }
+      const mesh =
+        spec.kind === 'hiace_van'
+          ? ctx.vehicles.createHiAceVan()
+          : spec.kind === 'box_truck'
+            ? createWhiteBoxTruck(ctx)
+            : ctx.vehicles.createVehicle(spec.kind);
+      mesh.name = `street19a_parked_vehicle_${++vehicleIdx}`;
+      mesh.position.set(pt.x, SURFACE_ELEVATION.ROAD_CURVED_Y + 0.01, pt.z);
+      mesh.rotation.y = pt.angleY;
+      group.add(mesh);
+    }
+
+    // 3 Parked Cars lined up along East edge of North open gravel parking lot
     const lotCars: [number, number, VehicleVariant][] = [
       [-68.0, -31.8, 'sedan_charcoal'],
       [-68.5, -27.2, 'sedan_silver'],
@@ -465,51 +689,6 @@ export class Street19AModule extends BaseStreetModule {
       car.name = `street19a_gravel_lot_car_${idx + 1}`;
       car.position.set(p.x, 0.11, p.z);
       car.rotation.y = legacyToRealAngleY(lx, lz, Math.PI / 2 - 0.12);
-      group.add(car);
-    });
-
-    // Yellow-and-black Noon delivery motorbike
-    const noonPt = placeOn19A(0.245, -11.4, 0.18);
-    const noonBike = createNoonDeliveryBike(ctx);
-    noonBike.name = 'street19a_noon_motorbike';
-    noonBike.position.set(noonPt.x, noonPt.y, noonPt.z);
-    noonBike.rotation.y = noonPt.angleY + 0.3;
-    group.add(noonBike);
-
-    // White delivery van near Nahda Gardens curve
-    const vanPt = placeOn19A(0.60, -6.6, 0.025);
-    const van = ctx.vehicles.createHiAceVan();
-    van.name = 'street19a_delivery_van';
-    van.position.set(vanPt.x, vanPt.y, vanPt.z);
-    van.rotation.y = vanPt.angleY + Math.PI;
-    group.add(van);
-
-    // White Isuzu refrigerated box truck outside Al Madina Supermarket
-    const truckPt = placeOn19A(0.815, -4.6, 0.025);
-    const boxTruck = createWhiteBoxTruck(ctx);
-    boxTruck.name = 'street19a_al_madina_box_truck';
-    boxTruck.position.set(truckPt.x, truckPt.y, truckPt.z);
-    boxTruck.rotation.y = truckPt.angleY + Math.PI;
-    group.add(boxTruck);
-
-    // 8. 19A St South Extension Vehicles & West Backdrop
-    // (19A St South median divider, lamps, bushes, and editable roundabouts live in RoadNetworkBuilder + RoadDivider)
-
-    const southVehicles: [number, number, VehicleVariant, number][] = [
-      [-106.2, 114.5, 'suv_white', 0],
-      [-108.5, 134.0, 'suv_maroon', Math.PI],
-      [-106.4, 174.0, 'sedan_silver', 0],
-      [-106.0, 213.5, 'suv_white', 0],
-      [-108.4, 221.0, 'sedan_white', 0],
-      [-106.2, 232.0, 'sedan_charcoal', 0],
-      [-107.8, 281.0, 'sedan_white', -0.45],
-    ];
-    southVehicles.forEach(([vx, vz, variant, rotY], idx) => {
-      const p = legacyToRealXZ(vx, vz);
-      const car = ctx.vehicles.createVehicle(variant);
-      car.name = `street19a_south_vehicle_${idx + 1}`;
-      car.position.set(p.x, 0.025, p.z);
-      car.rotation.y = legacyToRealAngleY(vx, vz, rotY);
       group.add(car);
     });
 

@@ -16,12 +16,19 @@ import { buildAlGurgPodiumPolygon } from '../street2/buildings/WhiteBlueSpineTow
 import { AL_NAHDA_PARK_OUTER_POLYGON } from '../street2/buildings/AlNahdaCommunityParkAsset';
 import {
   OSM_AL_NAHDA_WORLD_ROADS,
+  OSM_ROAD_BY_ID,
   clipPolylineOutsideCircles,
   computeOrientedBoxOsmRoadClearance,
   getOsmWayWorldPoints,
+  isPointInsidePondPark,
   pointToSegmentDist2D,
 } from './OsmAlNahdaRoadSpec';
-import { OSM_SURFACE_PARKING_LOTS } from './OsmRoadRtaMeta';
+import {
+  OSM_SURFACE_PARKING_LOTS,
+  STREET_19A_BOULEVARD_WAYS,
+  STREET_19A_BUS_LAYBYS,
+  STREET_19A_CROSSINGS,
+} from './OsmRoadRtaMeta';
 import { OSM_BUILDING_FOOTPRINTS } from './OsmBuildingFootprints';
 import {
   SIDEWALK_WIDTH_BY_TIER,
@@ -523,5 +530,64 @@ test('solveOsmSidewalkIntersections rounds angled sidewalk intersections across 
     assert.ok(b.sweepAngle > 0.15 && b.sweepAngle < Math.PI);
   }
 });
+
+test('19A Street forms a 4-lane divided boulevard with outward parking normals, 3 OSM zebra crossings, and 3 clear RTA bus lay-bys', () => {
+  assert.equal(STREET_19A_BOULEVARD_WAYS.size, 8, 'Expected all 8 dual-carriageway 19A Street ways');
+
+  const eastWays = new Set([118163955, 118163963, 118163960]);
+  for (const wayId of STREET_19A_BOULEVARD_WAYS) {
+    const road = OSM_ROAD_BY_ID.get(`osm_${wayId}`);
+    assert.ok(road, `Expected 19A Street OSM way ${wayId}`);
+    assert.equal(road.lanes, 2, `19A St way ${wayId} must be 2 lanes per carriageway (4 lanes divided total)`);
+    assert.equal(road.oneway, true, `19A St way ${wayId} must be one-way`);
+    assert.equal(road.halfWidth, 3.75, `19A St way ${wayId} must match 7.5 m 2-lane RTA carriageway width`);
+
+    // Verify right-hand normal (`side = +1`) always points strictly outward (East for NB, West for SB)
+    const p0 = road.points[0];
+    const pN = road.points[road.points.length - 1];
+    const dx = pN.x - p0.x;
+    const dz = pN.z - p0.z;
+    const len = Math.hypot(dx, dz);
+    const rx = -(dz / len);
+    if (eastWays.has(wayId)) {
+      assert.ok(rx > 0.7, `East NB way ${wayId} right normal must point East (+X), got ${rx.toFixed(3)}`);
+    } else {
+      assert.ok(rx < -0.7, `West SB way ${wayId} right normal must point West (-X), got ${rx.toFixed(3)}`);
+    }
+  }
+
+  const rbs = createDefaultRoundabouts();
+  assert.equal(STREET_19A_CROSSINGS.length, 3, 'Expected 3 real OSM pedestrian zebra crossings on 19A Street');
+  for (const c of STREET_19A_CROSSINGS) {
+    assert.ok(OSM_ROAD_BY_ID.has(`osm_${c.eastWayId}`), `Crossing ${c.id} eastWayId missing`);
+    assert.ok(OSM_ROAD_BY_ID.has(`osm_${c.westWayId}`), `Crossing ${c.id} westWayId missing`);
+    for (const rb of rbs) {
+      const dEast = Math.hypot(c.eastX - rb.x, c.eastZ - rb.z);
+      const dWest = Math.hypot(c.westX - rb.x, c.westZ - rb.z);
+      assert.ok(
+        dEast > rb.outerRadius + 5 && dWest > rb.outerRadius + 5,
+        `Crossing ${c.id} clips roundabout ${rb.id}`,
+      );
+    }
+  }
+
+  assert.equal(STREET_19A_BUS_LAYBYS.length, 3, 'Expected 3 RTA bus stop lay-bys along 19A Street');
+  for (const lb of STREET_19A_BUS_LAYBYS) {
+    assert.ok(STREET_19A_BOULEVARD_WAYS.has(lb.wayId), `Bus lay-by ${lb.id} must target a 19A St way`);
+    assert.ok(lb.depth >= 2.6 && lb.depth <= 3.6, `Bus lay-by ${lb.id} depth should be 2.6–3.6 m`);
+    assert.equal(
+      isPointInsidePondPark(lb.x, lb.z, 0.5),
+      false,
+      `Bus lay-by ${lb.id} must stay clear of Al Nahda Pond Park`,
+    );
+    for (const rb of rbs) {
+      assert.ok(
+        Math.hypot(lb.x - rb.x, lb.z - rb.z) > rb.outerRadius + 8,
+        `Bus lay-by ${lb.id} clips roundabout ${rb.id}`,
+      );
+    }
+  }
+});
+
 
 
