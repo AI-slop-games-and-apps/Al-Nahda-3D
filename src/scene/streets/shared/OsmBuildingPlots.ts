@@ -156,6 +156,16 @@ export const OSM_CAMERA_PRESET_OVERRIDES: Readonly<Record<string, OsmCameraPrese
     position: { x: -168, y: 14, z: 846 },
     target: { x: -80, y: 12, z: 794 },
   },
+  // Amman St (D97) Al Nahda 1 framing Mai Tower (cyan glass, terracotta core, GULF FIRST, palms), NED N298 & Ayat Heights
+  amman_mai_tower: {
+    position: { x: -1452, y: 18, z: -436 },
+    target: { x: -1512, y: 31, z: -560 },
+  },
+  // 5th St × Amman St (D97) framing UAE Ministry of Sports (portico, flagpoles, mashrabiya, draped UAE flags), Al Majid Tower & Ayat Heights
+  amman_ministry_sports: {
+    position: { x: -1706, y: 18, z: -406 },
+    target: { x: -1664, y: 20, z: -536 },
+  },
 };
 
 /**

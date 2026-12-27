@@ -133,7 +133,7 @@ export function GodotAssetsDrawer({
   return (
     <aside
       aria-label="Godot 4 Assets Inspector"
-      className="fixed top-14 right-0 bottom-0 z-30 w-full max-w-[440px] bg-slate-950 border-l border-white/12 flex flex-col shadow-2xl"
+      className="fixed top-[var(--app-header-height)] right-0 bottom-0 z-30 w-full max-w-[440px] bg-slate-950 border-l border-white/12 flex flex-col shadow-2xl"
     >
       {/* Header */}
       <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-4">

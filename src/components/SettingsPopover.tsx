@@ -228,7 +228,7 @@ export function SettingsPopover({
       role="dialog"
       aria-label="Scene performance and model settings"
       data-testid="settings-popover"
-      className="fixed top-[62px] right-3 sm:right-5 z-40 w-[min(312px,calc(100vw-24px))] max-h-[calc(100vh-80px)] overflow-y-auto rounded-xl bg-slate-950/96 border border-white/15 shadow-2xl p-4 text-slate-100"
+      className="fixed top-[calc(var(--app-header-height)+6px)] right-3 sm:right-5 z-40 w-[min(312px,calc(100vw-24px))] max-h-[calc(100vh-var(--app-header-height)-24px)] overflow-y-auto rounded-xl bg-slate-950/96 border border-white/15 shadow-2xl p-4 text-slate-100"
     >
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
         <h2 className="text-sm font-semibold text-white">Viewport Settings</h2>

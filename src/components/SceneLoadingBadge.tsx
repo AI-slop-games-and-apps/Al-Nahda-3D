@@ -22,7 +22,7 @@ export function SceneLoadingBadge({ visible, title, detail, percent }: SceneLoad
       role="status"
       aria-live="polite"
       data-testid="scene-loading-badge"
-      className="fixed top-[68px] left-1/2 -translate-x-1/2 z-20 pointer-events-none max-w-[calc(100vw-24px)]"
+      className="fixed top-[calc(var(--app-header-height)+12px)] left-1/2 -translate-x-1/2 z-20 pointer-events-none max-w-[calc(100vw-24px)]"
     >
       <div className="bg-slate-950/92 border border-white/15 rounded-xl px-3.5 py-2 shadow-2xl flex items-center gap-3">
         <Layers className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />

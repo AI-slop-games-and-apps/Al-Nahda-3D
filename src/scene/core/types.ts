@@ -46,6 +46,8 @@ export type CameraPresetId =
   | 'amman_union_coop'
   | 'amman_steps_beit'
   | 'amman_nmc_stars'
+  | 'amman_mai_tower'
+  | 'amman_ministry_sports'
   | 'street31_north'
   | 'street31_west'
   | 'street31_mid'

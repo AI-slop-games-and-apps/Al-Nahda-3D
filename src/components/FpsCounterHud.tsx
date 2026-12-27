@@ -42,7 +42,7 @@ export function FpsCounterHud({
 
   return (
     <div
-      className={`fixed top-[66px] z-20 pointer-events-none transition-[right] duration-150 ${rightOffsetClass}`}
+      className={`fixed top-[calc(var(--app-header-height)+10px)] z-20 pointer-events-none transition-[right] duration-150 ${rightOffsetClass}`}
       data-testid="fps-counter-hud"
       aria-live="off"
     >

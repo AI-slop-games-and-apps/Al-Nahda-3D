@@ -549,7 +549,7 @@ export function SceneEditorPanel({
     <aside
       aria-label="Scene Layout and Road Editor"
       data-testid="scene-editor-panel"
-      className="fixed top-14 right-0 bottom-0 w-[348px] max-w-[92vw] z-20 bg-slate-950/96 border-l border-white/12 flex flex-col text-slate-100 shadow-2xl"
+      className="fixed top-[var(--app-header-height)] right-0 bottom-0 w-[348px] max-w-[92vw] z-20 bg-slate-950/96 border-l border-white/12 flex flex-col text-slate-100 shadow-2xl"
     >
       {/* Header & History Controls */}
       <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">

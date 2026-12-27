@@ -608,12 +608,12 @@ export function buildOsmAlNahdaRoadNetwork(
 
   const ownedGeometries: THREE.BufferGeometry[] = [];
 
-  // 1. Vast Dubai desert sand horizon plane
-  const sandGeo = new THREE.PlaneGeometry(3400, 3400);
+  // 1. Vast Dubai desert sand horizon plane (covers Al Nahda 1 & 2 from Ministry of Sports to Al Qusais)
+  const sandGeo = new THREE.PlaneGeometry(4600, 4000);
   sandGeo.rotateX(-Math.PI / 2);
   ownedGeometries.push(sandGeo);
   const sandMesh = new THREE.Mesh(sandGeo, mats.desertGround);
-  sandMesh.position.set(-160, SURFACE_ELEVATION.SAND_Y, 180);
+  sandMesh.position.set(-420, SURFACE_ELEVATION.SAND_Y, 120);
   sandMesh.receiveShadow = true;
   sandMesh.name = 'desert_horizon_ground';
   group.add(sandMesh);

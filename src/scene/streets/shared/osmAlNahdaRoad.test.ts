@@ -589,5 +589,53 @@ test('19A Street forms a 4-lane divided boulevard with outward parking normals, 
   }
 });
 
+test('Al Nahda 1 Amman St West corridor registers Mai Tower and 4 neighbors West-to-East at exact 1:1 GPS with Amman St extension', () => {
+  // Amman St D97 Westbound & Eastbound plus 5th/7th St must be present in the OSM road network
+  for (const wayId of [1430840543, 10747065, 503627863, 503633484]) {
+    assert.ok(OSM_ROAD_BY_ID.has(`osm_${wayId}`), `Expected Amman St West OSM way ${wayId}`);
+  }
 
+  const orderedIds = [
+    'ministry_of_sports',
+    'abdul_aziz_al_majid_tower',
+    'ayat_heights_tower',
+    'ned_n298_tower',
+    'mai_tower',
+  ];
+  const buildings = StreetRegistry.getAllBuildings();
+  const metas = orderedIds.map((id) => {
+    const b = buildings.find((item) => item.meta.id === id);
+    assert.ok(b, `Missing Al Nahda 1 building ${id}`);
+    assert.equal(b.is1to1Native, true, `${id} must be native 1:1 GPS`);
+    return b.getWorldMeta();
+  });
 
+  // Strict West (-X) to East (+X) progression along the North side of Amman St (D97)
+  for (let i = 0; i < metas.length - 1; i++) {
+    assert.ok(
+      metas[i].position.x < metas[i + 1].position.x,
+      `Expected ${metas[i].id} (x=${metas[i].position.x}) west of ${metas[i + 1].id} (x=${metas[i + 1].position.x})`,
+    );
+  }
+  for (const m of metas) {
+    const c = computeOrientedBoxOsmRoadClearance(m.position.x, m.position.z, m.bounds.x, m.bounds.z, m.rotationY);
+    assert.ok(
+      c.minClearance >= 2.0,
+      `Expected ${m.id} to clear OSM road ${c.nearestRoadId} by >= 2.0 m, got ${c.minClearance.toFixed(2)} m`,
+    );
+  }
+
+  // Camera presets must stay in 1:1 GPS world space directly fronting Mai Tower & Ministry of Sports
+  const maiPreset = StreetRegistry.getPreset('amman_mai_tower');
+  const maiMeta = StreetRegistry.getAssetOrThrow('mai_tower');
+  assert.ok(
+    Math.hypot(maiPreset.position.x - maiMeta.position.x, maiPreset.position.z - maiMeta.position.z) < 180,
+    'amman_mai_tower preset must stay in 1:1 world space near Mai Tower',
+  );
+  const minPreset = StreetRegistry.getPreset('amman_ministry_sports');
+  const minMeta = StreetRegistry.getAssetOrThrow('ministry_of_sports');
+  assert.ok(
+    Math.hypot(minPreset.position.x - minMeta.position.x, minPreset.position.z - minMeta.position.z) < 180,
+    'amman_ministry_sports preset must stay in 1:1 world space near Ministry of Sports',
+  );
+});

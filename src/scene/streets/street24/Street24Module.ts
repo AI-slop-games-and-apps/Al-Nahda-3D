@@ -43,6 +43,11 @@ import { NmcSpecialtyHospitalBuilding } from './buildings/NmcSpecialtyHospitalBu
 import { AmmanWestZoneTowerBuilding } from './buildings/AmmanWestZoneTowerBuilding';
 import { AmmanBronzeGlassTowerBuilding } from './buildings/AmmanBronzeGlassTowerBuilding';
 import { EmiratesStarsHotelBuilding } from './buildings/EmiratesStarsHotelBuilding';
+import { MaiTowerBuilding } from './buildings/MaiTowerBuilding';
+import { NedN298TowerBuilding } from './buildings/NedN298TowerBuilding';
+import { AyatHeightsTowerBuilding } from './buildings/AyatHeightsTowerBuilding';
+import { AbdulAzizAlMajidTowerBuilding } from './buildings/AbdulAzizAlMajidTowerBuilding';
+import { MinistryOfSportsBuilding } from './buildings/MinistryOfSportsBuilding';
 
 const AMMAN_EAST_CAM = legacyStreet24LocalToWorld(18, -96);
 const AMMAN_EAST_TGT = legacyStreet24LocalToWorld(10, -24);
@@ -90,6 +95,11 @@ export class Street24Module extends BaseStreetModule {
     new AmmanWestZoneTowerBuilding(),
     new AmmanBronzeGlassTowerBuilding(),
     new EmiratesStarsHotelBuilding(),
+    new MaiTowerBuilding(),
+    new NedN298TowerBuilding(),
+    new AyatHeightsTowerBuilding(),
+    new AbdulAzizAlMajidTowerBuilding(),
+    new MinistryOfSportsBuilding(),
   ];
 
   readonly cameraPresets: readonly CameraPreset[] = [
@@ -223,6 +233,26 @@ export class Street24Module extends BaseStreetModule {
       position: { x: AMMAN_NMC_CAM.x, y: 18.5, z: AMMAN_NMC_CAM.z },
       target: { x: AMMAN_NMC_TGT.x, y: 15.0, z: AMMAN_NMC_TGT.z },
     },
+    {
+      id: 'amman_mai_tower',
+      street: 'street24',
+      label: 'Mai Tower, NED N298 & Ayat Heights (Al Nahda 1)',
+      shortLabel: 'Mai Tower',
+      description:
+        'Iconic Amman St (D97) Al Nahda 1 skyline featuring 24-story Mai Tower (cyan glass curtain wall, terracotta balcony core, GULF FIRST billboard, terracotta retail podium & date palm row), NED N298 Tower, and Ayat Heights.',
+      position: { x: -1456.0, y: 18.0, z: -442.0 },
+      target: { x: -1524.0, y: 31.0, z: -556.0 },
+    },
+    {
+      id: 'amman_ministry_sports',
+      street: 'street24',
+      label: 'UAE Ministry of Sports, Al Majid & Ayat Heights',
+      shortLabel: 'Ministry & Ayat',
+      description:
+        '5th St & Amman St (D97) civic and residential corner showcasing the UAE Ministry of Sports (cantilevered white portico, 4 flagpoles, mashrabiya crown & draped UAE flags), Abdul Aziz Al Majid Tower, and Ayat Heights.',
+      position: { x: -1678.0, y: 16.0, z: -430.0 },
+      target: { x: -1646.0, y: 20.0, z: -538.0 },
+    },
   ];
 
   getWalkerSpawn(): WalkerSpawn {
@@ -278,5 +308,9 @@ export class Street24Module extends BaseStreetModule {
 
     // Main Amman St (D97) curb lamps (OSM way 501826023)
     placeOsmLamps(501826023, 'dubai_streetlamp_amman', [0.10, 0.22, 0.34, 0.46, 0.58, 0.70, 0.82], 7.4);
+
+    // Amman St (D97) West Al Nahda 1 curb lamps past Mai Tower & Ministry of Sports (OSM ways 1430840543 & 10747065)
+    placeOsmLamps(1430840543, 'dubai_streetlamp_amman_w_wb', [0.12, 0.28, 0.44, 0.60, 0.76], 6.4);
+    placeOsmLamps(10747065, 'dubai_streetlamp_amman_w_eb', [0.18, 0.52, 0.84], -7.2);
   }
 }

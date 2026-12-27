@@ -30,6 +30,7 @@ import type { TouchKeyCode } from './components/touchControlState';
 import { SceneLoadingBadge } from './components/SceneLoadingBadge';
 import { SettingsPopover } from './components/SettingsPopover';
 import { FpsCounterHud, type ViewportFpsStats } from './components/FpsCounterHud';
+import { useAndroidTopInset } from './utils/useAndroidTopInset';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
 import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult, WorldId } from './scene/worlds/types';
@@ -153,6 +154,7 @@ function loadInitialEditorState(): SceneEditorState {
 }
 
 export default function App() {
+  useAndroidTopInset();
   const viewportRef = useRef<StreetViewportHandle | null>(null);
   const terrainViewportRef = useRef<TerrainWorldViewportHandle | null>(null);
 
@@ -1476,11 +1478,12 @@ export default function App() {
       data-panel={activePanel}
       data-edit-mode={editMode ? 'on' : 'off'}
     >
-      {/* Top Bar: Responsive single-line header with unified Location Switcher dropdown */}
-      <header className="fixed top-0 inset-x-0 h-14 z-30 bg-slate-950/92 border-b border-white/12 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <LocationSwitcher activeWorldId={activeWorldId} onSelectWorld={handleSelectWorld} />
-        </div>
+      {/* Top Bar: Responsive single-line header with unified Location Switcher dropdown & Android edge-to-edge top padding */}
+      <header className="fixed top-0 inset-x-0 z-30 bg-slate-950/92 border-b border-white/12 pt-[var(--app-top-inset)]">
+        <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <LocationSwitcher activeWorldId={activeWorldId} onSelectWorld={handleSelectWorld} />
+          </div>
 
         {activeWorld.engineKind === 'urban_street_builder' ? (
           <nav className="hidden lg:flex items-center gap-6 text-sm font-medium" aria-label="Workspace views">
@@ -1577,6 +1580,7 @@ export default function App() {
             <Settings className="w-4 h-4" />
           </button>
         </div>
+        </div>
       </header>
 
       {/* Top-Right Compact Settings Popover (Car/Character 3-step Sliders, FPS Toggle) */}
@@ -1607,7 +1611,7 @@ export default function App() {
       />
 
       {/* Main Full-Viewport 3D Canvas (100% Unobstructed Center) */}
-      <main className="w-full h-full pt-14">
+      <main className="w-full h-full pt-[var(--app-header-height)]">
         {activeWorld.engineKind === 'urban_street_builder' ? (
           <StreetViewport
             key={antialias ? 'street-aa-on' : 'street-aa-off'}
@@ -1716,7 +1720,7 @@ export default function App() {
       {/* Selected Road Inspection Chip (Ettumanoor & OSM Terrain Worlds) */}
       {activeWorld.engineKind === 'osm_terrain' && selectedTerrainRoad && (
         <div
-          className="fixed top-[72px] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl"
+          className="fixed top-[calc(var(--app-header-height)+16px)] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl"
           data-testid="terrain-road-inspector"
         >
           <div className="flex items-start justify-between gap-3">
@@ -1766,7 +1770,7 @@ export default function App() {
         selectedAsset &&
         activePanel === 'none' &&
         !editMode && (
-          <div className="fixed top-[72px] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl">
+          <div className="fixed top-[calc(var(--app-header-height)+16px)] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-white">{selectedAsset.name}</h2>

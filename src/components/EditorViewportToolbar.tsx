@@ -71,7 +71,7 @@ export function EditorViewportToolbar({
     return (
       <div
         data-testid="editor-viewport-toolbar"
-        className="fixed top-[68px] left-4 right-[364px] z-20 pointer-events-none flex justify-center"
+        className="fixed top-[calc(var(--app-header-height)+12px)] left-4 right-[364px] z-20 pointer-events-none flex justify-center"
       >
         <div className="pointer-events-auto max-w-full flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl text-slate-100">
           {/* Move / Rotate Mode Toggle */}
@@ -184,7 +184,7 @@ export function EditorViewportToolbar({
   return (
     <div
       data-testid="editor-road-toolbar"
-      className="fixed top-[68px] left-4 right-[364px] z-20 pointer-events-none flex justify-center"
+      className="fixed top-[calc(var(--app-header-height)+12px)] left-4 right-[364px] z-20 pointer-events-none flex justify-center"
     >
       <div className="pointer-events-auto max-w-full flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/94 border border-white/15 shadow-2xl text-slate-100">
         {/* Active Road Title & Add-Point Mode Toggle */}

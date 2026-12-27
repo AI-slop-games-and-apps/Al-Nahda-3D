@@ -165,7 +165,12 @@ test('street catalog covers Streets 1, 2, 24, 31, and 19A with unique slugs, pos
   const slugs = new Set<string>();
   const presetIds = new Set(CAMERA_PRESETS.map((p) => p.id));
 
-  assert.equal(STREET_ASSETS.length, 122);
+  assert.equal(STREET_ASSETS.length, 127);
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'mai_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'ned_n298_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'ayat_heights_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'abdul_aziz_al_majid_tower'));
+  assert.ok(STREET_ASSETS.some((a) => a.id === 'ministry_of_sports'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_art_v_tower'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_bldg_20_teal_spine'));
   assert.ok(STREET_ASSETS.some((a) => a.id === 'street28_caramel_podium_tower'));
