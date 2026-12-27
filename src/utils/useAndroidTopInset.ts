@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { computeTopBarInset, type TopBarInsetResult } from './androidSafeArea';
 
-interface NavigatorUADataLike {
-  readonly platform?: string;
-  getHighEntropyValues?: (hints: string[]) => Promise<{ platformVersion?: string }>;
-}
-
 interface AndroidBridgeWindow extends Window {
-  readonly Capacitor?: unknown;
   readonly Android?: unknown;
   readonly ReactNativeWebView?: unknown;
 }
 
 const DEFAULT_INSET_RESULT: TopBarInsetResult = {
-  isAndroid: false,
-  androidMajorVersion: null,
+  isNativeAndroidApp: false,
   edgeToEdgeEnabled: false,
   topPaddingPx: 0,
   source: 'none',
@@ -38,16 +32,6 @@ function measureCssSafeAreaInsetTopPx(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-function matchesMedia(query: string): boolean {
-  try {
-    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(query).matches
-      : false;
-  } catch {
-    return false;
-  }
-}
-
 function isForcedEdgeToEdgeQuery(): boolean {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -59,8 +43,8 @@ function isForcedEdgeToEdgeQuery(): boolean {
 }
 
 /**
- * Detects Android OS & edge-to-edge / under-status-bar painting capability and syncs
- * `--app-top-inset` on `:root` so the top menu bar sits a few pixels below the system bar.
+ * Syncs `--app-top-inset` on `:root` ONLY when running inside the native Android app
+ * (Capacitor Android runtime). Always sets `0px` in mobile and desktop web browsers.
  */
 export function useAndroidTopInset(): TopBarInsetResult {
   const [result, setResult] = useState<TopBarInsetResult>(DEFAULT_INSET_RESULT);
@@ -70,31 +54,31 @@ export function useAndroidTopInset(): TopBarInsetResult {
       return;
     }
 
-    let cancelled = false;
-    let resolvedPlatformVersion: string | undefined;
-
-    const nav = navigator as Navigator & { userAgentData?: NavigatorUADataLike };
     const bridgeWin = window as AndroidBridgeWindow;
 
     const evaluate = () => {
-      if (cancelled) return;
+      const isCapacitorNative = Capacitor.isNativePlatform();
+      const capacitorPlatform = Capacitor.getPlatform();
+      const hasAndroidNativeBridge = Boolean(bridgeWin.Android || bridgeWin.ReactNativeWebView);
+      const forceEdgeToEdge = isForcedEdgeToEdgeQuery();
+
+      // Only measure CSS safe-area-inset-top when actually inside the native Android app (or QA override)
+      const safeAreaInsetTopPx =
+        (isCapacitorNative && capacitorPlatform === 'android') ||
+        hasAndroidNativeBridge ||
+        forceEdgeToEdge
+          ? measureCssSafeAreaInsetTopPx()
+          : 0;
+
       const computed = computeTopBarInset({
         userAgent: navigator.userAgent || '',
-        platform: nav.userAgentData?.platform,
-        platformVersion: resolvedPlatformVersion,
-        safeAreaInsetTopPx: measureCssSafeAreaInsetTopPx(),
-        displayModeStandalone: matchesMedia('(display-mode: standalone)'),
-        displayModeFullscreen: matchesMedia('(display-mode: fullscreen)'),
-        displayModeMinimalUi: matchesMedia('(display-mode: minimal-ui)'),
-        displayModeWindowControlsOverlay: matchesMedia('(display-mode: window-controls-overlay)'),
-        isDocumentFullscreen: Boolean(document.fullscreenElement),
-        hasNativeBridge: Boolean(
-          bridgeWin.Capacitor || bridgeWin.Android || bridgeWin.ReactNativeWebView,
-        ),
+        isCapacitorNative,
+        capacitorPlatform,
+        hasAndroidNativeBridge,
+        safeAreaInsetTopPx,
         innerWidth: window.innerWidth,
         innerHeight: window.innerHeight,
-        screenHeight: window.screen?.height ?? 0,
-        forceEdgeToEdge: isForcedEdgeToEdgeQuery(),
+        forceEdgeToEdge,
       });
 
       document.documentElement.style.setProperty('--app-top-inset', `${computed.topPaddingPx}px`);
@@ -104,54 +88,15 @@ export function useAndroidTopInset(): TopBarInsetResult {
 
     evaluate();
 
-    // Query high-entropy UA-CH platformVersion so Chrome UA-reduced "Android 10; K" resolves Android 15+
-    if (typeof nav.userAgentData?.getHighEntropyValues === 'function') {
-      nav.userAgentData
-        .getHighEntropyValues(['platformVersion'])
-        .then((values) => {
-          if (cancelled || !values?.platformVersion) return;
-          resolvedPlatformVersion = values.platformVersion;
-          evaluate();
-        })
-        .catch(() => {
-          // Ignore unsupported UA-CH environments
-        });
-    }
-
     window.addEventListener('resize', evaluate);
     window.addEventListener('orientationchange', evaluate);
-    document.addEventListener('fullscreenchange', evaluate);
     const vv = window.visualViewport;
     vv?.addEventListener('resize', evaluate);
 
-    const mediaQueries = [
-      '(display-mode: standalone)',
-      '(display-mode: fullscreen)',
-      '(display-mode: minimal-ui)',
-      '(display-mode: window-controls-overlay)',
-    ];
-    const mqls: MediaQueryList[] = [];
-    for (const q of mediaQueries) {
-      try {
-        if (typeof window.matchMedia === 'function') {
-          const mql = window.matchMedia(q);
-          mql.addEventListener?.('change', evaluate);
-          mqls.push(mql);
-        }
-      } catch {
-        // Ignore unsupported media queries
-      }
-    }
-
     return () => {
-      cancelled = true;
       window.removeEventListener('resize', evaluate);
       window.removeEventListener('orientationchange', evaluate);
-      document.removeEventListener('fullscreenchange', evaluate);
       vv?.removeEventListener('resize', evaluate);
-      for (const mql of mqls) {
-        mql.removeEventListener?.('change', evaluate);
-      }
     };
   }, []);
 
