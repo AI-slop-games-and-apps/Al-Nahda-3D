@@ -29,7 +29,6 @@ test('Desktop and mobile web browsers (including Android Chrome with bottom addr
   assert.equal(desktop.topPaddingPx, 0);
   assert.equal(desktop.source, 'none');
 
-  // Android 15 Chrome mobile browser (even with tall viewport & non-zero CSS safe-area) must NOT get extra padding
   const androidChromeMobile = computeTopBarInset(
     makeEnv({
       userAgent:
@@ -46,7 +45,6 @@ test('Desktop and mobile web browsers (including Android Chrome with bottom addr
   assert.equal(androidChromeMobile.topPaddingPx, 0);
   assert.equal(androidChromeMobile.source, 'none');
 
-  // Third-party in-app WebView browser (no Capacitor native runtime) also stays 0px
   const thirdPartyWebView = computeTopBarInset(
     makeEnv({
       userAgent:
@@ -61,31 +59,51 @@ test('Desktop and mobile web browsers (including Android Chrome with bottom addr
   assert.equal(thirdPartyWebView.topPaddingPx, 0);
 });
 
-test('Native Capacitor Android app receives safe-area-inset-top + 6px when exposed by WebView', () => {
+test('Native Capacitor Android app in edge-to-edge passthrough mode uses exact safe-area-inset-top with zero extra bloat', () => {
   const res = computeTopBarInset(
     makeEnv({
       userAgent:
-        'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/135.0.0.0 Mobile Safari/537.36',
+        'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0.0.0 Mobile Safari/537.36',
       isCapacitorNative: true,
       capacitorPlatform: 'android',
-      safeAreaInsetTopPx: 32,
+      safeAreaInsetTopPx: 34,
       innerWidth: 412,
       innerHeight: 915,
     }),
   );
   assert.equal(res.isNativeAndroidApp, true);
   assert.equal(res.edgeToEdgeEnabled, true);
-  assert.equal(res.topPaddingPx, 32 + EXTRA_STATUS_BAR_GAP_PX);
+  assert.equal(res.topPaddingPx, 34 + EXTRA_STATUS_BAR_GAP_PX);
+  assert.equal(res.topPaddingPx, 34);
   assert.equal(res.source, 'android-app-safe-area');
 });
 
-test('Native Capacitor Android app falls back cleanly in portrait and landscape when WebView reports 0px safe-area', () => {
+test('Native Capacitor Android app with 0px safe-area avoids double-padding because Capacitor SystemBars already padded decorView natively', () => {
   const portrait = computeTopBarInset(
     makeEnv({
       userAgent:
         'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/135.0.0.0 Mobile Safari/537.36',
       isCapacitorNative: true,
       capacitorPlatform: 'android',
+      safeAreaInsetTopPx: 0,
+      innerWidth: 412,
+      innerHeight: 915,
+    }),
+  );
+  assert.equal(portrait.isNativeAndroidApp, true);
+  assert.equal(portrait.edgeToEdgeEnabled, false);
+  assert.equal(portrait.topPaddingPx, 0);
+  assert.equal(portrait.source, 'android-app-native-handled');
+});
+
+test('Non-Capacitor Android native bridge fallback uses compact portrait/landscape insets when safe-area is 0px', () => {
+  const portrait = computeTopBarInset(
+    makeEnv({
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/135.0.0.0 Mobile Safari/537.36',
+      isCapacitorNative: false,
+      capacitorPlatform: 'web',
+      hasAndroidNativeBridge: true,
       safeAreaInsetTopPx: 0,
       innerWidth: 412,
       innerHeight: 915,
@@ -100,8 +118,9 @@ test('Native Capacitor Android app falls back cleanly in portrait and landscape 
     makeEnv({
       userAgent:
         'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/135.0.0.0 Mobile Safari/537.36',
-      isCapacitorNative: true,
-      capacitorPlatform: 'android',
+      isCapacitorNative: false,
+      capacitorPlatform: 'web',
+      hasAndroidNativeBridge: true,
       safeAreaInsetTopPx: 0,
       innerWidth: 915,
       innerHeight: 412,

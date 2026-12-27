@@ -1,6 +1,7 @@
 import { Car, Compass, Footprints, LocateFixed, Navigation } from 'lucide-react';
 import type { LiveGpsViewportState } from '../geo/GpsBeaconMesh';
 import type { GpsConnectionStatus } from '../geo/GpsLocationService';
+import { formatGpsErrorShortLabel } from '../geo/gpsAcquisitionPolicy';
 
 export interface GpsDockControlsProps {
   liveGps: LiveGpsViewportState;
@@ -13,11 +14,13 @@ export interface GpsDockControlsProps {
 function formatGpsButtonLabel(
   liveGps: LiveGpsViewportState,
   gpsStatus: GpsConnectionStatus,
+  gpsError?: string | null,
 ): string {
   if (!liveGps.enabled) return 'Live GPS';
   if (gpsStatus === 'acquiring' && !liveGps.hasFix) return 'Locating...';
-  if (gpsStatus === 'denied') return 'GPS Denied';
-  if (gpsStatus === 'unavailable' || gpsStatus === 'error') return 'GPS Error';
+  if (gpsStatus === 'denied' || gpsStatus === 'unavailable' || gpsStatus === 'error') {
+    return formatGpsErrorShortLabel(gpsStatus, gpsError);
+  }
 
   const kmh = Math.round(liveGps.speedMps * 3.6);
   const modeLabel = liveGps.transportMode === 'car' ? 'GPS Car' : 'GPS Walk';
@@ -42,10 +45,12 @@ function formatCompassLabel(liveGps: LiveGpsViewportState): string {
 export function CollapsedGpsPills({
   liveGps,
   gpsStatus,
+  gpsError,
   onToggleLiveGps,
   onCycleCompassLock,
 }: GpsDockControlsProps) {
   if (!liveGps.enabled) return null;
+  const isError = gpsStatus === 'denied' || gpsStatus === 'error' || gpsStatus === 'unavailable';
   return (
     <>
       <button
@@ -65,14 +70,19 @@ export function CollapsedGpsPills({
         type="button"
         onClick={onToggleLiveGps}
         data-testid="collapsed-exit-gps-btn"
-        className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-xs font-semibold text-sky-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        title={gpsError || undefined}
+        className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          isError
+            ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/50 text-rose-200'
+            : 'bg-sky-500/20 hover:bg-sky-500/30 border-sky-400/50 text-sky-200'
+        }`}
       >
         {liveGps.transportMode === 'car' ? (
           <Car className="w-3.5 h-3.5" />
         ) : (
           <Footprints className="w-3.5 h-3.5" />
         )}
-        <span>Exit {formatGpsButtonLabel(liveGps, gpsStatus)}</span>
+        <span>Exit {formatGpsButtonLabel(liveGps, gpsStatus, gpsError)}</span>
       </button>
     </>
   );
@@ -86,7 +96,7 @@ export function DockGpsButtons({
   onCycleCompassLock,
 }: GpsDockControlsProps) {
   const isError = gpsStatus === 'denied' || gpsStatus === 'error' || gpsStatus === 'unavailable';
-  const label = formatGpsButtonLabel(liveGps, gpsStatus);
+  const label = formatGpsButtonLabel(liveGps, gpsStatus, gpsError);
 
   return (
     <>
