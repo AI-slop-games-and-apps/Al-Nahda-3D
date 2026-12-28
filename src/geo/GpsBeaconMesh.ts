@@ -15,6 +15,8 @@ export interface LiveGpsViewportState {
   speedMps: number;
   compassBearingDeg: number | null;
   courseHeadingDeg: number | null;
+  /** Non-null while building an on-the-fly 3D OpenStreetMap mini-world for an unmodeled GPS location */
+  osmLoadingLabel?: string | null;
 }
 
 export const DEFAULT_LIVE_GPS_VIEWPORT_STATE: LiveGpsViewportState = {
@@ -30,6 +32,7 @@ export const DEFAULT_LIVE_GPS_VIEWPORT_STATE: LiveGpsViewportState = {
   speedMps: 0,
   compassBearingDeg: null,
   courseHeadingDeg: null,
+  osmLoadingLabel: null,
 };
 
 export interface GpsBeaconHandle {

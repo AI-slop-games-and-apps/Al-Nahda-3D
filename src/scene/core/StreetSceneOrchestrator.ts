@@ -60,6 +60,10 @@ export interface BuiltStreetScene {
   markStaticBatchDirty: () => void;
   /** Rebuilds city-wide spatial static batches from current transforms */
   rebuildStaticBatch: () => void;
+  /** Creates fine-grained progressive tasks for incremental city-wide static batching at launch */
+  createStaticBatchTasks?: () => ProgressiveTask[];
+  /** Recomputes total scene triangle & mesh stats */
+  recomputeMetrics?: () => void;
   /** Restores visibility on all spatial chunks (e.g. before a full-scene shadow bake) */
   resetSpatialChunkVisibility: () => void;
   /** Applies fast O(N-cells) per-frame 3D spatial frustum & distance culling */
@@ -126,7 +130,12 @@ function humanizeObjectName(raw: string, fallbackPrefix: string, idx: number): s
 export function createProgressiveAlNahdaStreetScene(
   mats: BaseMaterialPalette,
   maxAnisotropy = 4,
-  options?: { focusPoint?: FocusPointXZ; carGlbLibrary?: CarGlbLibrary },
+  options?: {
+    focusPoint?: FocusPointXZ;
+    carGlbLibrary?: CarGlbLibrary;
+    deferRoadNetwork?: boolean;
+    preTasks?: ProgressiveTask[];
+  },
 ): ProgressiveBuiltStreetScene {
   const ctx = new SceneBuildContext(mats, maxAnisotropy, options?.carGlbLibrary);
 
@@ -220,8 +229,9 @@ export function createProgressiveAlNahdaStreetScene(
     }
   };
 
-  // --- Frame 0 (immediate): Mount road network & walker rig so frame 1 paints roads cleanly ---
-  registerAsset('street_road_network', buildRoadNetwork(ctx), 'infrastructure', false);
+  // --- Frame 0 (immediate): Mount road network (or lightweight placeholder when deferred) & walker rig ---
+  const initialRoadGroup = options?.deferRoadNetwork ? new THREE.Group() : buildRoadNetwork(ctx);
+  registerAsset('street_road_network', initialRoadGroup, 'infrastructure', false);
   const characterRig = buildStreetWalkerCharacter(mats);
   registerAsset('street_walker_character', characterRig.root, 'props', true);
   batchAddedEditableIds = [];
@@ -379,6 +389,8 @@ export function createProgressiveAlNahdaStreetScene(
       staticBatcher.rebuild();
       recomputeGrandMetrics();
     },
+    createStaticBatchTasks: () => staticBatcher.createIncrementalRebuildTasks(),
+    recomputeMetrics: recomputeGrandMetrics,
     resetSpatialChunkVisibility: () => {
       staticBatcher.resetChunkVisibility();
     },
@@ -415,7 +427,7 @@ export function createProgressiveAlNahdaStreetScene(
     focusPoint,
   );
 
-  const tasks: ProgressiveTask[] = [];
+  const tasks: ProgressiveTask[] = [...(options?.preTasks ?? [])];
 
   for (const { building } of prioritizedBuildings) {
     tasks.push({

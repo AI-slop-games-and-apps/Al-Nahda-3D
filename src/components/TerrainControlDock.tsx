@@ -211,7 +211,11 @@ export function TerrainControlDock({
             }`}
           >
             <CircleDot className="w-3.5 h-3.5" />
-            <span>2 km Ring</span>
+            <span>
+              {world.center.radiusMeters >= 1000
+                ? `${Number((world.center.radiusMeters / 1000).toFixed(1))} km Ring`
+                : `${Math.round(world.center.radiusMeters)} m Ring`}
+            </span>
           </button>
 
           {/* Third-Person Kerala Car Driving Mode (Left-Hand Side Driving) */}
@@ -252,15 +256,15 @@ export function TerrainControlDock({
             onCycleCompassLock={onCycleCompassLock}
           />
 
-          {/* Autonomous Kerala Left-Hand Traffic Toggle */}
+          {/* Autonomous Traffic Toggle (respects regional LHT / RHT driving side) */}
           <button
             type="button"
             aria-pressed={trafficEnabled}
             onClick={onToggleTraffic}
             title={
               trafficEnabled
-                ? 'Turn off autonomous Kerala left-hand traffic'
-                : 'Turn on autonomous Kerala left-hand traffic'
+                ? `Turn off autonomous ${world.drivingSide === 'left' ? 'left-hand' : 'right-hand'} traffic`
+                : `Turn on autonomous ${world.drivingSide === 'left' ? 'left-hand' : 'right-hand'} traffic`
             }
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
               trafficEnabled
@@ -269,7 +273,11 @@ export function TerrainControlDock({
             }`}
           >
             <Car className="w-3.5 h-3.5" />
-            <span>{trafficEnabled ? 'Traffic On (LHT)' : 'Traffic'}</span>
+            <span>
+              {trafficEnabled
+                ? `Traffic On (${world.drivingSide === 'left' ? 'LHT' : 'RHT'})`
+                : 'Traffic'}
+            </span>
           </button>
         </div>
       )}

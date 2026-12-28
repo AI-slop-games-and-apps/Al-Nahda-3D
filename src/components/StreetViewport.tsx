@@ -17,12 +17,17 @@ import type {
   Vec3,
 } from '../scene/core/types';
 import type { SpatialCullDistances } from '../scene/core/StaticSceneBatcher';
-import { createBaseTextures } from '../scene/materials/BaseTextureLibrary';
+import { createDeferredBaseTextures } from '../scene/materials/BaseTextureLibrary';
 import { createBaseMaterialPalette } from '../scene/materials/BaseMaterialPalette';
 import {
   createProgressiveAlNahdaStreetScene,
   type BuiltStreetScene,
 } from '../scene/core/StreetSceneOrchestrator';
+import {
+  runTimeSlicedQueue,
+  type ProgressiveQueueHandle,
+  type ProgressiveTask,
+} from '../scene/core/ProgressiveLoadScheduler';
 import { SceneLoadingBadge } from './SceneLoadingBadge';
 import { raycastWithBoundsPrefilter } from '../scene/core/MeshOptimizer';
 import {
@@ -723,15 +728,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       let currentBaseFogDensity = LIGHTING_CONFIGS.noon.fogDensity;
       scene.fog = new THREE.FogExp2(LIGHTING_CONFIGS.noon.fogColor, currentBaseFogDensity);
 
-      // Mandatory studio environment reflections via RoomEnvironment on every device
+      // Studio environment reflections via RoomEnvironment (baked in time-sliced preTask so mount doesn't stall at 8%)
       const buildRoomEnvironmentTarget = () => {
         const pmrem = new THREE.PMREMGenerator(renderer);
         const rt = pmrem.fromScene(new RoomEnvironment(), 0.04);
         pmrem.dispose();
         return rt;
       };
-      let envRT = buildRoomEnvironmentTarget();
-      scene.environment = envRT.texture;
+      let envRT: THREE.WebGLRenderTarget | null = null;
       scene.environmentIntensity = LIGHTING_CONFIGS.noon.environmentIntensity;
 
       // Gradient sky dome centered on the camera every frame so it never clips far plane
@@ -814,18 +818,49 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       rimLight.position.set(...LIGHTING_CONFIGS.noon.rimPos);
       scene.add(rimLight);
 
-      // Build shared textures, base material palette, modular GLB car loader, and progressive OOP Al Nahda 2 street scene
+      // Build lightweight deferred textures + material palette immediately (<1 ms), then hydrate
+      // procedural Canvas2D textures & build the road network across yielded progressive tasks so 8% never freezes!
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
-      const textures = createBaseTextures(maxAniso);
+      const textures = createDeferredBaseTextures(maxAniso);
       const mats = createBaseMaterialPalette(textures);
       const carGlbLibrary = new CarGlbLibrary();
       carGlbLibrary.setMode(vehicleModelMode);
       const characterGlbLoader = new CharacterGlbLoader();
       characterGlbLoader.setMode(characterModelMode);
       const landingPreset = StreetRegistry.getPreset(DEFAULT_LANDING_PRESET_ID);
+      let initialRoadBuilt = false;
+      let runInitialRoadTask = () => {};
+
+      const startupPreTasks: ProgressiveTask[] = [
+        {
+          id: 'init_env',
+          label: 'Preparing studio reflections',
+          run: () => {
+            envRT = buildRoomEnvironmentTarget();
+            scene.environment = envRT.texture;
+          },
+        },
+        {
+          id: 'init_textures',
+          label: 'Generating surface textures',
+          run: () => {
+            textures.rehydrate();
+          },
+        },
+        {
+          id: 'init_roads',
+          label: 'Building Al Nahda road network',
+          run: () => {
+            runInitialRoadTask();
+          },
+        },
+      ];
+
       const built = createProgressiveAlNahdaStreetScene(mats, maxAniso, {
         focusPoint: { x: landingPreset.target.x, z: landingPreset.target.z },
         carGlbLibrary,
+        deferRoadNetwork: true,
+        preTasks: startupPreTasks,
       });
       scene.add(built.root);
 
@@ -2829,9 +2864,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         }
         streetColliders = buildStreetCollidersWithOverrides(state.objectTransforms);
 
-        // 2. Rebuild road & sidewalk network only if road geometry, roundabouts, or divider overrides changed
+        // 2. Rebuild road & sidewalk network only after initial progressive road task has built it once
         const nextRoadSig = computeRoadSignature(state);
-        if (nextRoadSig !== lastRoadSignature && !transformControls.dragging) {
+        if (initialRoadBuilt && nextRoadSig !== lastRoadSignature && !transformControls.dragging) {
           built.rebuildRoadNetwork(buildRoadOverridesPayload(state));
           lastRoadSignature = nextRoadSig;
           if (trafficSim) {
@@ -3462,7 +3497,16 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
       };
 
-      // Apply any saved localStorage editor state immediately on mount
+      runInitialRoadTask = () => {
+        const state = editorStateRef.current;
+        built.rebuildRoadNetwork(buildRoadOverridesPayload(state));
+        lastRoadSignature = computeRoadSignature(state);
+        initialRoadBuilt = true;
+        charState = { ...charState, y: sampleWalkableGroundY(charState.x, charState.z) };
+        syncCharacterTransform();
+      };
+
+      // Apply any saved localStorage editor state immediately on mount (road build itself runs once in init_roads task)
       syncEditorScene(
         editorStateRef.current,
         editModeRef.current,
@@ -3729,7 +3773,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         envRT = buildRoomEnvironmentTarget();
         scene.environment = envRT.texture;
         scene.environmentIntensity = cfg.environmentIntensity;
-        prevEnvRT.dispose();
+        prevEnvRT?.dispose();
 
         // 3. Rehydrate all procedural Canvas2D textures (roads, buildings, signs, atlases, night glows)
         textures.rehydrate();
@@ -3831,11 +3875,14 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       // Trigger immediate frame-1 paint (sky, lighting, roads, walker) before streaming buildings
       requestRender();
 
-      // Stream buildings (nearest to camera focus first), street props & contextual decor across frames
+      // Stream startup textures/roads + buildings (nearest to camera focus first) across 10% -> 82%,
+      // then run time-sliced finalization (nightscape, spatial batching, shader compile, shadow bake) across 84% -> 99%!
       let lastUiProgressAt = 0;
+      let finalizeHandle: ProgressiveQueueHandle | null = null;
+
       const streamHandle = built.startStreaming({
-        frameBudgetMs: isSoftwareGl ? 16 : 10,
-        maxTasksPerFrame: isSoftwareGl ? 6 : 3,
+        frameBudgetMs: isSoftwareGl ? 16 : 9,
+        maxTasksPerFrame: isSoftwareGl ? 5 : 3,
         onBatchComplete: (progress, addedEditableIds) => {
           if (disposed) return;
 
@@ -3851,11 +3898,12 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           }
 
           const now = performance.now();
-          if (now - lastUiProgressAt >= 80 || progress.percent >= 98) {
+          const mappedPct = Math.max(10, Math.min(82, 10 + Math.round(progress.percent * 0.72)));
+          if (progress.completed <= 4 || now - lastUiProgressAt >= 70 || mappedPct >= 82) {
             lastUiProgressAt = now;
             setLoadProgress({
               ready: false,
-              percent: Math.max(10, Math.min(98, progress.percent)),
+              percent: mappedPct,
               detail: progress.currentLabel,
             });
           }
@@ -3865,49 +3913,97 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         onComplete: () => {
           if (disposed) return;
 
-          syncEditorScene(
-            editorStateRef.current,
-            editModeRef.current,
-            editorTabRef.current,
-            gizmoModeRef.current,
-            selectedObjectIdRef.current,
-            selectedRoadTargetRef.current,
-            showOsmOverlayRef.current,
-          );
+          const batchTasks = built.createStaticBatchTasks
+            ? built.createStaticBatchTasks()
+            : [
+                {
+                  id: 'batch_all',
+                  label: 'Optimizing city geometry',
+                  run: () => built.rebuildStaticBatch(),
+                },
+              ];
 
-          // Build nightscape once all streetlamps have streamed into built.root
-          nightscape = buildNightscapeAtmosphere(built.root, mats);
-          scene.add(nightscape.group);
-          const isNight = LIGHTING_CONFIGS[lightingPresetRef.current].isNight;
-          built.setNightMode(isNight);
-          nightscape.setVisible(isNight);
+          const finalizeTasks: ProgressiveTask[] = [
+            {
+              id: 'fin_editor',
+              label: 'Applying scene layout',
+              run: () => {
+                syncEditorScene(
+                  editorStateRef.current,
+                  editModeRef.current,
+                  editorTabRef.current,
+                  gizmoModeRef.current,
+                  selectedObjectIdRef.current,
+                  selectedRoadTargetRef.current,
+                  showOsmOverlayRef.current,
+                );
+              },
+            },
+            {
+              id: 'fin_nightscape',
+              label: 'Preparing night lighting',
+              run: () => {
+                nightscape = buildNightscapeAtmosphere(built.root, mats);
+                scene.add(nightscape.group);
+                const isNight = LIGHTING_CONFIGS[lightingPresetRef.current].isNight;
+                built.setNightMode(isNight);
+                nightscape.setVisible(isNight);
+              },
+            },
+            ...batchTasks,
+            {
+              id: 'fin_metrics',
+              label: 'Finalizing city batches',
+              run: () => {
+                built.recomputeMetrics?.();
+                built.setStaticBatchSuspended(editModeRef.current);
+                onSceneReadyRef.current({
+                  statsById: { ...built.statsById },
+                  totalTriangles: built.totalTriangles,
+                  totalMeshes: built.totalMeshes,
+                  editableDescriptors: [...built.editableDescriptors],
+                });
+              },
+            },
+            {
+              id: 'fin_shaders',
+              label: 'Compiling 3D shaders',
+              run: () => {
+                if (!isSoftwareGl) {
+                  renderer.compile(scene, camera);
+                }
+              },
+            },
+          ];
 
-          // Build city-wide spatial static batches (buildings, signage, props, parked procedural vehicles)
-          built.rebuildStaticBatch();
-          built.setStaticBatchSuspended(editModeRef.current);
-
-          onSceneReadyRef.current({
-            statsById: { ...built.statsById },
-            totalTriangles: built.totalTriangles,
-            totalMeshes: built.totalMeshes,
-            editableDescriptors: [...built.editableDescriptors],
+          finalizeHandle = runTimeSlicedQueue(finalizeTasks, {
+            frameBudgetMs: 1,
+            maxTasksPerFrame: 1,
+            onBatchComplete: (finProgress) => {
+              if (disposed) return;
+              const pct = Math.min(98, 83 + Math.round(finProgress.percent * 0.15));
+              setLoadProgress({
+                ready: false,
+                percent: pct,
+                detail: finProgress.currentLabel,
+              });
+              requestRender();
+            },
+            onComplete: () => {
+              if (disposed) return;
+              streamCompleted = true;
+              setLoadProgress({ ready: false, percent: 99, detail: 'Baking sun shadows' });
+              bakeShadowsOnceAtLaunch();
+              requestRender();
+            },
           });
-
-          if (!isSoftwareGl) {
-            renderer.compile(scene, camera);
-          }
-
-          streamCompleted = true;
-          setLoadProgress({ ready: false, percent: 99, detail: 'Finishing render' });
-          // Bake the neighborhood static shadow map strictly ONCE at launch completion and never update after
-          bakeShadowsOnceAtLaunch();
-          requestRender();
         },
       });
 
       return () => {
         disposed = true;
         streamHandle.cancel();
+        finalizeHandle?.cancel();
         cancelAnimationFrame(frameId);
         cancelAnimationFrame(roadRebuildRafId);
         clearTimeout(frameId);
@@ -3963,7 +4059,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         skyGeo.dispose();
         skyMat.dispose();
         skyTex.dispose();
-        envRT.dispose();
+        envRT?.dispose();
         nightscape?.dispose();
         trafficRenderer.dispose();
         playerBrakeHaloMat.dispose();

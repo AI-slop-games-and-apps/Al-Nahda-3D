@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Database, Trash2, X } from 'lucide-react';
 import type { GraphicsQualityPreset } from '../scene/core/types';
 import type { VehicleGlbStatus, VehicleModelMode } from '../scene/kits/CarGlbLibrary';
 import type { CharacterGlbStatus, CharacterModelMode } from '../scene/character/CharacterGlbLoader';
+import { formatCacheBytes, type GeoCacheStats } from '../geo/osmTileCache';
 
 interface SettingsPopoverProps {
   open: boolean;
@@ -14,6 +15,8 @@ interface SettingsPopoverProps {
   vehicleGlbStatus?: VehicleGlbStatus;
   characterModelMode: CharacterModelMode;
   characterGlbStatus?: CharacterGlbStatus;
+  geoCacheStats?: GeoCacheStats;
+  onClearGeoCache?: () => Promise<void> | void;
   onClose: () => void;
   onToggleShowFps: (next: boolean) => void;
   onToggleAntialias: (next: boolean) => void;
@@ -158,6 +161,8 @@ export function SettingsPopover({
   vehicleGlbStatus,
   characterModelMode,
   characterGlbStatus,
+  geoCacheStats,
+  onClearGeoCache,
   onClose,
   onToggleShowFps,
   onToggleAntialias,
@@ -166,6 +171,8 @@ export function SettingsPopover({
   onChangeCharacterModelMode,
 }: SettingsPopoverProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [cacheClearedNotice, setCacheClearedNotice] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -309,6 +316,56 @@ export function SettingsPopover({
           onChange={onToggleShowFps}
         />
       </div>
+
+      {/* Section 3: On-Device & Browser Cached GPS Map Data */}
+      {onClearGeoCache && (
+        <div className="pt-3 mt-3 border-t border-white/10 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+              <Database className="w-3.5 h-3.5 text-sky-400" />
+              <span>GPS Map Cache</span>
+            </div>
+            <span
+              className="text-[11px] font-mono tabular-nums text-slate-300"
+              data-testid="geo-cache-stats-label"
+            >
+              {(geoCacheStats?.totalTileCount ?? 0) > 0
+                ? `${geoCacheStats!.totalTileCount} ${
+                    geoCacheStats!.totalTileCount === 1 ? 'area' : 'areas'
+                  } · ${formatCacheBytes(geoCacheStats!.totalBytes)}`
+                : '0 KB'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-snug">
+            {cacheClearedNotice
+              ? 'Cached OpenStreetMap & terrain data deleted.'
+              : 'Nearby OpenStreetMap streets & buildings are saved locally for instant reload.'}
+          </p>
+          <button
+            type="button"
+            data-testid="clear-geo-cache-btn"
+            disabled={clearingCache || (geoCacheStats?.totalTileCount ?? 0) === 0}
+            onClick={async () => {
+              setClearingCache(true);
+              try {
+                await onClearGeoCache();
+                setCacheClearedNotice(true);
+                window.setTimeout(() => setCacheClearedNotice(false), 3000);
+              } finally {
+                setClearingCache(false);
+              }
+            }}
+            className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+              clearingCache || (geoCacheStats?.totalTileCount ?? 0) === 0
+                ? 'bg-slate-900/60 border-white/10 text-slate-500 cursor-not-allowed'
+                : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/40 text-rose-200 cursor-pointer'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>{clearingCache ? 'Deleting Cached Data...' : 'Delete Cached Map Data'}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

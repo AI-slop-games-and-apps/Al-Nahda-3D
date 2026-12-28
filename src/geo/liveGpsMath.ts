@@ -61,8 +61,16 @@ export const GPS_EXIT_CAR_SPEED_MPS = 2.1;
 export const GPS_EXIT_CAR_HOLD_SEC = 2.5;
 /** Maximum acceptable horizontal GPS uncertainty (meters) before ignoring noisy fixes. */
 export const GPS_MAX_ACCEPTED_ACCURACY_METERS = 45;
-/** Extra buffer around a world's nominal radius within which true 1:1 georeferencing is used. */
+/** Extra buffer around a world's nominal radius when projecting an active georeferenced world. */
 export const GEOREF_RADIUS_MARGIN_METERS = 1500;
+
+/** Exact modeled XZ bounding box (meters) of the hand-crafted Al Nahda 2, Dubai 3D district. */
+export const AL_NAHDA_MODELED_BOUNDS = {
+  minX: -650,
+  maxX: 1200,
+  minZ: -600,
+  maxZ: 950,
+} as const;
 
 export function normalizeAngleRad(angle: number): number {
   let a = angle;
@@ -204,19 +212,55 @@ export function getWorldGeoOrigin(
 }
 
 /**
- * Detects whether a real-world GPS fix falls inside any registered 3D world's georeferenced coverage zone.
+ * Checks whether a real-world GPS coordinate lies strictly inside a static hand-crafted 3D world's
+ * modeled coverage area:
+ * - `al_nahda` (`urban_street_builder`): projected `(x, z)` lies inside `AL_NAHDA_MODELED_BOUNDS`.
+ * - `ettumanoor` (static `osm_terrain`): planar distance <= `world.center.radiusMeters` (2,000 m).
+ * Dynamic `'live_osm'` worlds are excluded so entering a static modeled area always upgrades back to it.
+ */
+export function isGpsInsideModeledWorld(
+  lat: number,
+  lng: number,
+  world: Pick<WorldDescriptor, 'id' | 'engineKind' | 'center'>,
+  alNahdaGeoOrigin: GeoOrigin = DEFAULT_GEO_ORIGIN,
+): boolean {
+  if (world.id === 'live_osm') {
+    return false;
+  }
+  if (world.engineKind === 'urban_street_builder') {
+    const pt = geoToWorld(
+      { lat, lng, elevation: alNahdaGeoOrigin.elevationMeters },
+      alNahdaGeoOrigin,
+    );
+    return (
+      pt.x >= AL_NAHDA_MODELED_BOUNDS.minX &&
+      pt.x <= AL_NAHDA_MODELED_BOUNDS.maxX &&
+      pt.z >= AL_NAHDA_MODELED_BOUNDS.minZ &&
+      pt.z <= AL_NAHDA_MODELED_BOUNDS.maxZ
+    );
+  }
+  const dist = planarDistanceMeters(world.center.lat, world.center.lng, lat, lng);
+  return dist <= world.center.radiusMeters;
+}
+
+/**
+ * Detects whether a real-world GPS fix falls inside any static modeled 3D world's exact coverage zone.
+ * Returns `null` when the user is in an unmodeled location (triggering on-the-fly OSM mini-world generation).
  */
 export function detectMatchingWorldForGps(
   lat: number,
   lng: number,
-  worlds: ReadonlyArray<Pick<WorldDescriptor, 'id' | 'center'>>,
+  worlds: ReadonlyArray<Pick<WorldDescriptor, 'id' | 'engineKind' | 'center'>>,
+  alNahdaGeoOrigin: GeoOrigin = DEFAULT_GEO_ORIGIN,
 ): WorldId | null {
   let bestId: WorldId | null = null;
   let bestDist = Infinity;
   for (const w of worlds) {
+    if (!isGpsInsideModeledWorld(lat, lng, w, alNahdaGeoOrigin)) {
+      continue;
+    }
     const dist = planarDistanceMeters(w.center.lat, w.center.lng, lat, lng);
-    const maxRadius = w.center.radiusMeters + GEOREF_RADIUS_MARGIN_METERS;
-    if (dist <= maxRadius && dist < bestDist) {
+    if (dist < bestDist) {
       bestDist = dist;
       bestId = w.id;
     }
@@ -250,7 +294,17 @@ export function projectGpsFixToWorld(params: {
   const distFromCenter = planarDistanceMeters(world.center.lat, world.center.lng, fix.lat, fix.lng);
   const maxGeorefDist = world.center.radiusMeters + GEOREF_RADIUS_MARGIN_METERS;
 
-  if (distFromCenter <= maxGeorefDist) {
+  const isInsideActiveWorld =
+    world.id === 'live_osm'
+      ? distFromCenter <= maxGeorefDist
+      : isGpsInsideModeledWorld(
+          fix.lat,
+          fix.lng,
+          world,
+          params.alNahdaGeoOrigin ?? DEFAULT_GEO_ORIGIN,
+        );
+
+  if (isInsideActiveWorld) {
     const pt = geoToWorld(
       { lat: fix.lat, lng: fix.lng, elevation: origin.elevationMeters },
       origin,

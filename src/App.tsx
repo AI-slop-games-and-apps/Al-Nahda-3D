@@ -99,8 +99,11 @@ import {
   evaluateGpsTransportMode,
   projectGpsFixToWorld,
   type GpsTransportTrackerState,
+  type RawGpsFix,
   type RelativeSpawnAnchor,
 } from './geo/liveGpsMath';
+import { GeoTileCache, type GeoCacheStats } from './geo/osmTileCache';
+import { LiveOsmRoamingManager } from './geo/liveOsmRoamingManager';
 
 type ActivePanel = 'none' | 'godot';
 
@@ -168,8 +171,39 @@ export default function App() {
     Partial<Record<WorldId, BaseTerrainWorldModule>>
   >({});
   const [terrainLoadError, setTerrainLoadError] = useState<string | null>(null);
+  const [worldMetaRevision, setWorldMetaRevision] = useState(0);
+  const [geoCacheStats, setGeoCacheStats] = useState<GeoCacheStats>({
+    osmTileCount: 0,
+    terrainTileCount: 0,
+    totalTileCount: 0,
+    totalBytes: 0,
+  });
 
-  const activeWorld = useMemo(() => WorldRegistry.getWorld(activeWorldId), [activeWorldId]);
+  useEffect(() => {
+    let mounted = true;
+    const refreshStats = () => {
+      void GeoTileCache.getStats().then((stats) => {
+        if (mounted) setGeoCacheStats(stats);
+      });
+    };
+    refreshStats();
+    const unsub = GeoTileCache.subscribe(refreshStats);
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, []);
+
+  const handleClearGeoCache = useCallback(async () => {
+    await GeoTileCache.clearAll();
+  }, []);
+
+  const activeWorld = useMemo(
+    () => WorldRegistry.getWorld(activeWorldId),
+    // worldMetaRevision triggers fresh descriptor reads when LiveOsmWorldModule expands radius/title
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeWorldId, worldMetaRevision],
+  );
   const activeTerrainModule =
     loadedTerrainModules[activeWorldId] ?? WorldRegistry.getTerrainWorldModule(activeWorldId);
 
@@ -256,6 +290,8 @@ export default function App() {
   activeStreetRef.current = activeStreet;
 
   const gpsServiceRef = useRef<GpsLocationService | null>(null);
+  const liveOsmManagerRef = useRef<LiveOsmRoamingManager | null>(null);
+  const latestGpsFixRef = useRef<RawGpsFix | null>(null);
   const transportTrackerRef = useRef<GpsTransportTrackerState>(
     createInitialTransportTrackerState(),
   );
@@ -264,6 +300,8 @@ export default function App() {
 
   const stopLiveGps = useCallback(() => {
     gpsServiceRef.current?.stop();
+    liveOsmManagerRef.current?.resetSession();
+    latestGpsFixRef.current = null;
     transportTrackerRef.current = createInitialTransportTrackerState();
     relativeAnchorRef.current = null;
     setGpsStatus('off');
@@ -274,6 +312,7 @@ export default function App() {
   useEffect(() => {
     return () => {
       gpsServiceRef.current?.stop();
+      liveOsmManagerRef.current?.resetSession();
     };
   }, []);
 
@@ -604,50 +643,107 @@ export default function App() {
         );
       },
       onGpsFix: (fix) => {
-        const allWorlds = WorldRegistry.getAllWorlds();
-        const matchedWorldId = detectMatchingWorldForGps(fix.lat, fix.lng, allWorlds);
-        let targetWorldId = activeWorldIdRef.current;
-        if (matchedWorldId && matchedWorldId !== targetWorldId) {
-          targetWorldId = matchedWorldId;
-          activeWorldIdRef.current = matchedWorldId;
-          relativeAnchorRef.current = null;
-          setActiveWorldId(matchedWorldId);
-        }
-
-        const worldDesc = WorldRegistry.getWorld(targetWorldId);
-        const fallbackSpawn =
-          worldDesc.engineKind === 'urban_street_builder'
-            ? (viewportRef.current?.getWalkerPosition() ??
-              StreetRegistry.getWalkerSpawn(activeStreetRef.current))
-            : (terrainViewportRef.current?.getSpawnPosition() ?? { x: -25, z: -10 });
-
-        const { projected, nextRelativeAnchor } = projectGpsFixToWorld({
-          fix,
-          world: worldDesc,
-          alNahdaGeoOrigin: editorStateRef.current.geoOrigin,
-          fallbackSpawn,
-          relativeAnchor: relativeAnchorRef.current,
-        });
-        relativeAnchorRef.current = nextRelativeAnchor;
-
+        latestGpsFixRef.current = fix;
         const nextTracker = evaluateGpsTransportMode(transportTrackerRef.current, fix);
         transportTrackerRef.current = nextTracker;
 
-        setLiveGps((prev) => {
-          if (!prev.enabled) return prev;
-          return {
-            ...prev,
-            hasFix: true,
-            fixSeq: prev.fixSeq + 1,
-            transportMode: nextTracker.mode,
-            mappingKind: projected.mappingKind,
-            targetX: projected.x,
-            targetZ: projected.z,
-            accuracyMeters: fix.accuracyMeters,
-            speedMps: nextTracker.smoothedSpeedMps,
-            courseHeadingDeg:
-              fix.courseHeadingDeg !== null ? fix.courseHeadingDeg : prev.courseHeadingDeg,
-          };
+        const emitProjectedFixForWorld = (worldId: WorldId, activeFix: RawGpsFix) => {
+          const worldDesc = WorldRegistry.getWorld(worldId);
+          const fallbackSpawn =
+            worldDesc.engineKind === 'urban_street_builder'
+              ? (viewportRef.current?.getWalkerPosition() ??
+                StreetRegistry.getWalkerSpawn(activeStreetRef.current))
+              : (terrainViewportRef.current?.getSpawnPosition() ?? { x: 0, z: 0 });
+
+          const { projected, nextRelativeAnchor } = projectGpsFixToWorld({
+            fix: activeFix,
+            world: worldDesc,
+            alNahdaGeoOrigin: editorStateRef.current.geoOrigin,
+            fallbackSpawn,
+            relativeAnchor: relativeAnchorRef.current,
+          });
+          relativeAnchorRef.current = nextRelativeAnchor;
+
+          const trackerNow = transportTrackerRef.current;
+          setLiveGps((prev) => {
+            if (!prev.enabled) return prev;
+            return {
+              ...prev,
+              hasFix: true,
+              fixSeq: prev.fixSeq + 1,
+              transportMode: trackerNow.mode,
+              mappingKind: projected.mappingKind,
+              targetX: projected.x,
+              targetZ: projected.z,
+              accuracyMeters: activeFix.accuracyMeters,
+              speedMps: trackerNow.smoothedSpeedMps,
+              courseHeadingDeg:
+                activeFix.courseHeadingDeg !== null
+                  ? activeFix.courseHeadingDeg
+                  : prev.courseHeadingDeg,
+              osmLoadingLabel: null,
+            };
+          });
+        };
+
+        // 1. Check if the GPS fix lies inside a static hand-crafted modeled world (Al Nahda 2 or Ettumanoor)
+        const allWorlds = WorldRegistry.getAllWorlds();
+        const matchedModeledWorldId = detectMatchingWorldForGps(
+          fix.lat,
+          fix.lng,
+          allWorlds,
+          editorStateRef.current.geoOrigin,
+        );
+
+        if (matchedModeledWorldId) {
+          liveOsmManagerRef.current?.resetSession();
+          if (activeWorldIdRef.current !== matchedModeledWorldId) {
+            activeWorldIdRef.current = matchedModeledWorldId;
+            relativeAnchorRef.current = null;
+            setSelectedTerrainRoad(null);
+            setActiveWorldId(matchedModeledWorldId);
+            const desc = WorldRegistry.getWorld(matchedModeledWorldId);
+            if (desc.engineKind === 'osm_terrain') {
+              setTerrainPresetId(desc.defaultPresetId);
+            }
+          }
+          emitProjectedFixForWorld(matchedModeledWorldId, fix);
+          return;
+        }
+
+        // 2. Unmodeled location: pull/cache OSM streets & buildings on-the-fly and prefetch neighboring tiles!
+        if (!liveOsmManagerRef.current) {
+          liveOsmManagerRef.current = new LiveOsmRoamingManager();
+        }
+
+        if (activeWorldIdRef.current === 'live_osm' && WorldRegistry.hasWorld('live_osm')) {
+          emitProjectedFixForWorld('live_osm', fix);
+        }
+
+        void liveOsmManagerRef.current.handleUnmodeledGpsFix(fix, {
+          onLoadingChange: (_loading, label) => {
+            setLiveGps((prev) =>
+              prev.enabled ? { ...prev, osmLoadingLabel: label } : prev,
+            );
+          },
+          onWorldCreated: (liveMod) => {
+            setLoadedTerrainModules((prev) => ({ ...prev, live_osm: liveMod }));
+            setWorldMetaRevision((v) => v + 1);
+            setSelectedTerrainRoad(null);
+            setTerrainPresetId(liveMod.descriptor.defaultPresetId);
+            relativeAnchorRef.current = null;
+            activeWorldIdRef.current = 'live_osm';
+            setActiveWorldId('live_osm');
+            const currentFix = latestGpsFixRef.current ?? fix;
+            emitProjectedFixForWorld('live_osm', currentFix);
+          },
+          onWorldExpanded: () => {
+            setWorldMetaRevision((v) => v + 1);
+          },
+          onFetchError: () => {
+            // Offline fallback when no cached tile exists: keep tracking relative movement on active world
+            emitProjectedFixForWorld(activeWorldIdRef.current, latestGpsFixRef.current ?? fix);
+          },
         });
       },
     });
@@ -1551,15 +1647,30 @@ export default function App() {
           )}
           {activeWorld.engineKind === 'osm_terrain' && activeTerrainModule && (
             <span className="text-[11px] sm:text-xs font-medium text-slate-300 bg-slate-900 border border-white/12 rounded-lg px-2 sm:px-3 py-1.5 whitespace-nowrap">
-              <span className="sm:hidden">
-                {activeTerrainModule.osmData.roads.length} Roads ·{' '}
-                {Math.round(activeTerrainModule.terrain.data.maxElevationMeters)}m
-              </span>
-              <span className="hidden sm:inline">
-                {activeTerrainModule.osmData.roads.length} OSM Roads ·{' '}
-                {Math.round(activeTerrainModule.terrain.data.minElevationMeters)}–
-                {Math.round(activeTerrainModule.terrain.data.maxElevationMeters)}m MSL
-              </span>
+              {activeWorld.capabilities.hasElevationTerrain ? (
+                <>
+                  <span className="sm:hidden">
+                    {activeTerrainModule.osmData.roads.length} Roads ·{' '}
+                    {Math.round(activeTerrainModule.terrain.data.maxElevationMeters)}m
+                  </span>
+                  <span className="hidden sm:inline">
+                    {activeTerrainModule.osmData.roads.length} OSM Roads ·{' '}
+                    {Math.round(activeTerrainModule.terrain.data.minElevationMeters)}–
+                    {Math.round(activeTerrainModule.terrain.data.maxElevationMeters)}m MSL
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="sm:hidden">
+                    {activeTerrainModule.osmData.roads.length} Roads ·{' '}
+                    {activeTerrainModule.osmData.buildings?.length ?? 0} Bldgs
+                  </span>
+                  <span className="hidden sm:inline">
+                    {activeTerrainModule.osmData.roads.length} OSM Roads ·{' '}
+                    {activeTerrainModule.osmData.buildings?.length ?? 0} 3D Buildings
+                  </span>
+                </>
+              )}
             </span>
           )}
           <button
@@ -1592,6 +1703,8 @@ export default function App() {
         vehicleGlbStatus={vehicleGlbStatus}
         characterModelMode={characterModelMode}
         characterGlbStatus={characterGlbStatus}
+        geoCacheStats={geoCacheStats}
+        onClearGeoCache={handleClearGeoCache}
         onClose={() => setSettingsOpen(false)}
         onToggleShowFps={setShowFps}
         onToggleAntialias={setAntialias}

@@ -5,7 +5,7 @@ import type { LightingPreset } from '../core/types';
  * Extensible union of registered geographic worlds.
  * To add a new location, append its ID here and register a WorldModule in WorldRegistry.
  */
-export type WorldId = 'al_nahda' | 'ettumanoor';
+export type WorldId = 'al_nahda' | 'ettumanoor' | 'live_osm';
 
 export type WorldEngineKind = 'urban_street_builder' | 'osm_terrain';
 
@@ -131,6 +131,24 @@ export interface OsmLandmarkPolygonRecord {
   pts: number[];
 }
 
+export interface OsmBuildingRecord {
+  id: string;
+  name?: string;
+  kind?: string;
+  /** Building roof height above ground in meters. */
+  heightMeters: number;
+  /** Closed 2D footprint in projected local meters [x0, z0, x1, z1, ...]. */
+  pts: number[];
+}
+
+export interface OsmParkPolygonRecord {
+  id: string;
+  name?: string;
+  kind?: string;
+  /** Closed 2D polygon in projected local meters [x0, z0, x1, z1, ...]. */
+  pts: number[];
+}
+
 export interface OsmWorldDataset {
   sourceAttribution: string;
   radiusMeters: number;
@@ -139,6 +157,8 @@ export interface OsmWorldDataset {
   waterways: readonly OsmWaterwayRecord[];
   waterPolygons: readonly OsmWaterPolygonRecord[];
   landmarks: readonly OsmLandmarkPolygonRecord[];
+  buildings?: readonly OsmBuildingRecord[];
+  parks?: readonly OsmParkPolygonRecord[];
 }
 
 export type KeralaRoadClass =
@@ -187,6 +207,7 @@ export interface TerrainWorldBuildResult {
   applyLighting: (preset: LightingPreset) => void;
   setVerticalScale: (scale: number) => void;
   setRadiusRingVisible: (visible: boolean) => void;
+  refreshDynamicContent?: () => void;
   pickRoadAt: (worldX: number, worldZ: number, maxDistanceMeters?: number) => RoadPickResult | null;
   dispose: () => void;
 }

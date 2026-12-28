@@ -1794,6 +1794,11 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
           'isTexture' in source
         ) {
           target.image = source.image;
+          target.colorSpace = source.colorSpace;
+          target.wrapS = source.wrapS;
+          target.wrapT = source.wrapT;
+          target.repeat.copy(source.repeat);
+          target.anisotropy = source.anisotropy;
           target.needsUpdate = true;
         }
       }
@@ -1803,6 +1808,122 @@ export function createBaseTextures(maxAnisotropy: number): BaseTextureSet {
       created.forEach((t) => t.dispose());
     },
   };
+  return result;
+}
+
+const ALL_BASE_TEXTURE_KEYS: readonly Exclude<keyof BaseTextureSet, 'rehydrate' | 'dispose'>[] = [
+  'asphaltMap',
+  'asphaltBump',
+  'brickSidewalkMap',
+  'brickSidewalkBump',
+  'gravelMap',
+  'corrugatedMetalMap',
+  'corrugatedMetalBump',
+  'stuccoBump',
+  'mosaicTileMap',
+  'teakWoodMap',
+  'wireMeshMap',
+  'speedSignMap',
+  'rtaParkingSignMap',
+  'uaeFlagMap',
+  'contactShadowMap',
+  'alNoorZigzagMarbleMap',
+  'darAlSahilPanelMap',
+  'mashrabiyaLatticeMap',
+  'chevronSignMap',
+  'speedBumpSignMap',
+  'louverDoorMap',
+  'redGreenSailMap',
+  'street35SignMap',
+  'street24SignMap',
+  'deepExcavationSignMap',
+  'darkIronLatticeMap',
+  'podiumMeshGrilleMap',
+  'alNoorTileGridMap',
+  'alNoorConservatoryGlassMap',
+  'alNoorToLetSignMap',
+  'darAlSahilOchreGridMap',
+  'parkGreyPaverMap',
+  'parkTurquoiseTrackMap',
+  'parkSportsFenceMap',
+  'parkMulchSoilMap',
+  'blackWhiteCurbMap',
+  'terracottaRoofTileMap',
+  'p526WoodRailingMap',
+  'p531BrownStoneMap',
+  'jabriGraniteMap',
+  'yieldSignMap',
+  'street26CommunitySignMap',
+  'street25CommunitySignMap',
+  'stopSignMap',
+  'speed60SignMap',
+  'boulevardBillboardMap',
+  'acpPanelBump',
+  'whiteCompositeGridMap',
+  'silverCompositeGridMap',
+  'tealCompositeGridMap',
+  'tealBalconyGlassMap',
+  'blueCasementWindowMap',
+  'greenCasementWindowMap',
+  'emeraldRibbonGlassMap',
+  'brownCasementWindowMap',
+  'sapphireCurtainWallMap',
+  'weatheredStuccoMap',
+  'rooftopConcreteMap',
+  'acCondenserFrontMap',
+  'rooftopPoolMosaicMap',
+  'greenBarrelRoofTileMap',
+  'dubaiLicensePlateMap',
+  'carGrilleMeshMap',
+];
+
+/**
+ * Allocates lightweight 2×2 placeholder `CanvasTexture` instances in <0.5 ms so material
+ * creation never blocks initial mount at 8%, then paints full-res procedural textures on
+ * demand when `rehydrate()` runs in a time-sliced progressive task.
+ */
+export function createDeferredBaseTextures(maxAnisotropy: number): BaseTextureSet {
+  const created: THREE.CanvasTexture[] = [];
+  const [stubC, stubCtx] = makeCanvas(2, 2);
+  stubCtx.fillStyle = '#d6d3cd';
+  stubCtx.fillRect(0, 0, 2, 2);
+
+  const mapRecord = {} as Record<
+    Exclude<keyof BaseTextureSet, 'rehydrate' | 'dispose'>,
+    THREE.CanvasTexture
+  >;
+
+  for (let i = 0; i < ALL_BASE_TEXTURE_KEYS.length; i++) {
+    const key = ALL_BASE_TEXTURE_KEYS[i];
+    const isBump = key.endsWith('Bump');
+    const tex = finalizeTexture(stubC, !isBump, 1, 1, 1, false);
+    created.push(tex);
+    mapRecord[key] = tex;
+  }
+
+  const result: BaseTextureSet = {
+    ...mapRecord,
+    rehydrate: () => {
+      const fresh = createBaseTextures(maxAnisotropy);
+      for (let i = 0; i < ALL_BASE_TEXTURE_KEYS.length; i++) {
+        const key = ALL_BASE_TEXTURE_KEYS[i];
+        const target = result[key];
+        const source = fresh[key];
+        target.image = source.image;
+        target.colorSpace = source.colorSpace;
+        target.wrapS = source.wrapS;
+        target.wrapT = source.wrapT;
+        target.repeat.copy(source.repeat);
+        target.anisotropy = source.anisotropy;
+        target.needsUpdate = true;
+      }
+      fresh.dispose();
+    },
+    dispose: () => {
+      created.forEach((t) => t.dispose());
+    },
+  };
+
   return result;
 }
 

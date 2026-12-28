@@ -283,6 +283,39 @@ export abstract class BaseTerrainWorldModule {
       }
     };
 
+    const refreshDynamicContent = () => {
+      if (disposed) return;
+      if (roadBundle) {
+        roadContainer.remove(roadBundle.group);
+        roadBundle.dispose();
+      }
+      roadBundle = buildTerrainOsmNetworkGroup(
+        this.osmData,
+        this.terrain,
+        this.resolveRoad,
+        currentScale,
+        anisotropy,
+      );
+      roadContainer.add(roadBundle.group);
+
+      const oldRingGeo = radiusRingMesh.geometry;
+      radiusRingMesh.geometry = buildRadiusRingGeometry(
+        this.terrain,
+        this.osmData.radiusMeters,
+        currentScale,
+      );
+      oldRingGeo.dispose();
+      ringBuilt = true;
+      radiusRingMesh.visible = ringVisible;
+
+      if (landmarkHandle) {
+        landmarkHandle.dispose();
+        landmarkGroup.clear();
+      }
+      landmarkHandle = this.buildLandmarksAndContext(landmarkGroup, currentScale, anisotropy);
+      landmarkHandle.applyLighting?.(currentLighting);
+    };
+
     const dispose = () => {
       disposed = true;
       terrainMesh.geometry.dispose();
@@ -342,6 +375,7 @@ export abstract class BaseTerrainWorldModule {
       applyLighting,
       setVerticalScale,
       setRadiusRingVisible,
+      refreshDynamicContent,
       pickRoadAt: (wx, wz, maxDist) => this.pickRoadAt(wx, wz, maxDist),
       dispose,
     };
@@ -440,7 +474,7 @@ export abstract class BaseTerrainWorldModule {
     const landmarkGroup = new THREE.Group();
     landmarkGroup.name = 'world_landmarks';
     root.add(landmarkGroup);
-    const landmarkHandle = this.buildLandmarksAndContext(landmarkGroup, currentScale, anisotropy);
+    let landmarkHandle = this.buildLandmarksAndContext(landmarkGroup, currentScale, anisotropy);
 
     const applyLighting = (preset: LightingPreset) => {
       currentLighting = preset;
@@ -483,6 +517,32 @@ export abstract class BaseTerrainWorldModule {
       radiusRingMesh.visible = visible;
     };
 
+    const refreshDynamicContent = () => {
+      roadContainer.remove(roadBundle.group);
+      roadBundle.dispose();
+      roadBundle = buildTerrainOsmNetworkGroup(
+        this.osmData,
+        this.terrain,
+        this.resolveRoad,
+        currentScale,
+        anisotropy,
+      );
+      roadContainer.add(roadBundle.group);
+
+      const oldRingGeo = radiusRingMesh.geometry;
+      radiusRingMesh.geometry = buildRadiusRingGeometry(
+        this.terrain,
+        this.osmData.radiusMeters,
+        currentScale,
+      );
+      oldRingGeo.dispose();
+
+      landmarkHandle.dispose();
+      landmarkGroup.clear();
+      landmarkHandle = this.buildLandmarksAndContext(landmarkGroup, currentScale, anisotropy);
+      landmarkHandle.applyLighting?.(currentLighting);
+    };
+
     const dispose = () => {
       terrainMesh.geometry.dispose();
       terrainMat.dispose();
@@ -504,6 +564,7 @@ export abstract class BaseTerrainWorldModule {
       applyLighting,
       setVerticalScale,
       setRadiusRingVisible,
+      refreshDynamicContent,
       pickRoadAt: (wx, wz, maxDist) => this.pickRoadAt(wx, wz, maxDist),
       dispose,
     };

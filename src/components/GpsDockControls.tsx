@@ -17,6 +17,7 @@ function formatGpsButtonLabel(
   gpsError?: string | null,
 ): string {
   if (!liveGps.enabled) return 'Live GPS';
+  if (liveGps.osmLoadingLabel) return liveGps.osmLoadingLabel;
   if (gpsStatus === 'acquiring' && !liveGps.hasFix) return 'Locating...';
   if (gpsStatus === 'denied' || gpsStatus === 'unavailable' || gpsStatus === 'error') {
     return formatGpsErrorShortLabel(gpsStatus, gpsError);

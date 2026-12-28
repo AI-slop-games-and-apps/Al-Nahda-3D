@@ -55,6 +55,16 @@ class WorldRegistryImpl {
     this.terrainModules.set(module.descriptor.id, module);
   }
 
+  updateWorldDescriptor(descriptor: WorldDescriptor): void {
+    if (this.descriptors.has(descriptor.id)) {
+      this.descriptors.set(descriptor.id, descriptor);
+    }
+  }
+
+  hasWorld(id: WorldId): boolean {
+    return this.descriptors.has(id);
+  }
+
   registerLazyTerrainWorld(descriptor: WorldDescriptor, loader: LazyTerrainWorldLoader): void {
     this.descriptors.set(descriptor.id, descriptor);
     this.terrainLoaders.set(descriptor.id, loader);

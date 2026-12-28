@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SceneLayerGroups } from './types';
+import type { ProgressiveTask } from './ProgressiveLoadScheduler';
 import type { HotSwappableVehicleBinding, VehicleFactory } from '../kits/VehicleFactory';
 import { modeToGlbTier, type CarGlbLibrary } from '../kits/CarGlbLibrary';
 
@@ -595,280 +596,389 @@ export class StaticSceneBatcher {
     return `${cx}_${cz}`;
   }
 
-  /** Rebuilds spatial static batches from the current scene graph transforms. */
-  rebuild(): void {
-    this.restoreSourceVisibility();
-    this.clearOwnedBatches();
-    this.batchedStaticMeshes = [];
-    this.batchedVehicleBindings = [];
-
-    this.sceneRoot.updateMatrixWorld(true);
-
+  /**
+   * Produces fine-grained time-sliced progressive tasks that pack signage atlases and merge
+   * spatial cells across animation frames so launch completion never stalls at 98%.
+   */
+  createIncrementalRebuildTasks(): ProgressiveTask[] {
     const buildingCells = new Map<string, MeshEntry[]>();
     const signageCells = new Map<string, MeshEntry[]>();
     const propCells = new Map<string, MeshEntry[]>();
     const vehicleCells = new Map<string, MeshEntry[]>();
-
-    const pushEntry = (map: Map<string, MeshEntry[]>, key: string, entry: MeshEntry) => {
-      let arr = map.get(key);
-      if (!arr) {
-        arr = [];
-        map.set(key, arr);
-      }
-      arr.push(entry);
-    };
-
-    // 1. Collect static building & storefront signage meshes
-    for (let i = 0; i < this.layers.buildings.children.length; i++) {
-      const bldg = this.layers.buildings.children[i];
-      if (!bldg.visible) continue;
-      _tmpBox.setFromObject(bldg);
-      const cx = _tmpBox.isEmpty() ? bldg.position.x : (_tmpBox.min.x + _tmpBox.max.x) * 0.5;
-      const cz = _tmpBox.isEmpty() ? bldg.position.z : (_tmpBox.min.z + _tmpBox.max.z) * 0.5;
-      const cellKey = this.cellKeyForWorldXZ(cx, cz);
-
-      bldg.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh || !mesh.visible) return;
-        if (isInsideSkipStaticMerge(mesh, bldg)) return;
-        if (Array.isArray(mesh.material) || !mesh.material || !mesh.geometry) return;
-
-        this.batchedStaticMeshes.push(mesh);
-        let isSmallStorefrontSign = false;
-        if (mesh.material.userData?.isSignageMaterial) {
-          // Many buildings use `ctx.signage.getOrCreate(...)` for full tower cladding, facades, or park lawns.
-          // Only route genuinely small, thin storefront signs into `signageCells` so building walls never cull!
-          _tmpBox.setFromObject(mesh);
-          if (!_tmpBox.isEmpty()) {
-            const sx = _tmpBox.max.x - _tmpBox.min.x;
-            const sy = _tmpBox.max.y - _tmpBox.min.y;
-            const sz = _tmpBox.max.z - _tmpBox.min.z;
-            const minDim = Math.min(sx, sy, sz);
-            const maxDim = Math.max(sx, sy, sz);
-            if (minDim <= 0.65 && sy <= 5.5 && maxDim <= 14.0) {
-              isSmallStorefrontSign = true;
-            }
-          }
-        }
-        const targetMap = isSmallStorefrontSign ? signageCells : buildingCells;
-        pushEntry(targetMap, cellKey, { mesh, material: mesh.material });
-      });
-    }
-
-    // 2. Collect static streetlamps, RTA posts, meters, barriers, delivery bikes & park trees
-    for (const layer of [this.layers.props, this.layers.foliage, this.layers.vehicles]) {
-      for (let i = 0; i < layer.children.length; i++) {
-        const child = layer.children[i];
-        if (child === this.characterRoot || !child.visible) continue;
-        if (child.userData?.skipStaticMerge) continue;
-
-        const cellKey = this.cellKeyForWorldXZ(child.position.x, child.position.z);
-        child.traverse((obj) => {
-          const mesh = obj as THREE.Mesh;
-          if (!mesh.isMesh || !mesh.visible) return;
-          if (isInsideSkipStaticMerge(mesh, child)) return;
-          if (Array.isArray(mesh.material) || !mesh.material || !mesh.geometry) return;
-
-          this.batchedStaticMeshes.push(mesh);
-          pushEntry(propCells, cellKey, { mesh, material: mesh.material });
-        });
-      }
-    }
-
-    // 3. Collect all 125+ static parked procedural vehicles across buildings, infrastructure, and streets
-    //    Use finer 120m cells and build a paired ultra-low-poly (~48-tri) LOD for distant cars!
     const vehicleLowPolyCells = new Map<string, MeshEntry[]>();
     const tempLowPolyGeos: THREE.BufferGeometry[] = [];
-    const bindings = this.vehicles.getBindings();
-    const worldPos = new THREE.Vector3();
-    const localBox = new THREE.Box3();
-    const meshBox = new THREE.Box3();
-    const invWrapper = new THREE.Matrix4();
-    const relMat = new THREE.Matrix4();
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
 
-    const makeLowPolyBoxEntry = (
-      w: number,
-      h: number,
-      d: number,
-      lx: number,
-      ly: number,
-      lz: number,
-      mat: THREE.Material,
-      wrapperWorld: THREE.Matrix4,
-    ): MeshEntry => {
-      const geo = new THREE.BoxGeometry(w, h, d);
-      geo.translate(lx, ly, lz);
-      tempLowPolyGeos.push(geo);
-      const m = new THREE.Mesh(geo, mat);
-      m.castShadow = false;
-      m.receiveShadow = true;
-      m.matrixWorld.copy(wrapperWorld);
-      return { mesh: m, material: mat };
-    };
+    let buildingAtlasMap = new Map<THREE.Material, AtlasSlot>();
+    let signageAtlasMap = new Map<THREE.Material, AtlasSlot>();
+    let buildingCellEntries: Array<[string, MeshEntry[]]> = [];
 
-    for (let i = 0; i < bindings.length; i++) {
-      const b = bindings[i];
-      if (!b.wrapper.parent) continue;
-      b.wrapper.getWorldPosition(worldPos);
-      const cellKey = this.cellKeyForWorldXZ(worldPos.x, worldPos.z, VEHICLE_CELL_METERS);
-      this.batchedVehicleBindings.push(b);
+    const BUILDING_CELLS_PER_SLICE = 2;
+    const NUM_BUILDING_SLICES = 8;
 
-      invWrapper.copy(b.wrapper.matrixWorld).invert();
-      localBox.makeEmpty();
-      let bodyMat: THREE.Material | null = null;
-      let bodyMaxTris = -1;
-      let glassMat: THREE.Material | null = null;
-      let tireMat: THREE.Material | null = null;
+    const tasks: ProgressiveTask[] = [
+      {
+        id: 'batch_collect',
+        label: 'Indexing city blocks for batching',
+        run: () => {
+          this.restoreSourceVisibility();
+          this.clearOwnedBatches();
+          this.batchedStaticMeshes = [];
+          this.batchedVehicleBindings = [];
 
-      b.proceduralChild.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        if (Array.isArray(mesh.material) || !mesh.material || !mesh.geometry) return;
-        pushEntry(vehicleCells, cellKey, { mesh, material: mesh.material });
+          this.sceneRoot.updateMatrixWorld(true);
 
-        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-        if (mesh.geometry.boundingBox && !mesh.material.transparent) {
-          relMat.multiplyMatrices(invWrapper, mesh.matrixWorld);
-          meshBox.copy(mesh.geometry.boundingBox).applyMatrix4(relMat);
-          localBox.union(meshBox);
+          const pushEntry = (map: Map<string, MeshEntry[]>, key: string, entry: MeshEntry) => {
+            let arr = map.get(key);
+            if (!arr) {
+              arr = [];
+              map.set(key, arr);
+            }
+            arr.push(entry);
+          };
 
-          const triCount = mesh.geometry.index
-            ? mesh.geometry.index.count / 3
-            : (mesh.geometry.getAttribute('position')?.count ?? 0) / 3;
-          const std = mesh.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
-          const hex = std.color ? std.color.getHex() : 0xffffff;
-          const lum =
-            (((hex >> 16) & 255) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114) / 255;
+          // 1. Collect static building & storefront signage meshes
+          for (let i = 0; i < this.layers.buildings.children.length; i++) {
+            const bldg = this.layers.buildings.children[i];
+            if (!bldg.visible) continue;
+            _tmpBox.setFromObject(bldg);
+            const cx = _tmpBox.isEmpty() ? bldg.position.x : (_tmpBox.min.x + _tmpBox.max.x) * 0.5;
+            const cz = _tmpBox.isEmpty() ? bldg.position.z : (_tmpBox.min.z + _tmpBox.max.z) * 0.5;
+            const cellKey = this.cellKeyForWorldXZ(cx, cz);
 
-          if (!glassMat && lum < 0.16 && (std as THREE.MeshStandardMaterial).roughness !== undefined && (std as THREE.MeshStandardMaterial).roughness < 0.15) {
-            glassMat = mesh.material;
-          } else if (!tireMat && lum < 0.14 && !(std as THREE.MeshStandardMaterial).roughness) {
-            tireMat = mesh.material;
-          } else if (triCount > bodyMaxTris && lum > 0.14) {
-            bodyMaxTris = triCount;
-            bodyMat = mesh.material;
+            bldg.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (!mesh.isMesh || !mesh.visible) return;
+              if (isInsideSkipStaticMerge(mesh, bldg)) return;
+              if (Array.isArray(mesh.material) || !mesh.material || !mesh.geometry) return;
+
+              this.batchedStaticMeshes.push(mesh);
+              let isSmallStorefrontSign = false;
+              if (mesh.material.userData?.isSignageMaterial) {
+                _tmpBox.setFromObject(mesh);
+                if (!_tmpBox.isEmpty()) {
+                  const sx = _tmpBox.max.x - _tmpBox.min.x;
+                  const sy = _tmpBox.max.y - _tmpBox.min.y;
+                  const sz = _tmpBox.max.z - _tmpBox.min.z;
+                  const minDim = Math.min(sx, sy, sz);
+                  const maxDim = Math.max(sx, sy, sz);
+                  if (minDim <= 0.65 && sy <= 5.5 && maxDim <= 14.0) {
+                    isSmallStorefrontSign = true;
+                  }
+                }
+              }
+              const targetMap = isSmallStorefrontSign ? signageCells : buildingCells;
+              pushEntry(targetMap, cellKey, { mesh, material: mesh.material });
+            });
           }
-        }
+
+          // 2. Collect static streetlamps, RTA posts, meters, barriers, delivery bikes & park trees
+          for (const layer of [this.layers.props, this.layers.foliage, this.layers.vehicles]) {
+            for (let i = 0; i < layer.children.length; i++) {
+              const child = layer.children[i];
+              if (child === this.characterRoot || !child.visible) continue;
+              if (child.userData?.skipStaticMerge) continue;
+
+              const cellKey = this.cellKeyForWorldXZ(child.position.x, child.position.z);
+              child.traverse((obj) => {
+                const mesh = obj as THREE.Mesh;
+                if (!mesh.isMesh || !mesh.visible) return;
+                if (isInsideSkipStaticMerge(mesh, child)) return;
+                if (Array.isArray(mesh.material) || !mesh.material || !mesh.geometry) return;
+
+                this.batchedStaticMeshes.push(mesh);
+                pushEntry(propCells, cellKey, { mesh, material: mesh.material });
+              });
+            }
+          }
+
+          // 3. Collect static parked procedural vehicles + low-poly distant LOD hulls
+          const bindings = this.vehicles.getBindings();
+          const worldPos = new THREE.Vector3();
+          const localBox = new THREE.Box3();
+          const meshBox = new THREE.Box3();
+          const invWrapper = new THREE.Matrix4();
+          const relMat = new THREE.Matrix4();
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+
+          const makeLowPolyBoxEntry = (
+            w: number,
+            h: number,
+            d: number,
+            lx: number,
+            ly: number,
+            lz: number,
+            mat: THREE.Material,
+            wrapperWorld: THREE.Matrix4,
+          ): MeshEntry => {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            geo.translate(lx, ly, lz);
+            tempLowPolyGeos.push(geo);
+            const m = new THREE.Mesh(geo, mat);
+            m.castShadow = false;
+            m.receiveShadow = true;
+            m.matrixWorld.copy(wrapperWorld);
+            return { mesh: m, material: mat };
+          };
+
+          for (let i = 0; i < bindings.length; i++) {
+            const b = bindings[i];
+            if (!b.wrapper.parent) continue;
+            b.wrapper.getWorldPosition(worldPos);
+            const cellKey = this.cellKeyForWorldXZ(worldPos.x, worldPos.z, VEHICLE_CELL_METERS);
+            this.batchedVehicleBindings.push(b);
+
+            invWrapper.copy(b.wrapper.matrixWorld).invert();
+            localBox.makeEmpty();
+            let bodyMat: THREE.Material | null = null;
+            let bodyMaxTris = -1;
+            let glassMat: THREE.Material | null = null;
+            let tireMat: THREE.Material | null = null;
+
+            b.proceduralChild.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (!mesh.isMesh) return;
+              if (Array.isArray(mesh.material) || !mesh.material || !mesh.geometry) return;
+              pushEntry(vehicleCells, cellKey, { mesh, material: mesh.material });
+
+              if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+              if (mesh.geometry.boundingBox && !mesh.material.transparent) {
+                relMat.multiplyMatrices(invWrapper, mesh.matrixWorld);
+                meshBox.copy(mesh.geometry.boundingBox).applyMatrix4(relMat);
+                localBox.union(meshBox);
+
+                const triCount = mesh.geometry.index
+                  ? mesh.geometry.index.count / 3
+                  : (mesh.geometry.getAttribute('position')?.count ?? 0) / 3;
+                const std = mesh.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+                const hex = std.color ? std.color.getHex() : 0xffffff;
+                const lum =
+                  (((hex >> 16) & 255) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114) /
+                  255;
+
+                if (
+                  !glassMat &&
+                  lum < 0.16 &&
+                  (std as THREE.MeshStandardMaterial).roughness !== undefined &&
+                  (std as THREE.MeshStandardMaterial).roughness < 0.15
+                ) {
+                  glassMat = mesh.material;
+                } else if (!tireMat && lum < 0.14 && !(std as THREE.MeshStandardMaterial).roughness) {
+                  tireMat = mesh.material;
+                } else if (triCount > bodyMaxTris && lum > 0.14) {
+                  bodyMaxTris = triCount;
+                  bodyMat = mesh.material;
+                }
+              }
+            });
+
+            if (!localBox.isEmpty() && bodyMat) {
+              localBox.getSize(size);
+              localBox.getCenter(center);
+              const w = Math.max(0.7, Math.min(3.2, size.x));
+              const h = Math.max(0.8, Math.min(4.2, size.y));
+              const len = Math.max(1.5, Math.min(13.0, size.z));
+              const baseY = Math.max(0, localBox.min.y);
+              const darkMat = glassMat ?? tireMat ?? bodyMat;
+              const wheelMat = tireMat ?? darkMat;
+
+              const hullH = h * 0.48;
+              pushEntry(
+                vehicleLowPolyCells,
+                cellKey,
+                makeLowPolyBoxEntry(
+                  w,
+                  hullH,
+                  len,
+                  center.x,
+                  baseY + h * 0.18 + hullH * 0.5,
+                  center.z,
+                  bodyMat,
+                  b.wrapper.matrixWorld,
+                ),
+              );
+              const cabH = h * 0.34;
+              pushEntry(
+                vehicleLowPolyCells,
+                cellKey,
+                makeLowPolyBoxEntry(
+                  w * 0.84,
+                  cabH,
+                  len * 0.54,
+                  center.x,
+                  baseY + h * 0.64 + cabH * 0.5,
+                  center.z - len * 0.04,
+                  darkMat,
+                  b.wrapper.matrixWorld,
+                ),
+              );
+              const wheelH = Math.min(0.68, h * 0.32);
+              const wheelLen = Math.min(0.72, len * 0.17);
+              const axleZ = len * 0.31;
+              pushEntry(
+                vehicleLowPolyCells,
+                cellKey,
+                makeLowPolyBoxEntry(
+                  w * 0.98,
+                  wheelH,
+                  wheelLen,
+                  center.x,
+                  baseY + wheelH * 0.5,
+                  center.z + axleZ,
+                  wheelMat,
+                  b.wrapper.matrixWorld,
+                ),
+              );
+              pushEntry(
+                vehicleLowPolyCells,
+                cellKey,
+                makeLowPolyBoxEntry(
+                  w * 0.98,
+                  wheelH,
+                  wheelLen,
+                  center.x,
+                  baseY + wheelH * 0.5,
+                  center.z - axleZ,
+                  wheelMat,
+                  b.wrapper.matrixWorld,
+                ),
+              );
+            }
+          }
+
+          buildingCellEntries = Array.from(buildingCells.entries());
+        },
+      },
+      {
+        id: 'batch_atlases',
+        label: 'Packing storefront signage atlases',
+        run: () => {
+          buildingAtlasMap = buildSignageAtlasMap(
+            buildingCells,
+            this.ownedAtlasTextures,
+            this.ownedAtlasMaterials,
+            this.atlasPages,
+            this.isNight,
+            512,
+            512,
+          );
+          signageAtlasMap = buildSignageAtlasMap(
+            signageCells,
+            this.ownedAtlasTextures,
+            this.ownedAtlasMaterials,
+            this.atlasPages,
+            this.isNight,
+            SIGN_MAX_SLOT_W,
+            SIGN_MAX_SLOT_H,
+          );
+        },
+      },
+    ];
+
+    // Slice building spatial cells across NUM_BUILDING_SLICES balanced progressive tasks
+    for (let s = 0; s < NUM_BUILDING_SLICES; s++) {
+      tasks.push({
+        id: `batch_buildings_${s}`,
+        label: 'Merging city building blocks',
+        run: () => {
+          if (buildingCellEntries.length === 0) return;
+          const perSlice = Math.max(
+            BUILDING_CELLS_PER_SLICE,
+            Math.ceil(buildingCellEntries.length / NUM_BUILDING_SLICES),
+          );
+          const start = s * perSlice;
+          const end = Math.min(buildingCellEntries.length, start + perSlice);
+          if (start >= end) return;
+          const subMap = new Map<string, MeshEntry[]>();
+          for (let i = start; i < end; i++) {
+            subMap.set(buildingCellEntries[i][0], buildingCellEntries[i][1]);
+          }
+          const subNodes = buildMergedChunkMap(
+            subMap,
+            this.buildingBatchGroup,
+            this.ownedGeometries,
+            'bldg_cell',
+            buildingAtlasMap,
+          );
+          for (let i = 0; i < subNodes.length; i++) {
+            this.buildingChunks.push(subNodes[i]);
+          }
+        },
       });
-
-      if (!localBox.isEmpty() && bodyMat) {
-        localBox.getSize(size);
-        localBox.getCenter(center);
-        const w = Math.max(0.7, Math.min(3.2, size.x));
-        const h = Math.max(0.8, Math.min(4.2, size.y));
-        const len = Math.max(1.5, Math.min(13.0, size.z));
-        const baseY = Math.max(0, localBox.min.y);
-        const darkMat = glassMat ?? tireMat ?? bodyMat;
-        const wheelMat = tireMat ?? darkMat;
-
-        // 1. Lower painted body hull (12 tris)
-        const hullH = h * 0.48;
-        pushEntry(
-          vehicleLowPolyCells,
-          cellKey,
-          makeLowPolyBoxEntry(w, hullH, len, center.x, baseY + h * 0.18 + hullH * 0.5, center.z, bodyMat, b.wrapper.matrixWorld),
-        );
-        // 2. Upper greenhouse / cabin glass block (12 tris)
-        const cabH = h * 0.34;
-        pushEntry(
-          vehicleLowPolyCells,
-          cellKey,
-          makeLowPolyBoxEntry(w * 0.84, cabH, len * 0.54, center.x, baseY + h * 0.64 + cabH * 0.5, center.z - len * 0.04, darkMat, b.wrapper.matrixWorld),
-        );
-        // 3. Front & rear wheel axle blocks (24 tris total)
-        const wheelH = Math.min(0.68, h * 0.32);
-        const wheelLen = Math.min(0.72, len * 0.17);
-        const axleZ = len * 0.31;
-        pushEntry(
-          vehicleLowPolyCells,
-          cellKey,
-          makeLowPolyBoxEntry(w * 0.98, wheelH, wheelLen, center.x, baseY + wheelH * 0.5, center.z + axleZ, wheelMat, b.wrapper.matrixWorld),
-        );
-        pushEntry(
-          vehicleLowPolyCells,
-          cellKey,
-          makeLowPolyBoxEntry(w * 0.98, wheelH, wheelLen, center.x, baseY + wheelH * 0.5, center.z - axleZ, wheelMat, b.wrapper.matrixWorld),
-        );
-      }
     }
 
-    const buildingAtlasMap = buildSignageAtlasMap(
-      buildingCells,
-      this.ownedAtlasTextures,
-      this.ownedAtlasMaterials,
-      this.atlasPages,
-      this.isNight,
-      512,
-      512,
-    );
-    const signageAtlasMap = buildSignageAtlasMap(
-      signageCells,
-      this.ownedAtlasTextures,
-      this.ownedAtlasMaterials,
-      this.atlasPages,
-      this.isNight,
-      SIGN_MAX_SLOT_W,
-      SIGN_MAX_SLOT_H,
+    tasks.push(
+      {
+        id: 'batch_signs_props',
+        label: 'Merging street furniture & foliage',
+        run: () => {
+          this.signageChunks = buildMergedChunkMap(
+            signageCells,
+            this.signageBatchGroup,
+            this.ownedGeometries,
+            'sign_cell',
+            signageAtlasMap,
+          );
+          this.propFoliageChunks = buildMergedChunkMap(
+            propCells,
+            this.propFoliageBatchGroup,
+            this.ownedGeometries,
+            'prop_cell',
+          );
+        },
+      },
+      {
+        id: 'batch_vehicles_finalize',
+        label: 'Optimizing parked vehicle LODs',
+        run: () => {
+          this.vehicleChunks = buildMergedChunkMap(
+            vehicleCells,
+            this.vehicleBatchGroup,
+            this.ownedGeometries,
+            'veh_cell',
+          );
+          const farVehicleChunks = buildMergedChunkMap(
+            vehicleLowPolyCells,
+            this.vehicleLowPolyGroup,
+            this.ownedGeometries,
+            'veh_lod_cell',
+          );
+          for (let i = 0; i < tempLowPolyGeos.length; i++) {
+            tempLowPolyGeos[i].dispose();
+          }
+
+          const farBySuffix = new Map<string, SpatialChunkNode>();
+          for (let i = 0; i < farVehicleChunks.length; i++) {
+            const f = farVehicleChunks[i];
+            f.group.visible = false;
+            farBySuffix.set(f.group.name.replace(/^veh_lod_cell_/, ''), f);
+          }
+          this.vehicleLodPairs = [];
+          for (let i = 0; i < this.vehicleChunks.length; i++) {
+            const near = this.vehicleChunks[i];
+            const key = near.group.name.replace(/^veh_cell_/, '');
+            const far = farBySuffix.get(key);
+            if (far) {
+              this.vehicleLodPairs.push({ near, far });
+            }
+          }
+
+          this.built = true;
+          this.dirty = false;
+          this.applyVisibilityState();
+        },
+      },
     );
 
-    this.buildingChunks = buildMergedChunkMap(
-      buildingCells,
-      this.buildingBatchGroup,
-      this.ownedGeometries,
-      'bldg_cell',
-      buildingAtlasMap,
-    );
-    this.signageChunks = buildMergedChunkMap(
-      signageCells,
-      this.signageBatchGroup,
-      this.ownedGeometries,
-      'sign_cell',
-      signageAtlasMap,
-    );
-    this.propFoliageChunks = buildMergedChunkMap(
-      propCells,
-      this.propFoliageBatchGroup,
-      this.ownedGeometries,
-      'prop_cell',
-    );
-    this.vehicleChunks = buildMergedChunkMap(
-      vehicleCells,
-      this.vehicleBatchGroup,
-      this.ownedGeometries,
-      'veh_cell',
-    );
-    const farVehicleChunks = buildMergedChunkMap(
-      vehicleLowPolyCells,
-      this.vehicleLowPolyGroup,
-      this.ownedGeometries,
-      'veh_lod_cell',
-    );
-    for (let i = 0; i < tempLowPolyGeos.length; i++) {
-      tempLowPolyGeos[i].dispose();
-    }
+    return tasks;
+  }
 
-    // Pair each near vehicle cell with its matching low-poly distant LOD cell
-    const farBySuffix = new Map<string, SpatialChunkNode>();
-    for (let i = 0; i < farVehicleChunks.length; i++) {
-      const f = farVehicleChunks[i];
-      f.group.visible = false;
-      farBySuffix.set(f.group.name.replace(/^veh_lod_cell_/, ''), f);
+  /** Rebuilds spatial static batches synchronously from the current scene graph transforms. */
+  rebuild(): void {
+    const tasks = this.createIncrementalRebuildTasks();
+    for (let i = 0; i < tasks.length; i++) {
+      tasks[i].run();
     }
-    this.vehicleLodPairs = [];
-    for (let i = 0; i < this.vehicleChunks.length; i++) {
-      const near = this.vehicleChunks[i];
-      const key = near.group.name.replace(/^veh_cell_/, '');
-      const far = farBySuffix.get(key);
-      if (far) {
-        this.vehicleLodPairs.push({ near, far });
-      }
-    }
-
-    this.built = true;
-    this.dirty = false;
-    this.applyVisibilityState();
   }
 
   /** Marks spatial batches dirty after Scene Editor transform edits. */

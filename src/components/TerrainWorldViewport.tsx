@@ -380,10 +380,11 @@ export const TerrainWorldViewport = forwardRef<
       dynamicWheels: true,
     });
 
-    const keralaLanes = buildTerrainTrafficLanes(
+    const trafficHandedness = worldModule.descriptor.drivingSide === 'left' ? 'LHT' : 'RHT';
+    let activeTrafficLanes = buildTerrainTrafficLanes(
       worldModule.osmData,
       worldModule.resolveRoad,
-      'LHT',
+      trafficHandedness,
     );
     let currentReliefScale = verticalScale;
     let isNightActive = lightingPreset === 'night';
@@ -488,7 +489,7 @@ export const TerrainWorldViewport = forwardRef<
     playerCarWheels = collectWheels(playerCarRoot);
 
     let driveState: DriveState = createTerrainDriveSpawn(
-      keralaLanes,
+      activeTrafficLanes,
       worldModule.terrain,
       currentReliefScale,
     );
@@ -560,10 +561,15 @@ export const TerrainWorldViewport = forwardRef<
 
     const ensureTrafficReady = () => {
       if (trafficSim) return;
-      trafficSim = new TerrainTrafficSimulator(keralaLanes, worldModule.terrain, currentReliefScale, {
-        vehicleCount: 36,
-        seed: 20261216,
-      });
+      trafficSim = new TerrainTrafficSimulator(
+        activeTrafficLanes,
+        worldModule.terrain,
+        currentReliefScale,
+        {
+          vehicleCount: 36,
+          seed: 20261216,
+        },
+      );
       renderedTraffic = [];
       for (const agent of trafficSim.agents) {
         const root =
@@ -974,10 +980,11 @@ export const TerrainWorldViewport = forwardRef<
     // Paint frame 1 immediately with 3D DEM terrain before draping OSM roads & landmarks
     requestRender();
 
+    let compileRafId = 0;
     const streamHandle = progressiveWorld.startStreaming({
       onStageComplete: (progress) => {
         if (disposed) return;
-        const pct = Math.min(96, 34 + Math.round(progress.percent * 0.62));
+        const pct = Math.min(94, 34 + Math.round(progress.percent * 0.6));
         setLoadState({
           ready: false,
           percent: pct,
@@ -987,14 +994,21 @@ export const TerrainWorldViewport = forwardRef<
       },
       onComplete: () => {
         if (disposed) return;
-        if (!isSoftwareGl) {
-          renderer.compile(scene, camera);
-        }
-        streamCompleted = true;
-        setLoadState({ ready: false, percent: 99, detail: 'Finishing render' });
-        // Bake terrain & landmark sun shadows strictly ONCE at launch completion and never update after
-        bakeShadowsOnceAtLaunch();
-        requestRender();
+        setLoadState({ ready: false, percent: 97, detail: 'Compiling 3D shaders' });
+        compileRafId = requestAnimationFrame(() => {
+          if (disposed) return;
+          if (!isSoftwareGl) {
+            renderer.compile(scene, camera);
+          }
+          setLoadState({ ready: false, percent: 99, detail: 'Baking sun shadows' });
+          compileRafId = requestAnimationFrame(() => {
+            if (disposed) return;
+            streamCompleted = true;
+            // Bake terrain & landmark sun shadows strictly ONCE at launch completion and never update after
+            bakeShadowsOnceAtLaunch();
+            requestRender();
+          });
+        });
       },
     });
 
@@ -1171,7 +1185,11 @@ export const TerrainWorldViewport = forwardRef<
         requestRender();
       },
       enterDriveMode: () => {
-        driveState = createTerrainDriveSpawn(keralaLanes, worldModule.terrain, currentReliefScale);
+        driveState = createTerrainDriveSpawn(
+          activeTrafficLanes,
+          worldModule.terrain,
+          currentReliefScale,
+        );
         playerCarRoot.visible = true;
         walkerRig.root.visible = false;
         controls.minDistance = 5.5;
@@ -1505,9 +1523,37 @@ export const TerrainWorldViewport = forwardRef<
     document.addEventListener('visibilitychange', onTerrainVisibilityChange);
     window.addEventListener('pageshow', onTerrainPageShow);
 
+    // Hot-swap roads, batched 3D buildings, and traffic lanes in-place when LiveOsmWorldModule stitches new prefetched tiles
+    const dynamicSubscribable = worldModule as BaseTerrainWorldModule & {
+      subscribeDatasetUpdates?: (listener: () => void) => () => void;
+    };
+    const unsubscribeDatasetUpdates =
+      typeof dynamicSubscribable.subscribeDatasetUpdates === 'function'
+        ? dynamicSubscribable.subscribeDatasetUpdates(() => {
+            if (disposed) return;
+            builtWorld.refreshDynamicContent?.();
+            activeTrafficLanes = buildTerrainTrafficLanes(
+              worldModule.osmData,
+              worldModule.resolveRoad,
+              trafficHandedness,
+            );
+            if (trafficSim) {
+              trafficGroup.clear();
+              trafficSim = null;
+              renderedTraffic = [];
+              if (trafficEnabledRef.current) {
+                ensureTrafficReady();
+              }
+            }
+            requestRender();
+          })
+        : null;
+
     return () => {
       disposed = true;
+      unsubscribeDatasetUpdates?.();
       streamHandle.cancel();
+      cancelAnimationFrame(compileRafId);
       actionsRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
