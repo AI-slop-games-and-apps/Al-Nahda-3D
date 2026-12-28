@@ -30,7 +30,6 @@ import type { TouchKeyCode } from './components/touchControlState';
 import { SceneLoadingBadge } from './components/SceneLoadingBadge';
 import { SettingsPopover } from './components/SettingsPopover';
 import { FpsCounterHud, type ViewportFpsStats } from './components/FpsCounterHud';
-import { useAndroidTopInset } from './utils/useAndroidTopInset';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
 import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult, WorldId } from './scene/worlds/types';
@@ -154,7 +153,6 @@ function loadInitialEditorState(): SceneEditorState {
 }
 
 export default function App() {
-  useAndroidTopInset();
   const viewportRef = useRef<StreetViewportHandle | null>(null);
   const terrainViewportRef = useRef<TerrainWorldViewportHandle | null>(null);
 
@@ -1478,9 +1476,9 @@ export default function App() {
       data-panel={activePanel}
       data-edit-mode={editMode ? 'on' : 'off'}
     >
-      {/* Top Bar: Responsive single-line header with unified Location Switcher dropdown & Android edge-to-edge top padding */}
-      <header className="fixed top-0 inset-x-0 z-30 bg-slate-950/92 border-b border-white/12 pt-[var(--app-top-inset)]">
-        <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+      {/* Top Bar: Responsive single-line header with unified Location Switcher dropdown */}
+      <header className="fixed top-0 inset-x-0 z-30 bg-slate-950/92 border-b border-white/12">
+        <div className="h-12 sm:h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <LocationSwitcher activeWorldId={activeWorldId} onSelectWorld={handleSelectWorld} />
           </div>

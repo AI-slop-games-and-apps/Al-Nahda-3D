@@ -6,9 +6,13 @@
 }
 
 :root {
-  --app-top-inset: 0px;
-  --app-header-base-height: 3.5rem;
-  --app-header-height: calc(var(--app-header-base-height) + var(--app-top-inset));
+  --app-header-height: 3rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --app-header-height: 3.5rem;
+  }
 }
 
 html,
