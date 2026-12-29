@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { WorldRegistry } from '../scene/worlds/WorldRegistry';
+import { buildDubaiMetroBuffers } from '../scene/worlds/liveOsm/DubaiMetroBuilder';
 import { buildLiveOsmBuildingsAndParksBuffers } from '../scene/worlds/liveOsm/LiveOsmBuildingsBuilder';
+import { resolveLiveOsmRoadSpec } from '../scene/worlds/liveOsm/LiveOsmWorldModule';
+import { buildOsmTerrainBuffers } from '../scene/worlds/roads/TerrainRoadMeshBuilder';
 import { TerrainField } from '../scene/worlds/terrain/TerrainField';
 import { detectMatchingWorldForGps, isGpsInsideModeledWorld } from './liveGpsMath';
 import { LiveOsmRoamingManager } from './liveOsmRoamingManager';
@@ -365,5 +368,102 @@ describe('Live OSM unmodeled GPS world, tile cache, prefetching, and dormant DEM
     assert.equal(badRes.status, 400);
 
     await GeoTileCache.clearAll();
+  });
+
+  it('substitutes OSM railway lines with elevated 3D Dubai Metro viaducts, shared piers, and Pearl-Shell stations', () => {
+    const tile = latLngToTileCoord(25.276, 55.362); // Al Nahda Metro Station corridor
+    const parsed = parseOverpassResponseToTile(tile, {
+      elements: [
+        // Parallel twin up/down elevated Dubai Metro Green Line tracks (~4.2m apart)
+        {
+          type: 'way',
+          id: 701,
+          tags: { railway: 'subway', name: 'Dubai Metro Green Line', bridge: 'viaduct', layer: '1' },
+          geometry: [
+            { lat: tile.centerLat - 0.0022, lon: tile.centerLng },
+            { lat: tile.centerLat + 0.0022, lon: tile.centerLng },
+          ],
+        },
+        {
+          type: 'way',
+          id: 702,
+          tags: { railway: 'subway', name: 'Dubai Metro Green Line', bridge: 'viaduct', layer: '1' },
+          geometry: [
+            { lat: tile.centerLat + 0.0022, lon: tile.centerLng + 0.000042 },
+            { lat: tile.centerLat - 0.0022, lon: tile.centerLng + 0.000042 },
+          ],
+        },
+        // Underground metro tunnel segment -> must NOT extrude floating viaduct!
+        {
+          type: 'way',
+          id: 703,
+          tags: { railway: 'subway', name: 'Deira Underground Tunnel', tunnel: 'yes', layer: '-2' },
+          geometry: [
+            { lat: tile.centerLat - 0.0022, lon: tile.centerLng - 0.002 },
+            { lat: tile.centerLat + 0.0022, lon: tile.centerLng - 0.002 },
+          ],
+        },
+        // Station node + overlapping building polygon -> deduplicated into 1 Pearl-Shell station!
+        {
+          type: 'node',
+          id: 710,
+          lat: tile.centerLat,
+          lon: tile.centerLng + 0.000021,
+          tags: { railway: 'station', station: 'subway', name: 'Al Nahda Metro Station' },
+        },
+        {
+          type: 'way',
+          id: 711,
+          tags: { building: 'train_station', name: 'Al Nahda Metro Station' },
+          geometry: [
+            { lat: tile.centerLat - 0.0004, lon: tile.centerLng - 0.0001 },
+            { lat: tile.centerLat - 0.0004, lon: tile.centerLng + 0.00015 },
+            { lat: tile.centerLat + 0.0004, lon: tile.centerLng + 0.00015 },
+            { lat: tile.centerLat + 0.0004, lon: tile.centerLng - 0.0001 },
+            { lat: tile.centerLat - 0.0004, lon: tile.centerLng - 0.0001 },
+          ],
+        },
+      ],
+    });
+
+    const { dataset } = stitchCachedTilesToDataset({
+      tiles: [parsed],
+      originLat: tile.centerLat,
+      originLng: tile.centerLng,
+    });
+    assert.equal(dataset.useDubaiMetro, true);
+    assert.equal(dataset.metroStations?.length, 1);
+    assert.equal(dataset.metroStations?.[0].name, 'Al Nahda Metro Station');
+    assert.equal(dataset.buildings?.length, 0, 'Train station box must be replaced by 3D Pearl-Shell station');
+    assert.equal(dataset.landmarks.length, 1, 'Metro station exposed as clickable navigation landmark');
+
+    const terrain = new TerrainField(
+      createFlatElevationGrid({ originLat: tile.centerLat, originLon: tile.centerLng }),
+    );
+
+    // 1. Flat ground-level sleeper railway ribbon is completely suppressed when `useDubaiMetro` is true!
+    const roadBuffers = buildOsmTerrainBuffers(dataset, terrain, resolveLiveOsmRoadSpec, 1.0);
+    assert.equal(roadBuffers.railways.triangleCount, 0);
+
+    // 2. Elevated 3D Dubai Metro viaduct, shared piers, rails, Pearl-Shell canopy & 5-car train are built!
+    const metro = buildDubaiMetroBuffers(dataset, terrain, 1.0);
+    assert.equal(metro.viaductSegmentCount, 2, 'Only the 2 elevated ways (excluding tunnel) extrude viaducts');
+    assert.equal(metro.stationCount, 1);
+    assert.ok(metro.pierCount >= 8 && metro.pierCount <= 16, `Parallel tracks should share single central piers, got ${metro.pierCount}`);
+    assert.ok(metro.concrete.triangleCount > 800);
+    assert.ok(metro.metallicGoldShell.triangleCount > 300);
+    assert.ok(metro.metallicSteelAndTrain.triangleCount > 300);
+    assert.ok(metro.glazingAndLights.triangleCount > 150);
+
+    // Check finite coordinates and verify Pearl-Shell canopy apex reaches ~19.4m height
+    let maxGoldY = -Infinity;
+    for (let i = 0; i < metro.metallicGoldShell.positions.length; i += 3) {
+      const x = metro.metallicGoldShell.positions[i];
+      const y = metro.metallicGoldShell.positions[i + 1];
+      const z = metro.metallicGoldShell.positions[i + 2];
+      assert.ok(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z));
+      if (y > maxGoldY) maxGoldY = y;
+    }
+    assert.ok(maxGoldY >= 18.5 && maxGoldY <= 21.0, `Expected Pearl-Shell dome apex ~19.4m, got ${maxGoldY}m`);
   });
 });

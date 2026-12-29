@@ -3,6 +3,7 @@ import type { LightingPreset } from '../../core/types';
 import type { LandmarkBuildHandle } from '../BaseTerrainWorldModule';
 import type { TerrainField } from '../terrain/TerrainField';
 import type { OsmBuildingRecord, OsmParkPolygonRecord, OsmWorldDataset } from '../types';
+import { mountDubaiMetroSystem } from './DubaiMetroBuilder';
 
 export interface BatchedColoredMeshBuffers {
   positions: Float32Array;
@@ -368,9 +369,16 @@ export function mountLiveOsmBuildingsAndParks(
   parkMesh.visible = buffers.parks.triangleCount > 0;
   group.add(parkMesh);
 
+  const metroHandle =
+    dataset.useDubaiMetro &&
+    (dataset.railways.length > 0 || (dataset.metroStations?.length ?? 0) > 0)
+      ? mountDubaiMetroSystem(group, dataset, terrain, initialVerticalScale)
+      : null;
+
   return {
     applyLighting: (preset: LightingPreset) => {
       buildingMat.emissiveIntensity = preset === 'night' ? 0.34 : preset === 'sunset' ? 0.08 : 0.0;
+      metroHandle?.applyLighting?.(preset);
     },
     updateVerticalScale: (scale: number) => {
       buffers = buildLiveOsmBuildingsAndParksBuffers(dataset, terrain, scale);
@@ -383,12 +391,15 @@ export function mountLiveOsmBuildingsAndParks(
       parkMesh.geometry = createBufferGeometry(buffers.parks);
       parkMesh.visible = buffers.parks.triangleCount > 0;
       prevP.dispose();
+
+      metroHandle?.updateVerticalScale?.(scale);
     },
     dispose: () => {
       buildingMesh.geometry.dispose();
       buildingMat.dispose();
       parkMesh.geometry.dispose();
       parkMat.dispose();
+      metroHandle?.dispose();
     },
   };
 }

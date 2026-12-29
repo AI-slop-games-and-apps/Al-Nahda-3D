@@ -52,11 +52,26 @@ import {
   stepGpsCarTowardTarget,
   stepGpsCharacterTowardTarget,
 } from '../geo/liveGpsMath';
+import { createNavigationRouteMesh } from '../geo/NavigationRouteMesh';
+import {
+  findNearestOsmBuildingOrLandmark,
+  type RoutePoint2D,
+} from '../geo/osmNavigationRouter';
+
+export interface PickedTerrainBuildingResult {
+  id: string;
+  name: string;
+  kindLabel: string;
+  heightMeters: number | null;
+  entranceX: number;
+  entranceZ: number;
+}
 
 export interface TerrainWorldViewportHandle {
   flyToPreset: (presetId: string) => void;
   enterDriveMode: () => void;
   getSpawnPosition: () => { x: number; z: number };
+  getActivePlayerPosition: () => { x: number; z: number };
   recenterLiveGpsCamera: () => void;
   setVirtualKey: (code: string, pressed: boolean) => void;
   clearVirtualKeys: () => void;
@@ -70,6 +85,8 @@ interface TerrainWorldViewportProps {
   driveMode: boolean;
   liveGps?: LiveGpsViewportState;
   onReleaseCompassLock?: () => void;
+  navigationPoints?: readonly RoutePoint2D[] | null;
+  onPlayerPositionUpdate?: (pos: { x: number; z: number }) => void;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
   graphicsQuality?: GraphicsQualityPreset;
@@ -78,6 +95,7 @@ interface TerrainWorldViewportProps {
   onFpsUpdate?: (stats: ViewportFpsStats) => void;
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
   onSelectRoad: (pick: RoadPickResult | null) => void;
+  onSelectBuilding?: (pick: PickedTerrainBuildingResult | null) => void;
 }
 
 interface LightingConfig {
@@ -169,6 +187,8 @@ export const TerrainWorldViewport = forwardRef<
     driveMode,
     liveGps = DEFAULT_LIVE_GPS_VIEWPORT_STATE,
     onReleaseCompassLock,
+    navigationPoints = null,
+    onPlayerPositionUpdate,
     trafficEnabled,
     vehicleModelMode,
     graphicsQuality = 'balanced',
@@ -177,6 +197,7 @@ export const TerrainWorldViewport = forwardRef<
     onFpsUpdate,
     onVehicleGlbStatusChange,
     onSelectRoad,
+    onSelectBuilding,
   },
   ref,
 ) {
@@ -188,6 +209,10 @@ export const TerrainWorldViewport = forwardRef<
   });
   const onSelectRoadRef = useRef(onSelectRoad);
   onSelectRoadRef.current = onSelectRoad;
+  const onSelectBuildingRef = useRef(onSelectBuilding);
+  onSelectBuildingRef.current = onSelectBuilding;
+  const onPlayerPositionUpdateRef = useRef(onPlayerPositionUpdate);
+  onPlayerPositionUpdateRef.current = onPlayerPositionUpdate;
   const onVehicleGlbStatusChangeRef = useRef(onVehicleGlbStatusChange);
   onVehicleGlbStatusChangeRef.current = onVehicleGlbStatusChange;
   const onFpsUpdateRef = useRef(onFpsUpdate);
@@ -212,6 +237,8 @@ export const TerrainWorldViewport = forwardRef<
     setRadiusRingVisible: (visible: boolean) => void;
     enterDriveMode: () => void;
     getSpawnPosition: () => { x: number; z: number };
+    getActivePlayerPosition: () => { x: number; z: number };
+    setNavigationPoints: (pts: readonly RoutePoint2D[] | null) => void;
     recenterLiveGpsCamera: () => void;
     syncLiveGps: (gps: LiveGpsViewportState) => void;
     setDriveModeVisible: (visible: boolean) => void;
@@ -234,6 +261,9 @@ export const TerrainWorldViewport = forwardRef<
       },
       getSpawnPosition: () => {
         return actionsRef.current?.getSpawnPosition() ?? { x: 0, z: 0 };
+      },
+      getActivePlayerPosition: () => {
+        return actionsRef.current?.getActivePlayerPosition() ?? { x: 0, z: 0 };
       },
       recenterLiveGpsCamera: () => {
         actionsRef.current?.recenterLiveGpsCamera();
@@ -451,6 +481,10 @@ export const TerrainWorldViewport = forwardRef<
     scene.add(walkerRig.root);
     const gpsBeacon = createGpsBeaconMesh();
     scene.add(gpsBeacon.group);
+    const navRouteMesh = createNavigationRouteMesh(2.8);
+    scene.add(navRouteMesh.group);
+    let lastNavEmitX = Infinity;
+    let lastNavEmitZ = Infinity;
     let gpsSnappedFirstFix = false;
     let lastGpsTransportMode: 'walk' | 'car' = 'walk';
 
@@ -908,6 +942,24 @@ export const TerrainWorldViewport = forwardRef<
           renderDirty = true;
         }
 
+        navRouteMesh.stepAnimation(dt);
+        if (
+          navRouteMesh.group.visible &&
+          onPlayerPositionUpdateRef.current &&
+          (driveModeRef.current || liveGpsRef.current.enabled)
+        ) {
+          const useCarPos =
+            driveModeRef.current ||
+            (liveGpsRef.current.enabled && liveGpsRef.current.transportMode === 'car');
+          const px = useCarPos ? driveState.x : charState.x;
+          const pz = useCarPos ? driveState.z : charState.z;
+          if (Math.hypot(px - lastNavEmitX, pz - lastNavEmitZ) >= 1.8) {
+            lastNavEmitX = px;
+            lastNavEmitZ = pz;
+            onPlayerPositionUpdateRef.current({ x: px, z: pz });
+          }
+        }
+
         const paintedWithCompleteScene = streamCompleted;
         const renderStart = performance.now();
         renderer.render(scene, camera);
@@ -1065,15 +1117,60 @@ export const TerrainWorldViewport = forwardRef<
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
 
+      const bldgHits = raycaster.intersectObjects(builtWorld.landmarkGroup.children, true);
+      if (bldgHits.length > 0) {
+        const hitPt = bldgHits[0].point;
+        const bldgPick = findNearestOsmBuildingOrLandmark(
+          worldModule.osmData,
+          hitPt.x,
+          hitPt.z,
+          28,
+        ) ?? {
+          id: `bldg_${Math.round(hitPt.x)}_${Math.round(hitPt.z)}`,
+          name: `${worldModule.descriptor.shortName} Building`,
+          kindLabel: 'Landmark / Building',
+          heightMeters: Math.max(4, Math.round(hitPt.y)),
+          entranceX: Number(hitPt.x.toFixed(2)),
+          entranceZ: Number(hitPt.z.toFixed(2)),
+        };
+        const markerY = worldModule.terrain.sampleHeightMeters(
+          bldgPick.entranceX,
+          bldgPick.entranceZ,
+          currentReliefScale,
+        );
+        markerGroup.position.set(bldgPick.entranceX, markerY, bldgPick.entranceZ);
+        markerGroup.visible = true;
+        onSelectRoadRef.current(null);
+        onSelectBuildingRef.current?.(bldgPick);
+        requestRender();
+        return;
+      }
+
       const hits = raycaster.intersectObject(builtWorld.terrainMesh, false);
       if (hits.length === 0) {
         markerGroup.visible = false;
         onSelectRoadRef.current(null);
+        onSelectBuildingRef.current?.(null);
         requestRender();
         return;
       }
 
       const pt = hits[0].point;
+      const nearbyBldg = findNearestOsmBuildingOrLandmark(worldModule.osmData, pt.x, pt.z, 6);
+      if (nearbyBldg) {
+        const markerY = worldModule.terrain.sampleHeightMeters(
+          nearbyBldg.entranceX,
+          nearbyBldg.entranceZ,
+          currentReliefScale,
+        );
+        markerGroup.position.set(nearbyBldg.entranceX, markerY, nearbyBldg.entranceZ);
+        markerGroup.visible = true;
+        onSelectRoadRef.current(null);
+        onSelectBuildingRef.current?.(nearbyBldg);
+        requestRender();
+        return;
+      }
+
       const picked = builtWorld.pickRoadAt(pt.x, pt.z, 36);
       if (picked) {
         const markerY = worldModule.terrain.sampleHeightMeters(
@@ -1083,10 +1180,12 @@ export const TerrainWorldViewport = forwardRef<
         );
         markerGroup.position.set(picked.worldX, markerY, picked.worldZ);
         markerGroup.visible = true;
+        onSelectBuildingRef.current?.(null);
         onSelectRoadRef.current(picked);
       } else {
         markerGroup.visible = false;
         onSelectRoadRef.current(null);
+        onSelectBuildingRef.current?.(null);
       }
       requestRender();
     };
@@ -1205,6 +1304,20 @@ export const TerrainWorldViewport = forwardRef<
         requestRender();
       },
       getSpawnPosition: () => ({ x: driveState.x, z: driveState.z }),
+      getActivePlayerPosition: () => {
+        const useCar =
+          driveModeRef.current ||
+          (liveGpsRef.current.enabled && liveGpsRef.current.transportMode === 'car');
+        return useCar ? { x: driveState.x, z: driveState.z } : { x: charState.x, z: charState.z };
+      },
+      setNavigationPoints: (pts: readonly RoutePoint2D[] | null) => {
+        if (!pts || pts.length < 2) {
+          navRouteMesh.clear();
+        } else {
+          navRouteMesh.setRoute(pts, (wx, wz) => sampleRoadY(wx, wz), 0.16);
+        }
+        requestRender();
+      },
       recenterLiveGpsCamera: () => {
         const gps = liveGpsRef.current;
         if (!gps.enabled) return;
@@ -1579,6 +1692,7 @@ export const TerrainWorldViewport = forwardRef<
       carGlbLibrary.dispose();
       walkerRig.disposeOwnedResources();
       gpsBeacon.dispose();
+      navRouteMesh.dispose();
       vehiclePool.dispose();
       vehicleMats.dispose();
       vehicleTextures.dispose();
@@ -1616,6 +1730,10 @@ export const TerrainWorldViewport = forwardRef<
   useEffect(() => {
     actionsRef.current?.syncLiveGps(liveGps);
   }, [liveGps]);
+
+  useEffect(() => {
+    actionsRef.current?.setNavigationPoints(navigationPoints);
+  }, [navigationPoints]);
 
   useEffect(() => {
     actionsRef.current?.setTrafficEnabled(trafficEnabled);

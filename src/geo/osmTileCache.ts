@@ -44,7 +44,17 @@ export interface RawOsmRoadElement extends RawOsmLatLngWay {
 
 export interface RawOsmRailwayElement extends RawOsmLatLngWay {
   name?: string;
+  railwayKind?: string;
   bridge?: boolean;
+  tunnel?: boolean;
+}
+
+export interface RawOsmMetroStationElement {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  lineHint?: 'red' | 'green';
 }
 
 export interface RawOsmWaterwayElement extends RawOsmLatLngWay {
@@ -80,6 +90,7 @@ export interface CachedOsmTileRecord {
   waterPolygons: RawOsmPolygonElement[];
   parks: RawOsmPolygonElement[];
   buildings: RawOsmBuildingElement[];
+  metroStations?: RawOsmMetroStationElement[];
 }
 
 export interface CachedTerrainTileRecord {
@@ -122,7 +133,7 @@ export function tileIndexToCoord(
   return {
     latIdx,
     lngIdx,
-    key: `osm_v1_${latIdx}_${lngIdx}`,
+    key: `osm_v2_${latIdx}_${lngIdx}`,
     south,
     west,
     north,

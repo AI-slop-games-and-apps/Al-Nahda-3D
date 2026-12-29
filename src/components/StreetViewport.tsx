@@ -129,6 +129,8 @@ import {
   stepGpsCarTowardTarget,
   stepGpsCharacterTowardTarget,
 } from '../geo/liveGpsMath';
+import { createNavigationRouteMesh } from '../geo/NavigationRouteMesh';
+import type { RoutePoint2D } from '../geo/osmNavigationRouter';
 
 export interface StreetViewportHandle {
   flyToPreset: (presetId: CameraPresetId) => void;
@@ -138,6 +140,7 @@ export interface StreetViewportHandle {
   enterWalkMode: (street: StreetGroupId) => void;
   enterDriveMode: (street: StreetGroupId) => void;
   getWalkerPosition: () => { x: number; z: number };
+  getActivePlayerPosition: () => { x: number; z: number };
   recenterLiveGpsCamera: () => void;
   setVirtualKey: (code: string, pressed: boolean) => void;
   clearVirtualKeys: () => void;
@@ -153,6 +156,8 @@ interface StreetViewportProps {
   driveMode: boolean;
   liveGps?: LiveGpsViewportState;
   onReleaseCompassLock?: () => void;
+  navigationPoints?: readonly RoutePoint2D[] | null;
+  onPlayerPositionUpdate?: (pos: { x: number; z: number }) => void;
   trafficEnabled: boolean;
   vehicleModelMode: VehicleModelMode;
   onVehicleGlbStatusChange?: (status: VehicleGlbStatus) => void;
@@ -388,6 +393,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       driveMode,
       liveGps = DEFAULT_LIVE_GPS_VIEWPORT_STATE,
       onReleaseCompassLock,
+      navigationPoints = null,
+      onPlayerPositionUpdate,
       trafficEnabled,
       vehicleModelMode,
       onVehicleGlbStatusChange,
@@ -499,6 +506,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     showOsmOverlayRef.current = showOsmOverlay;
     const addRoadPointModeRef = useRef(addRoadPointMode);
     addRoadPointModeRef.current = addRoadPointMode;
+    const onPlayerPositionUpdateRef = useRef(onPlayerPositionUpdate);
+    onPlayerPositionUpdateRef.current = onPlayerPositionUpdate;
 
     const sceneApiRef = useRef<{
       built: BuiltStreetScene;
@@ -519,6 +528,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       enterWalkMode: (street: StreetGroupId) => void;
       enterDriveMode: (street: StreetGroupId) => void;
       getWalkerPosition: () => { x: number; z: number };
+      getActivePlayerPosition: () => { x: number; z: number };
+      setNavigationPoints: (pts: readonly RoutePoint2D[] | null) => void;
       recenterLiveGpsCamera: () => void;
       syncLiveGps: (gps: LiveGpsViewportState) => void;
       setDriveModeVisible: (visible: boolean) => void;
@@ -571,6 +582,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         },
         getWalkerPosition: () => {
           return sceneApiRef.current?.getWalkerPosition() ?? { x: 0, z: 0 };
+        },
+        getActivePlayerPosition: () => {
+          return sceneApiRef.current?.getActivePlayerPosition() ?? { x: 0, z: 0 };
         },
         recenterLiveGpsCamera: () => {
           sceneApiRef.current?.recenterLiveGpsCamera();
@@ -648,6 +662,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
     useEffect(() => {
       sceneApiRef.current?.syncLiveGps(liveGps);
     }, [liveGps]);
+
+    // Sync 3D turn-by-turn navigation route ribbon & destination pin
+    useEffect(() => {
+      sceneApiRef.current?.setNavigationPoints(navigationPoints);
+    }, [navigationPoints]);
 
     // Sync Procedural vs GLB car model toggle without recreating WebGL scene
     useEffect(() => {
@@ -883,6 +902,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const gpsBeacon = createGpsBeaconMesh();
       scene.add(gpsBeacon.group);
+      const navRouteMesh = createNavigationRouteMesh(2.5);
+      scene.add(navRouteMesh.group);
+      let lastNavEmitX = Infinity;
+      let lastNavEmitZ = Infinity;
       let gpsSnappedFirstFix = false;
       let lastGpsTransportMode: 'walk' | 'car' = 'walk';
 
@@ -2422,6 +2445,23 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           lastTickTime = now;
 
           const needsMore = stepMotion(dt);
+          navRouteMesh.stepAnimation(dt);
+          if (
+            navRouteMesh.group.visible &&
+            onPlayerPositionUpdateRef.current &&
+            (walkModeRef.current || driveModeRef.current || liveGpsRef.current.enabled)
+          ) {
+            const useCarPos =
+              driveModeRef.current ||
+              (liveGpsRef.current.enabled && liveGpsRef.current.transportMode === 'car');
+            const px = useCarPos ? driveState.x : charState.x;
+            const pz = useCarPos ? driveState.z : charState.z;
+            if (Math.hypot(px - lastNavEmitX, pz - lastNavEmitZ) >= 1.8) {
+              lastNavEmitX = px;
+              lastNavEmitZ = pz;
+              onPlayerPositionUpdateRef.current({ x: px, z: pz });
+            }
+          }
           const dampingActive = controls.update();
           const nextNear = computeAdaptiveNearPlane(
             camera.position.distanceTo(controls.target),
@@ -3258,6 +3298,20 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           requestRender();
         },
         getWalkerPosition: () => ({ x: charState.x, z: charState.z }),
+        getActivePlayerPosition: () => {
+          const useCar =
+            driveModeRef.current ||
+            (liveGpsRef.current.enabled && liveGpsRef.current.transportMode === 'car');
+          return useCar ? { x: driveState.x, z: driveState.z } : { x: charState.x, z: charState.z };
+        },
+        setNavigationPoints: (pts: readonly RoutePoint2D[] | null) => {
+          if (!pts || pts.length < 2) {
+            navRouteMesh.clear();
+          } else {
+            navRouteMesh.setRoute(pts, (wx, wz) => sampleWalkableGroundY(wx, wz), 0.14);
+          }
+          requestRender();
+        },
         recenterLiveGpsCamera: () => {
           const gps = liveGpsRef.current;
           if (!gps.enabled) return;
@@ -4069,6 +4123,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         ownedPlayerLightMats.forEach((m) => m.dispose());
         playerCarPool.dispose();
         gpsBeacon.dispose();
+        navRouteMesh.dispose();
         carGlbLibrary.dispose();
         built.characterRig.setGlbRig(null, false);
         characterGlbLoader.dispose();

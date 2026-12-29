@@ -2,6 +2,8 @@ import { metersPerDegreeLat, metersPerDegreeLng } from '../scene/editor/geoProje
 import type {
   DrivingSide,
   OsmBuildingRecord,
+  OsmLandmarkPolygonRecord,
+  OsmMetroStationRecord,
   OsmParkPolygonRecord,
   OsmRailwayRecord,
   OsmRoadRecord,
@@ -18,6 +20,7 @@ import {
   type CachedOsmTileRecord,
   type GeoTileCoord,
   type RawOsmBuildingElement,
+  type RawOsmMetroStationElement,
   type RawOsmPolygonElement,
   type RawOsmRailwayElement,
   type RawOsmRoadElement,
@@ -115,7 +118,7 @@ export function buildOverpassTileQuery(tile: Pick<GeoTileCoord, 'south' | 'west'
   const bbox = `${(tile.south - pad).toFixed(6)},${(tile.west - pad).toFixed(6)},${(
     tile.north + pad
   ).toFixed(6)},${(tile.east + pad).toFixed(6)}`;
-  return `[out:json][timeout:18];(way["highway"](${bbox});way["building"](${bbox});way["railway"~"^(rail|light_rail|subway|tram)$"](${bbox});way["waterway"~"^(river|canal|stream|drain)$"](${bbox});way["natural"="water"](${bbox});way["leisure"~"^(park|garden|pitch)$"](${bbox});way["landuse"~"^(grass|recreation_ground|meadow)$"](${bbox});node["place"~"^(suburb|neighbourhood|quarter|village|town|city_block)$"](${bbox}););out geom qt;`;
+  return `[out:json][timeout:18];(way["highway"](${bbox});way["building"](${bbox});way["railway"~"^(rail|light_rail|subway|tram|monorail|station)$"](${bbox});way["public_transport"="station"](${bbox});node["railway"~"^(station|halt)$"](${bbox});node["public_transport"="station"](${bbox});way["waterway"~"^(river|canal|stream|drain)$"](${bbox});way["natural"="water"](${bbox});way["leisure"~"^(park|garden|pitch)$"](${bbox});way["landuse"~"^(grass|recreation_ground|meadow)$"](${bbox});node["place"~"^(suburb|neighbourhood|quarter|village|town|city_block)$"](${bbox}););out geom qt;`;
 }
 
 function normalizeHighwayTag(hw: string): string | null {
@@ -244,14 +247,63 @@ export function parseOverpassResponseToTile(
   const nodeLookup = new Map<number, { lat: number; lon: number }>();
   const placeNames: string[] = [];
   const majorRoadNames: string[] = [];
+  const metroStations: RawOsmMetroStationElement[] = [];
+
+  const inferLineHint = (tags?: Record<string, string>): 'red' | 'green' | undefined => {
+    if (!tags) return undefined;
+    const blob = `${tags.name ?? ''} ${tags['name:en'] ?? ''} ${tags.line ?? ''} ${
+      tags.colour ?? ''
+    }`.toLowerCase();
+    if (blob.includes('green')) return 'green';
+    if (blob.includes('red')) return 'red';
+    return undefined;
+  };
+
+  const computeWayCentroidLatLng = (latLngs: readonly number[]): { lat: number; lng: number } => {
+    let sLat = 0;
+    let sLng = 0;
+    const count = Math.max(1, Math.floor(latLngs.length / 2));
+    for (let i = 0; i < count; i++) {
+      sLat += latLngs[i * 2];
+      sLng += latLngs[i * 2 + 1];
+    }
+    return {
+      lat: Number((sLat / count).toFixed(6)),
+      lng: Number((sLng / count).toFixed(6)),
+    };
+  };
 
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
     if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
       nodeLookup.set(el.id, { lat: el.lat, lon: el.lon });
-      const name = el.tags?.['name:en'] ?? el.tags?.name;
+      const name = (el.tags?.['name:en'] ?? el.tags?.name)?.trim();
       if (name && el.tags?.place) {
-        placeNames.push(name.trim());
+        placeNames.push(name);
+      }
+      const isRailStationNode =
+        el.tags?.railway === 'station' ||
+        el.tags?.railway === 'halt' ||
+        (el.tags?.public_transport === 'station' &&
+          (el.tags?.subway === 'yes' ||
+            el.tags?.train === 'yes' ||
+            el.tags?.light_rail === 'yes' ||
+            el.tags?.monorail === 'yes' ||
+            Boolean(el.tags?.station) ||
+            /metro|station/i.test(name ?? '')));
+      // Exclude underground-only stations (`layer < 0` or `tunnel=yes` or `location=underground`)
+      const isUnderground =
+        el.tags?.location === 'underground' ||
+        el.tags?.tunnel === 'yes' ||
+        (el.tags?.layer !== undefined && Number.parseFloat(el.tags.layer) < 0);
+      if (isRailStationNode && !isUnderground) {
+        metroStations.push({
+          id: `st_n${el.id}`,
+          name: name || 'Dubai Metro Station',
+          lat: Number(el.lat.toFixed(6)),
+          lng: Number(el.lon.toFixed(6)),
+          lineHint: inferLineHint(el.tags),
+        });
       }
     }
   }
@@ -307,6 +359,31 @@ export function parseOverpassResponseToTile(
       continue;
     }
 
+    // Detect station footprint ways (e.g. `railway=station`, `building=train_station`, or named Metro Station building)
+    const isStationBuildingOrArea =
+      tags.railway === 'station' ||
+      tags.building === 'train_station' ||
+      (tags.public_transport === 'station' && tags.bus !== 'yes') ||
+      (Boolean(tags.building) && /metro\s+station/i.test(name ?? ''));
+    if (isStationBuildingOrArea) {
+      const isUnderground =
+        tags.location === 'underground' ||
+        tags.tunnel === 'yes' ||
+        (tags.layer !== undefined && Number.parseFloat(tags.layer) < 0);
+      if (!isUnderground) {
+        const c = computeWayCentroidLatLng(latLngs);
+        metroStations.push({
+          id: `st_w${el.id}`,
+          name: name || 'Dubai Metro Station',
+          lat: c.lat,
+          lng: c.lng,
+          lineHint: inferLineHint(tags),
+        });
+      }
+      // Skip generic flat building extrusion so the bespoke 3D Pearl-Shell Metro Station renders cleanly here!
+      continue;
+    }
+
     if (tags.building && tags.building !== 'no') {
       if (latLngs.length >= 6) {
         const closed = isClosedLatLngRing(latLngs)
@@ -323,11 +400,20 @@ export function parseOverpassResponseToTile(
       continue;
     }
 
-    if (tags.railway) {
+    if (tags.railway && tags.railway !== 'station' && tags.railway !== 'platform') {
+      const isTunnel =
+        tags.tunnel === 'yes' ||
+        tags.tunnel === 'building_passage' ||
+        tags.location === 'underground' ||
+        (tags.layer !== undefined &&
+          Number.parseFloat(tags.layer) < 0 &&
+          tags.bridge === undefined);
       railways.push({
         id,
         name,
+        railwayKind: tags.railway,
         bridge: tags.bridge !== undefined && tags.bridge !== 'no' ? true : undefined,
+        tunnel: isTunnel || undefined,
         latLngs,
       });
       continue;
@@ -379,6 +465,7 @@ export function parseOverpassResponseToTile(
     waterPolygons,
     parks,
     buildings,
+    metroStations,
   };
 
   return {
@@ -433,6 +520,8 @@ export function stitchCachedTilesToDataset(params: {
   const waterPolygons: OsmWaterPolygonRecord[] = [];
   const parks: OsmParkPolygonRecord[] = [];
   const buildings: OsmBuildingRecord[] = [];
+  const rawStations: OsmMetroStationRecord[] = [];
+  const seenStations = new Set<string>();
 
   let maxCoordDist = 650;
   let bestAreaName: string | null = null;
@@ -474,10 +563,19 @@ export function stitchCachedTilesToDataset(params: {
     for (const rw of tile.railways) {
       if (seenRailways.has(rw.id)) continue;
       seenRailways.add(rw.id);
+      const lineHint =
+        rw.name && /green/i.test(rw.name)
+          ? 'green'
+          : rw.name && /red/i.test(rw.name)
+            ? 'red'
+            : undefined;
+      void lineHint;
       railways.push({
         id: rw.id,
         name: rw.name,
+        railwayKind: rw.railwayKind,
         bridge: rw.bridge,
+        tunnel: rw.tunnel,
         pts: projectLatLngArrayToLocalMeters(
           rw.latLngs,
           originLat,
@@ -485,6 +583,20 @@ export function stitchCachedTilesToDataset(params: {
           mPerDegLat,
           mPerDegLng,
         ),
+      });
+    }
+
+    for (const st of tile.metroStations ?? []) {
+      if (seenStations.has(st.id)) continue;
+      seenStations.add(st.id);
+      const x = Math.round((st.lng - originLng) * mPerDegLng * 10) / 10;
+      const z = Math.round(-(st.lat - originLat) * mPerDegLat * 10) / 10;
+      rawStations.push({
+        id: st.id,
+        name: st.name,
+        x,
+        z,
+        lineHint: st.lineHint,
       });
     }
 
@@ -557,6 +669,40 @@ export function stitchCachedTilesToDataset(params: {
     }
   }
 
+  // Deduplicate colocated station nodes & station building polygons within 85m of each other
+  const metroStations: OsmMetroStationRecord[] = [];
+  for (const st of rawStations) {
+    const existing = metroStations.find((m) => Math.hypot(m.x - st.x, m.z - st.z) < 85);
+    if (!existing) {
+      metroStations.push(st);
+    } else if (existing.name === 'Dubai Metro Station' && st.name !== 'Dubai Metro Station') {
+      existing.name = st.name;
+    }
+  }
+
+  // Filter out generic OSM box buildings that overlap a detected 3D Metro Station footprint (<24m)
+  const filteredBuildings =
+    metroStations.length === 0
+      ? buildings
+      : buildings.filter((b) => {
+          if (b.pts.length < 2) return false;
+          const bx = b.pts[0];
+          const bz = b.pts[1];
+          return !metroStations.some((st) => Math.hypot(st.x - bx, st.z - bz) < 24);
+        });
+
+  // Expose Metro Stations as clickable landmarks for 3D raycast selection & "Navigate Here"
+  const landmarks: OsmLandmarkPolygonRecord[] = metroStations.map((st) => {
+    const r = 18;
+    return {
+      id: st.id,
+      name: st.name,
+      cx: st.x,
+      cz: st.z,
+      pts: [st.x - r, st.z - r, st.x + r, st.z - r, st.x + r, st.z + r, st.x - r, st.z + r],
+    };
+  });
+
   const areaTitle = bestAreaName ? `Live · ${bestAreaName}` : 'Live GPS Area';
 
   return {
@@ -570,9 +716,11 @@ export function stitchCachedTilesToDataset(params: {
       railways,
       waterways,
       waterPolygons,
-      landmarks: [],
-      buildings,
+      landmarks,
+      buildings: filteredBuildings,
       parks,
+      metroStations,
+      useDubaiMetro: true,
     },
   };
 }

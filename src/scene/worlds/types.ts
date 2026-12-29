@@ -106,8 +106,18 @@ export interface OsmRoadRecord {
 export interface OsmRailwayRecord {
   id: string;
   name?: string;
+  railwayKind?: string;
   bridge?: boolean;
+  tunnel?: boolean;
   pts: number[];
+}
+
+export interface OsmMetroStationRecord {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  lineHint?: 'red' | 'green';
 }
 
 export interface OsmWaterwayRecord {
@@ -159,6 +169,9 @@ export interface OsmWorldDataset {
   landmarks: readonly OsmLandmarkPolygonRecord[];
   buildings?: readonly OsmBuildingRecord[];
   parks?: readonly OsmParkPolygonRecord[];
+  metroStations?: readonly OsmMetroStationRecord[];
+  /** When true, substitutes flat ground-level `railways` with elevated 3D Dubai Metro viaducts & stations. */
+  useDubaiMetro?: boolean;
 }
 
 export type KeralaRoadClass =

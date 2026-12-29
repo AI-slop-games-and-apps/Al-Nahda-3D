@@ -288,18 +288,29 @@ export function buildOsmTerrainBuffers(
     );
   }
 
-  for (const rail of dataset.railways as readonly OsmRailwayRecord[]) {
-    const pts = resamplePolylineToTerrain(
-      rail.pts,
-      terrain,
-      verticalScale,
-      0.52,
-      12,
-      rail.bridge ? 2.5 : 0,
-    );
-    if (pts.length < 2) continue;
-    railAcc.appendRoadRibbon(pts, 2.3, 4.5, terrain, verticalScale, 0.52, rail.bridge ? 2.5 : 0);
-    embankmentAcc.appendEmbankmentSkirts(pts, 2.3, 4.2, 2.8, terrain, verticalScale, 0.52, rail.bridge ? 2.5 : 0);
+  if (!dataset.useDubaiMetro) {
+    for (const rail of dataset.railways as readonly OsmRailwayRecord[]) {
+      const pts = resamplePolylineToTerrain(
+        rail.pts,
+        terrain,
+        verticalScale,
+        0.52,
+        12,
+        rail.bridge ? 2.5 : 0,
+      );
+      if (pts.length < 2) continue;
+      railAcc.appendRoadRibbon(pts, 2.3, 4.5, terrain, verticalScale, 0.52, rail.bridge ? 2.5 : 0);
+      embankmentAcc.appendEmbankmentSkirts(
+        pts,
+        2.3,
+        4.2,
+        2.8,
+        terrain,
+        verticalScale,
+        0.52,
+        rail.bridge ? 2.5 : 0,
+      );
+    }
   }
 
   for (const stream of dataset.waterways as readonly OsmWaterwayRecord[]) {

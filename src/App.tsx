@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Package, Pencil, Settings, X } from 'lucide-react';
+import { Download, Navigation, Package, Pencil, Settings, X } from 'lucide-react';
 import {
   DEFAULT_LANDING_PRESET_ID,
   DEFAULT_LANDING_STREET_ID,
@@ -22,8 +22,10 @@ import { EditorViewportToolbar } from './components/EditorViewportToolbar';
 import { LocationSwitcher } from './components/LocationSwitcher';
 import {
   TerrainWorldViewport,
+  type PickedTerrainBuildingResult,
   type TerrainWorldViewportHandle,
 } from './components/TerrainWorldViewport';
+import { NavigationHudBanner } from './components/NavigationHudBanner';
 import { TerrainControlDock } from './components/TerrainControlDock';
 import { TouchControlPad } from './components/TouchControlPad';
 import type { TouchKeyCode } from './components/touchControlState';
@@ -104,6 +106,17 @@ import {
 } from './geo/liveGpsMath';
 import { GeoTileCache, type GeoCacheStats } from './geo/osmTileCache';
 import { LiveOsmRoamingManager } from './geo/liveOsmRoamingManager';
+import { getWorldGeoOrigin } from './geo/liveGpsMath';
+import {
+  evaluateRouteProgress,
+  fetchOsrmApiRoute,
+  routeOnAlNahdaTrafficGraph,
+  routeOnOsmWorldDataset,
+  type NavigationRoute,
+  type NavigationTravelMode,
+  type RouteProgressSnapshot,
+} from './geo/osmNavigationRouter';
+import { buildTrafficRoadGraph, type TrafficRoadGraph } from './scene/traffic/TrafficRoadGraph';
 
 type ActivePanel = 'none' | 'godot';
 
@@ -166,6 +179,16 @@ export default function App() {
   const [terrainVerticalScale, setTerrainVerticalScale] = useState<number>(1.5);
   const [showRadiusRing, setShowRadiusRing] = useState<boolean>(true);
   const [selectedTerrainRoad, setSelectedTerrainRoad] = useState<RoadPickResult | null>(null);
+  const [selectedTerrainBuilding, setSelectedTerrainBuilding] =
+    useState<PickedTerrainBuildingResult | null>(null);
+  const [activeNavTarget, setActiveNavTarget] = useState<{
+    id: string;
+    name: string;
+    x: number;
+    z: number;
+  } | null>(null);
+  const [activeNavRoute, setActiveNavRoute] = useState<NavigationRoute | null>(null);
+  const [activeNavProgress, setActiveNavProgress] = useState<RouteProgressSnapshot | null>(null);
 
   const [loadedTerrainModules, setLoadedTerrainModules] = useState<
     Partial<Record<WorldId, BaseTerrainWorldModule>>
@@ -297,6 +320,137 @@ export default function App() {
   );
   const relativeAnchorRef = useRef<RelativeSpawnAnchor | null>(null);
   const lastCompassUiEmitRef = useRef<{ deg: number; atMs: number }>({ deg: -999, atMs: 0 });
+  const navTrafficGraphCacheRef = useRef<{ state: SceneEditorState; graph: TrafficRoadGraph } | null>(
+    null,
+  );
+  const navRequestSeqRef = useRef(0);
+  const lastAutoRerouteAtRef = useRef(0);
+
+  const cancelNavigation = useCallback(() => {
+    navRequestSeqRef.current += 1;
+    setActiveNavTarget(null);
+    setActiveNavRoute(null);
+    setActiveNavProgress(null);
+  }, []);
+
+  const computeAndApplyNavigation = useCallback(
+    (
+      target: { id: string; name: string; x: number; z: number },
+      mode: NavigationTravelMode,
+      explicitStart?: { x: number; z: number },
+    ) => {
+      const reqSeq = ++navRequestSeqRef.current;
+      const worldDesc = WorldRegistry.getWorld(activeWorldIdRef.current);
+      const startPos =
+        explicitStart ??
+        (worldDesc.engineKind === 'urban_street_builder'
+          ? (viewportRef.current?.getActivePlayerPosition() ??
+            StreetRegistry.getWalkerSpawn(activeStreetRef.current))
+          : (terrainViewportRef.current?.getActivePlayerPosition() ?? { x: 0, z: 0 }));
+
+      let localRoute: NavigationRoute | null = null;
+      if (worldDesc.engineKind === 'urban_street_builder') {
+        const curState = editorStateRef.current;
+        if (!navTrafficGraphCacheRef.current || navTrafficGraphCacheRef.current.state !== curState) {
+          navTrafficGraphCacheRef.current = {
+            state: curState,
+            graph: buildTrafficRoadGraph(curState),
+          };
+        }
+        localRoute = routeOnAlNahdaTrafficGraph({
+          trafficGraph: navTrafficGraphCacheRef.current.graph,
+          start: startPos,
+          destination: { x: target.x, z: target.z },
+          destinationId: target.id,
+          destinationName: target.name,
+          mode,
+        });
+      } else {
+        const terrainMod =
+          loadedTerrainModules[activeWorldIdRef.current] ??
+          WorldRegistry.getTerrainWorldModule(activeWorldIdRef.current);
+        if (terrainMod) {
+          localRoute = routeOnOsmWorldDataset({
+            dataset: terrainMod.osmData,
+            start: startPos,
+            destination: { x: target.x, z: target.z },
+            destinationId: target.id,
+            destinationName: target.name,
+            mode,
+          });
+        }
+      }
+
+      if (localRoute) {
+        setActiveNavTarget(target);
+        setActiveNavRoute(localRoute);
+        setActiveNavProgress(evaluateRouteProgress(localRoute, startPos));
+      }
+
+      // Query official OpenStreetMap OSRM API for real-world OSM terrain worlds (or as fallback if local graph had no path)
+      if (worldDesc.engineKind === 'osm_terrain' || !localRoute) {
+        const geoOrigin = getWorldGeoOrigin(worldDesc, editorStateRef.current.geoOrigin);
+        void fetchOsrmApiRoute({
+          start: startPos,
+          destination: { x: target.x, z: target.z },
+          destinationId: target.id,
+          destinationName: target.name,
+          mode,
+          geoOrigin,
+        }).then((osrmRoute) => {
+          if (!osrmRoute || navRequestSeqRef.current !== reqSeq) return;
+          const endPt = osrmRoute.points[osrmRoute.points.length - 1];
+          // Only adopt OSRM route if its snapped endpoint lands reasonably close (<110m) to the target building
+          if (localRoute && Math.hypot(endPt.x - target.x, endPt.z - target.z) > 110) {
+            return;
+          }
+          setActiveNavTarget(target);
+          setActiveNavRoute(osrmRoute);
+          setActiveNavProgress(evaluateRouteProgress(osrmRoute, startPos));
+        });
+      }
+    },
+    [loadedTerrainModules],
+  );
+
+  const handleStartNavigation = useCallback(
+    (target: { id: string; name: string; x: number; z: number }) => {
+      const preferredMode: NavigationTravelMode = liveGps.enabled
+        ? liveGps.transportMode
+        : driveMode
+          ? 'car'
+          : activeWorld.engineKind === 'osm_terrain'
+            ? 'car'
+            : 'walk';
+      setSelectedAssetId(null);
+      setSelectedTerrainRoad(null);
+      setSelectedTerrainBuilding(null);
+      computeAndApplyNavigation(target, preferredMode);
+    },
+    [activeWorld.engineKind, computeAndApplyNavigation, driveMode, liveGps.enabled, liveGps.transportMode],
+  );
+
+  const handlePlayerNavigationMove = useCallback(
+    (pos: { x: number; z: number }) => {
+      if (!activeNavRoute || !activeNavTarget) return;
+      const prog = evaluateRouteProgress(activeNavRoute, pos);
+      setActiveNavProgress(prog);
+      const now = performance.now();
+      if (prog.shouldReroute && now - lastAutoRerouteAtRef.current > 3200) {
+        lastAutoRerouteAtRef.current = now;
+        computeAndApplyNavigation(activeNavTarget, activeNavRoute.mode, pos);
+      }
+    },
+    [activeNavRoute, activeNavTarget, computeAndApplyNavigation],
+  );
+
+  // Automatically re-compute route mode if Live GPS switches between Walk and Car
+  useEffect(() => {
+    if (!liveGps.enabled || !activeNavTarget || !activeNavRoute) return;
+    if (liveGps.transportMode !== activeNavRoute.mode) {
+      computeAndApplyNavigation(activeNavTarget, liveGps.transportMode);
+    }
+  }, [activeNavRoute, activeNavTarget, computeAndApplyNavigation, liveGps.enabled, liveGps.transportMode]);
 
   const stopLiveGps = useCallback(() => {
     gpsServiceRef.current?.stop();
@@ -499,8 +653,10 @@ export default function App() {
   }, [stopLiveGps]);
 
   const handleSelectWorld = useCallback((worldId: WorldId) => {
+    cancelNavigation();
     setActiveWorldId(worldId);
     setSelectedTerrainRoad(null);
+    setSelectedTerrainBuilding(null);
     setWalkMode(false);
     setDriveMode(false);
     relativeAnchorRef.current = null;
@@ -1733,6 +1889,8 @@ export default function App() {
             driveMode={driveMode}
             liveGps={liveGps}
             onReleaseCompassLock={handleReleaseCompassLock}
+            navigationPoints={activeNavProgress?.remainingPoints ?? activeNavRoute?.points ?? null}
+            onPlayerPositionUpdate={handlePlayerNavigationMove}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
             onVehicleGlbStatusChange={setVehicleGlbStatus}
@@ -1775,6 +1933,8 @@ export default function App() {
             driveMode={driveMode}
             liveGps={liveGps}
             onReleaseCompassLock={handleReleaseCompassLock}
+            navigationPoints={activeNavProgress?.remainingPoints ?? activeNavRoute?.points ?? null}
+            onPlayerPositionUpdate={handlePlayerNavigationMove}
             trafficEnabled={trafficEnabled}
             vehicleModelMode={vehicleModelMode}
             graphicsQuality={graphicsQuality}
@@ -1783,6 +1943,7 @@ export default function App() {
             onFpsUpdate={setFpsStats}
             onVehicleGlbStatusChange={setVehicleGlbStatus}
             onSelectRoad={setSelectedTerrainRoad}
+            onSelectBuilding={setSelectedTerrainBuilding}
           />
         ) : (
           <div
@@ -1826,6 +1987,75 @@ export default function App() {
           onDeleteRoadNode={handleDeleteRoadNode}
           onClearRoadCustomPath={handleClearRoadCustomPath}
         />
+      )}
+
+      {/* Active Turn-by-Turn 3D Navigation HUD Banner */}
+      {activeNavRoute && activeNavProgress && !editMode && (
+        <NavigationHudBanner
+          route={activeNavRoute}
+          progress={activeNavProgress}
+          canSwitchWalkMode={activeWorld.engineKind === 'urban_street_builder'}
+          isLiveGpsActive={liveGps.enabled}
+          onChangeMode={(nextMode) => {
+            if (activeNavTarget) {
+              computeAndApplyNavigation(activeNavTarget, nextMode);
+            }
+          }}
+          onStartFollowMode={(nextMode) => {
+            if (nextMode === 'walk' && activeWorld.engineKind === 'urban_street_builder') {
+              if (!walkMode) handleToggleWalkMode();
+            } else if (nextMode === 'car') {
+              if (!driveMode) handleToggleDriveMode();
+            }
+          }}
+          onCancel={cancelNavigation}
+        />
+      )}
+
+      {/* Selected Extruded 3D Building / Landmark Popup (Ettumanoor & Live OSM Worlds) */}
+      {activeWorld.engineKind === 'osm_terrain' && selectedTerrainBuilding && (
+        <div
+          className="fixed top-[calc(var(--app-header-height)+16px)] left-5 z-20 max-w-sm bg-slate-950/92 border border-white/15 rounded-xl px-4 py-3 shadow-2xl"
+          data-testid="terrain-building-inspector"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">{selectedTerrainBuilding.name}</h2>
+              <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
+                {selectedTerrainBuilding.kindLabel}
+                {selectedTerrainBuilding.heightMeters
+                  ? ` · ~${Math.round(selectedTerrainBuilding.heightMeters)}m tall`
+                  : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedTerrainBuilding(null)}
+              aria-label="Clear selected building info"
+              className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="navigate-to-terrain-building-btn"
+              onClick={() =>
+                handleStartNavigation({
+                  id: selectedTerrainBuilding.id,
+                  name: selectedTerrainBuilding.name,
+                  x: selectedTerrainBuilding.entranceX,
+                  z: selectedTerrainBuilding.entranceZ,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Navigate Here</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Selected Road Inspection Chip (Ettumanoor & OSM Terrain Worlds) */}
@@ -1873,10 +2103,28 @@ export default function App() {
               </div>
             </div>
           </div>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="navigate-to-terrain-road-btn"
+              onClick={() =>
+                handleStartNavigation({
+                  id: selectedTerrainRoad.road.id,
+                  name: selectedTerrainRoad.road.name || selectedTerrainRoad.spec.classLabel,
+                  x: selectedTerrainRoad.worldX,
+                  z: selectedTerrainRoad.worldZ,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Navigate Here</span>
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Selected Building / Prop Quick Export Chip (only shown in Al Nahda View Mode) */}
+      {/* Selected Building / Prop Quick Export & Navigate Chip (only shown in Al Nahda View Mode) */}
       {activeWorld.engineKind === 'urban_street_builder' &&
         selectedAsset &&
         activePanel === 'none' &&
@@ -1900,7 +2148,31 @@ export default function App() {
               </button>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed mt-1.5">{selectedAsset.summary}</p>
-            <div className="mt-2.5 flex items-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="navigate-to-asset-btn"
+                onClick={() => {
+                  // Offset destination pin slightly toward street-facing focusCamera entrance
+                  const vx = selectedAsset.focusCamera.x - selectedAsset.position.x;
+                  const vz = selectedAsset.focusCamera.z - selectedAsset.position.z;
+                  const vLen = Math.hypot(vx, vz) || 1;
+                  const frontPull = Math.min(
+                    vLen * 0.75,
+                    Math.max(selectedAsset.bounds.x, selectedAsset.bounds.z) * 0.52 + 2.5,
+                  );
+                  handleStartNavigation({
+                    id: selectedAsset.id,
+                    name: selectedAsset.name,
+                    x: selectedAsset.position.x + (vx / vLen) * frontPull,
+                    z: selectedAsset.position.z + (vz / vLen) * frontPull,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                <span>Navigate Here</span>
+              </button>
               <button
                 type="button"
                 onClick={() => handleExportAssetGlb(selectedAsset.id)}
