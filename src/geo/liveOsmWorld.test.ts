@@ -466,4 +466,32 @@ describe('Live OSM unmodeled GPS world, tile cache, prefetching, and dormant DEM
     }
     assert.ok(maxGoldY >= 18.5 && maxGoldY <= 21.0, `Expected Pearl-Shell dome apex ~19.4m, got ${maxGoldY}m`);
   });
+
+  it('extends pre-made Al Nahda 2 map through Stadium & Al Nahda Metro Stations with OSM roads, Green Line viaduct, and GPS coverage', async () => {
+    const {
+      AL_NAHDA_METRO_CORRIDOR_ROADS,
+      AL_NAHDA_METRO_GREEN_LINE_DATASET,
+      AL_NAHDA_METRO_STATIONS,
+    } = await import('../scene/streets/shared/AlNahdaMetroCorridorData');
+    const { OSM_AL_NAHDA_WORLD_ROADS } = await import('../scene/streets/shared/OsmAlNahdaRoadSpec');
+
+    assert.ok(AL_NAHDA_METRO_CORRIDOR_ROADS.length >= 200, 'Expected >=200 OSM corridor road polylines');
+    assert.ok(OSM_AL_NAHDA_WORLD_ROADS.length >= 580, 'Expected Al Nahda world roads to include metro extension');
+    assert.equal(AL_NAHDA_METRO_STATIONS.length, 2);
+
+    // Live GPS at both Stadium Metro Station and Al Nahda Metro Station resolves to pre-made Al Nahda 3D
+    const alNahdaWorld = WorldRegistry.getWorld('al_nahda');
+    assert.equal(isGpsInsideModeledWorld(25.27791, 55.361466, alNahdaWorld), true);
+    assert.equal(isGpsInsideModeledWorld(25.273208, 55.369476, alNahdaWorld), true);
+
+    // Builds both Pearl-Shell stations + elevated Green Line viaduct cleanly
+    const flatTerrain = new TerrainField(
+      createFlatElevationGrid({ originLat: 25.295874, originLon: 55.378218, halfSpanMeters: 3500 }),
+    );
+    const metro = buildDubaiMetroBuffers(AL_NAHDA_METRO_GREEN_LINE_DATASET, flatTerrain, 1.0);
+    assert.equal(metro.stationCount, 2);
+    assert.equal(metro.viaductSegmentCount, 3);
+    assert.ok(metro.pierCount >= 40, `Expected >=40 shared viaduct piers along 1.8 km corridor, got ${metro.pierCount}`);
+    assert.ok(metro.metallicGoldShell.triangleCount > 600);
+  });
 });

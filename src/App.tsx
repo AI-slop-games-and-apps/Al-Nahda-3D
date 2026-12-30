@@ -269,6 +269,7 @@ export default function App() {
   const [characterModelMode, setCharacterModelMode] = useState<CharacterModelMode>('procedural');
   const [characterGlbStatus, setCharacterGlbStatus] = useState<CharacterGlbStatus | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [developerMode, setDeveloperMode] = useState(false);
   const [showFps, setShowFps] = useState<boolean>(loadInitialShowFps);
   const [antialias, setAntialias] = useState<boolean>(loadInitialAntialias);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQualityPreset>(loadInitialGraphicsQuality);
@@ -637,6 +638,14 @@ export default function App() {
     },
     [],
   );
+
+  const handleToggleDeveloperMode = useCallback((next: boolean) => {
+    setDeveloperMode(next);
+    if (!next) {
+      setEditMode(false);
+      setActivePanel((p) => (p === 'godot' ? 'none' : p));
+    }
+  }, []);
 
   const handleToggleEditMode = useCallback(() => {
     setEditMode((prev) => {
@@ -1748,20 +1757,22 @@ export default function App() {
             >
               3D Street
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditMode(false);
-                setActivePanel((p) => (p === 'godot' ? 'none' : 'godot'));
-              }}
-              className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
-                activePanel === 'godot'
-                  ? 'text-white border-amber-400'
-                  : 'text-slate-400 border-transparent hover:text-white'
-              }`}
-            >
-              Godot Assets
-            </button>
+            {developerMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditMode(false);
+                  setActivePanel((p) => (p === 'godot' ? 'none' : 'godot'));
+                }}
+                className={`cursor-pointer transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
+                  activePanel === 'godot'
+                    ? 'text-white border-amber-400'
+                    : 'text-slate-400 border-transparent hover:text-white'
+                }`}
+              >
+                Godot Assets
+              </button>
+            )}
           </nav>
         ) : (
           <div className="hidden xl:flex items-center gap-2 text-xs text-slate-300 font-mono tabular-nums whitespace-nowrap">
@@ -1774,7 +1785,7 @@ export default function App() {
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {activeWorld.capabilities.hasEditor && (
+          {developerMode && activeWorld.capabilities.hasEditor && (
             <button
               type="button"
               aria-pressed={editMode}
@@ -1789,7 +1800,7 @@ export default function App() {
               <span>{editMode ? 'Done' : 'Edit'}</span>
             </button>
           )}
-          {activeWorld.capabilities.hasGodotExport && (
+          {developerMode && activeWorld.capabilities.hasGodotExport && (
             <button
               type="button"
               disabled={exportBusy}
@@ -1852,6 +1863,7 @@ export default function App() {
       <SettingsPopover
         open={settingsOpen}
         isUrbanWorld={activeWorld.engineKind === 'urban_street_builder'}
+        developerMode={developerMode}
         showFps={showFps}
         antialias={antialias}
         graphicsQuality={graphicsQuality}
@@ -1862,6 +1874,7 @@ export default function App() {
         geoCacheStats={geoCacheStats}
         onClearGeoCache={handleClearGeoCache}
         onClose={() => setSettingsOpen(false)}
+        onToggleDeveloperMode={handleToggleDeveloperMode}
         onToggleShowFps={setShowFps}
         onToggleAntialias={setAntialias}
         onChangeGraphicsQuality={setGraphicsQuality}

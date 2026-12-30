@@ -506,12 +506,12 @@ export function _buildLegacyHandDrawnRoadNetwork(
     };
   };
 
-  // Extended desert/urban ground horizon plane covering the full true 1:1 Al Nahda 2 district (Emirates Stars / NMC -> Sharjah, D97 -> 204th Rd)
-  const groundGeo = new THREE.PlaneGeometry(4600, 4200, 32, 32);
+  // Extended desert/urban ground horizon plane covering Al Nahda 2 through Stadium & Al Nahda Metro Stations
+  const groundGeo = new THREE.PlaneGeometry(6000, 4600, 32, 32);
   ownedGeometries.push(groundGeo);
   const ground = new THREE.Mesh(groundGeo, mats.desertGround);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(-180, SURFACE_ELEVATION.SAND_Y, 200);
+  ground.position.set(-950, SURFACE_ELEVATION.SAND_Y, 160);
   ground.receiveShadow = true;
   ground.renderOrder = SURFACE_Y_INDEX.SAND;
   group.add(ground);

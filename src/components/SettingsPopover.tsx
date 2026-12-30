@@ -8,6 +8,7 @@ import { formatCacheBytes, type GeoCacheStats } from '../geo/osmTileCache';
 interface SettingsPopoverProps {
   open: boolean;
   isUrbanWorld: boolean;
+  developerMode: boolean;
   showFps: boolean;
   antialias: boolean;
   graphicsQuality: GraphicsQualityPreset;
@@ -18,6 +19,7 @@ interface SettingsPopoverProps {
   geoCacheStats?: GeoCacheStats;
   onClearGeoCache?: () => Promise<void> | void;
   onClose: () => void;
+  onToggleDeveloperMode: (next: boolean) => void;
   onToggleShowFps: (next: boolean) => void;
   onToggleAntialias: (next: boolean) => void;
   onChangeGraphicsQuality: (quality: GraphicsQualityPreset) => void;
@@ -154,6 +156,7 @@ function ThreeStepModeSlider<T extends string>({
 export function SettingsPopover({
   open,
   isUrbanWorld,
+  developerMode,
   showFps,
   antialias,
   graphicsQuality,
@@ -164,6 +167,7 @@ export function SettingsPopover({
   geoCacheStats,
   onClearGeoCache,
   onClose,
+  onToggleDeveloperMode,
   onToggleShowFps,
   onToggleAntialias,
   onChangeGraphicsQuality,
@@ -314,6 +318,13 @@ export function SettingsPopover({
           description="Display live frame rate and draw calls"
           checked={showFps}
           onChange={onToggleShowFps}
+        />
+        <ToggleRow
+          id="setting-developer-mode"
+          label="Developer Mode"
+          description="Show Edit Mode & Godot 4 exporter in top bar"
+          checked={developerMode}
+          onChange={onToggleDeveloperMode}
         />
       </div>
 

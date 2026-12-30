@@ -24,6 +24,12 @@ import {
 } from '../../editor/editorTypes';
 import { computePolylineEdgeLines } from '../../editor/osmRoadReference';
 import { mergeStaticMeshesByMaterial } from '../../core/MeshOptimizer';
+import { AL_NAHDA_METRO_GREEN_LINE_DATASET } from './AlNahdaMetroCorridorData';
+import { TerrainField } from '../../worlds/terrain/TerrainField';
+import { mountDubaiMetroSystem } from '../../worlds/liveOsm/DubaiMetroBuilder';
+import { buildLuluStadiumComplex } from './LuluStadiumComplexBuilder';
+import { buildBinShabibMall } from './BinShabibMallBuilder';
+import { buildSaharaCentre } from './SaharaCentreBuilder';
 import { SURFACE_ELEVATION, SURFACE_Y_INDEX } from './SurfaceLayering';
 import { buildEditableRoundabout } from './RoundaboutBuilder';
 import { buildAlNahdaPondPark } from './NeighborhoodRoadGridBuilder';
@@ -608,12 +614,12 @@ export function buildOsmAlNahdaRoadNetwork(
 
   const ownedGeometries: THREE.BufferGeometry[] = [];
 
-  // 1. Vast Dubai desert sand horizon plane (covers Al Nahda 1 & 2 from Ministry of Sports to Al Qusais)
-  const sandGeo = new THREE.PlaneGeometry(4600, 4000);
+  // 1. Vast Dubai desert sand horizon plane (covers Al Nahda 1 & 2 through Stadium & Al Nahda Metro Stations)
+  const sandGeo = new THREE.PlaneGeometry(6000, 4600);
   sandGeo.rotateX(-Math.PI / 2);
   ownedGeometries.push(sandGeo);
   const sandMesh = new THREE.Mesh(sandGeo, mats.desertGround);
-  sandMesh.position.set(-420, SURFACE_ELEVATION.SAND_Y, 120);
+  sandMesh.position.set(-950, SURFACE_ELEVATION.SAND_Y, 160);
   sandMesh.receiveShadow = true;
   sandMesh.name = 'desert_horizon_ground';
   group.add(sandMesh);
@@ -1980,6 +1986,45 @@ export function buildOsmAlNahdaRoadNetwork(
   }
   survivingOwned.push(...mergedOwned);
   group.userData.ownedGeometries = survivingOwned;
+
+  // 7. Mount elevated Dubai Metro Green Line viaduct + Stadium & Al Nahda Metro Stations
+  //    (kept outside mergeStaticMeshesByMaterial so its 4 batched PBR vertex-color meshes retain night lighting & disposal)
+  const flatMetroTerrain = new TerrainField({
+    originLat: 25.295874,
+    originLon: 55.378218,
+    halfSpanMeters: 3500,
+    gridSize: 3,
+    minElevationMeters: 0,
+    maxElevationMeters: 0,
+    originElevationMeters: 0,
+    heightsDecimeters: new Int16Array(9),
+  });
+  const metroHandle = mountDubaiMetroSystem(
+    group,
+    AL_NAHDA_METRO_GREEN_LINE_DATASET,
+    flatMetroTerrain,
+    1.0,
+  );
+  const luluHandle = buildLuluStadiumComplex(ctx);
+  group.add(luluHandle.group);
+  const binShabibHandle = buildBinShabibMall(ctx);
+  group.add(binShabibHandle.group);
+  const saharaHandle = buildSaharaCentre(ctx);
+  group.add(saharaHandle.group);
+
+  group.userData.applyNightMode = (isNight: boolean) => {
+    const preset = isNight ? 'night' : 'noon';
+    metroHandle.applyLighting?.(preset);
+    luluHandle.applyLighting(preset);
+    binShabibHandle.applyLighting(preset);
+    saharaHandle.applyLighting(preset);
+  };
+  group.userData.disposeExtra = () => {
+    metroHandle.dispose();
+    luluHandle.dispose();
+    binShabibHandle.dispose();
+    saharaHandle.dispose();
+  };
 
   return group;
 }

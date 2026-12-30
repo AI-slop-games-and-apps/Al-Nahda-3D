@@ -64,12 +64,12 @@ export const GPS_MAX_ACCEPTED_ACCURACY_METERS = 45;
 /** Extra buffer around a world's nominal radius when projecting an active georeferenced world. */
 export const GEOREF_RADIUS_MARGIN_METERS = 1500;
 
-/** Exact modeled XZ bounding box (meters) of the hand-crafted Al Nahda 2, Dubai 3D district. */
+/** Exact modeled XZ bounding box (meters) of the Al Nahda 2, Dubai 3D district + Stadium/Al Nahda Metro & Bin Shabib Mall corridor. */
 export const AL_NAHDA_MODELED_BOUNDS = {
-  minX: -650,
+  minX: -2900,
   maxX: 1200,
-  minZ: -600,
-  maxZ: 950,
+  minZ: -850,
+  maxZ: 1350,
 } as const;
 
 export function normalizeAngleRad(angle: number): number {

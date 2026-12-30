@@ -902,7 +902,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const gpsBeacon = createGpsBeaconMesh();
       scene.add(gpsBeacon.group);
-      const navRouteMesh = createNavigationRouteMesh(2.5);
+      const navRouteMesh = createNavigationRouteMesh(3.0);
       scene.add(navRouteMesh.group);
       let lastNavEmitX = Infinity;
       let lastNavEmitZ = Infinity;
@@ -2445,7 +2445,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           lastTickTime = now;
 
           const needsMore = stepMotion(dt);
-          navRouteMesh.stepAnimation(dt);
+          const navAnimating = navRouteMesh.stepAnimation(dt);
+          if (navAnimating && !isSoftwareGl) {
+            renderDirty = true;
+          }
           if (
             navRouteMesh.group.visible &&
             onPlayerPositionUpdateRef.current &&
@@ -3308,7 +3311,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           if (!pts || pts.length < 2) {
             navRouteMesh.clear();
           } else {
-            navRouteMesh.setRoute(pts, (wx, wz) => sampleWalkableGroundY(wx, wz), 0.14);
+            navRouteMesh.setRoute(pts, (wx, wz) => sampleWalkableGroundY(wx, wz), 0.34);
           }
           requestRender();
         },

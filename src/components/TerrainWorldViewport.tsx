@@ -481,7 +481,7 @@ export const TerrainWorldViewport = forwardRef<
     scene.add(walkerRig.root);
     const gpsBeacon = createGpsBeaconMesh();
     scene.add(gpsBeacon.group);
-    const navRouteMesh = createNavigationRouteMesh(2.8);
+    const navRouteMesh = createNavigationRouteMesh(3.2);
     scene.add(navRouteMesh.group);
     let lastNavEmitX = Infinity;
     let lastNavEmitZ = Infinity;
@@ -942,7 +942,10 @@ export const TerrainWorldViewport = forwardRef<
           renderDirty = true;
         }
 
-        navRouteMesh.stepAnimation(dt);
+        const navAnimating = navRouteMesh.stepAnimation(dt);
+        if (navAnimating && !isSoftwareGl) {
+          renderDirty = true;
+        }
         if (
           navRouteMesh.group.visible &&
           onPlayerPositionUpdateRef.current &&
@@ -1314,7 +1317,7 @@ export const TerrainWorldViewport = forwardRef<
         if (!pts || pts.length < 2) {
           navRouteMesh.clear();
         } else {
-          navRouteMesh.setRoute(pts, (wx, wz) => sampleRoadY(wx, wz), 0.16);
+          navRouteMesh.setRoute(pts, (wx, wz) => sampleRoadY(wx, wz), 0.42);
         }
         requestRender();
       },

@@ -15,6 +15,7 @@ import {
   OSM_AL_NAHDA_POLYLINES,
   OSM_ROUNDABOUT_ANCHORS,
 } from '../../editor/osmRoadReference';
+import { AL_NAHDA_METRO_CORRIDOR_ROADS } from './AlNahdaMetroCorridorData';
 import { getOsmRoadRtaSpec } from './OsmRoadRtaMeta';
 import { SURFACE_ELEVATION } from './SurfaceLayering';
 import {
@@ -203,6 +204,55 @@ export function buildOsmAlNahdaWorldRoads(
         maxX: maxX + halfWidth,
         minZ: minZ - halfWidth,
         maxZ: maxZ + halfWidth,
+      },
+    });
+  }
+
+  // Append real 1:1 OSM roads extending Al Nahda 2 southwest to Stadium & Al Nahda Metro Stations
+  for (const ext of AL_NAHDA_METRO_CORRIDOR_ROADS) {
+    if (ext.pts.length < 4) continue;
+    const pts: OsmPoint2D[] = [];
+    for (let i = 0; i + 1 < ext.pts.length; i += 2) {
+      pts.push({ x: ext.pts[i], z: ext.pts[i + 1] });
+    }
+    if (pts.length < 2) continue;
+
+    let totalLen = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+      if (i > 0) {
+        totalLen += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+      }
+    }
+    if (totalLen < 0.5) continue;
+
+    const partIdx = seenWayIds.get(ext.wayId) ?? 0;
+    seenWayIds.set(ext.wayId, partIdx + 1);
+    const id = partIdx === 0 ? `osm_${ext.wayId}` : `osm_${ext.wayId}_${partIdx}`;
+
+    roads.push({
+      id,
+      wayId: ext.wayId,
+      tier: ext.tier,
+      halfWidth: ext.halfWidth,
+      lanes: ext.lanes,
+      oneway: ext.oneway,
+      elevationY: ELEVATION_BY_TIER[ext.tier],
+      points: pts,
+      length: totalLen,
+      bounds: {
+        minX: minX - ext.halfWidth,
+        maxX: maxX + ext.halfWidth,
+        minZ: minZ - ext.halfWidth,
+        maxZ: maxZ + ext.halfWidth,
       },
     });
   }

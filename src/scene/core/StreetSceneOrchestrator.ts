@@ -301,6 +301,7 @@ export function createProgressiveAlNahdaStreetScene(
   const rebuildRoadNetwork = (overrides: RoadNetworkOverrides) => {
     const prevRoad = assetObjects.get('street_road_network');
     if (prevRoad) {
+      (prevRoad.userData.disposeExtra as (() => void) | undefined)?.();
       layers.infrastructure.remove(prevRoad);
       const prevOwned = prevRoad.userData.ownedGeometries as THREE.BufferGeometry[] | undefined;
       if (prevOwned) {
@@ -316,6 +317,9 @@ export function createProgressiveAlNahdaStreetScene(
     nextRoad.rotation.y = meta.rotationY;
     layers.infrastructure.add(nextRoad);
     assetObjects.set('street_road_network', nextRoad);
+    if (isNightActive) {
+      (nextRoad.userData.applyNightMode as ((n: boolean) => void) | undefined)?.(true);
+    }
   };
 
   const setNightMode = (isNight: boolean) => {
@@ -323,10 +327,20 @@ export function createProgressiveAlNahdaStreetScene(
     mats.setNightMode(isNight);
     ctx.signage.setNightMode(isNight);
     staticBatcher.setNightMode(isNight);
+    (
+      assetObjects.get('street_road_network')?.userData.applyNightMode as
+        | ((n: boolean) => void)
+        | undefined
+    )?.(isNight);
   };
 
   const disposeGeometries = () => {
     const seen = new Set<THREE.BufferGeometry>();
+    (
+      assetObjects.get('street_road_network')?.userData.disposeExtra as
+        | (() => void)
+        | undefined
+    )?.();
     staticBatcher.dispose();
     ctx.dispose();
     root.traverse((obj) => {
@@ -658,6 +672,7 @@ export function buildAlNahdaStreetScene(
   const rebuildRoadNetwork = (overrides: RoadNetworkOverrides) => {
     const prevRoad = assetObjects.get('street_road_network');
     if (prevRoad) {
+      (prevRoad.userData.disposeExtra as (() => void) | undefined)?.();
       layers.infrastructure.remove(prevRoad);
       const prevOwned = prevRoad.userData.ownedGeometries as THREE.BufferGeometry[] | undefined;
       if (prevOwned) {
@@ -708,6 +723,11 @@ export function buildAlNahdaStreetScene(
       mats.setNightMode(isNight);
       ctx.signage.setNightMode(isNight);
       staticBatcher.setNightMode(isNight);
+      (
+        assetObjects.get('street_road_network')?.userData.applyNightMode as
+          | ((n: boolean) => void)
+          | undefined
+      )?.(isNight);
     },
     setVehicleModelMode: (mode: VehicleModelMode) => {
       ctx.vehicles.setModelMode(mode);
@@ -740,6 +760,11 @@ export function buildAlNahdaStreetScene(
     },
     disposeGeometries: () => {
       const seen = new Set<THREE.BufferGeometry>();
+      (
+        assetObjects.get('street_road_network')?.userData.disposeExtra as
+          | (() => void)
+          | undefined
+      )?.();
       staticBatcher.dispose();
       ctx.dispose();
       root.traverse((obj) => {

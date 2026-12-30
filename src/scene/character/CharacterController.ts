@@ -67,10 +67,10 @@ export const CHARACTER_LEG_METRICS = {
   TOE_Z: 0.175,
 } as const;
 
-const WORLD_MIN_X = -650;
+const WORLD_MIN_X = -2900;
 const WORLD_MAX_X = 1200;
-const WORLD_MIN_Z = -600;
-const WORLD_MAX_Z = 950;
+const WORLD_MIN_Z = -850;
+const WORLD_MAX_Z = 1350;
 
 /**
  * Spawns the pedestrian on a wide, clear sidewalk corridor owned by the requested BaseStreetModule.
