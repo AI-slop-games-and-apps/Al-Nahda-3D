@@ -32,6 +32,8 @@ import type { TouchKeyCode } from './components/touchControlState';
 import { SceneLoadingBadge } from './components/SceneLoadingBadge';
 import { SettingsPopover } from './components/SettingsPopover';
 import { FpsCounterHud, type ViewportFpsStats } from './components/FpsCounterHud';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { DEFAULT_WORLD_ID, WorldRegistry } from './scene/worlds/WorldRegistry';
 import type { BaseTerrainWorldModule } from './scene/worlds/BaseTerrainWorldModule';
 import type { RoadPickResult, WorldId } from './scene/worlds/types';
@@ -1840,6 +1842,7 @@ export default function App() {
               )}
             </span>
           )}
+          <PWAInstallButton />
           <button
             type="button"
             data-settings-trigger="true"
@@ -1858,6 +1861,8 @@ export default function App() {
         </div>
         </div>
       </header>
+
+      <OfflineIndicator />
 
       {/* Top-Right Compact Settings Popover (Car/Character 3-step Sliders, FPS Toggle) */}
       <SettingsPopover
