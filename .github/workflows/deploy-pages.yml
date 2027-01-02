@@ -33,9 +33,9 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci || npm install --no-audit --no-fund
           else
-            npm install
+            npm install --no-audit --no-fund
           fi
 
       - name: Type-check
@@ -112,9 +112,9 @@ jobs:
           VITE_BASE_PATH: /
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci || npm install --no-audit --no-fund
           else
-            npm install
+            npm install --no-audit --no-fund
           fi
           npm run lint
           npm run build
