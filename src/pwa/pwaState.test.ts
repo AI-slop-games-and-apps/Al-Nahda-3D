@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isIOSUserAgent, resolvePwaInstallUiMode } from './pwaState';
+import {
+  isAiStudioPreviewHost,
+  isIOSUserAgent,
+  resolvePwaInstallUiMode,
+  shouldRegisterServiceWorker,
+} from './pwaState';
 
 test('resolvePwaInstallUiMode suppresses install UI when already standalone or inside native Capacitor APK', () => {
   assert.equal(
@@ -60,3 +65,69 @@ test('isIOSUserAgent detects iPhone, iPad, and iPod accurately', () => {
   assert.equal(isIOSUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), true);
   assert.equal(isIOSUserAgent('Mozilla/5.0 (Linux; Android 15; Pixel 9)'), false);
 });
+
+test('isAiStudioPreviewHost identifies AI Studio dev and pre preview domains only', () => {
+  assert.equal(
+    isAiStudioPreviewHost('ais-dev-5ihsy6jrqbty7mqbnphbbi-504376797662.europe-west1.run.app'),
+    true,
+  );
+  assert.equal(
+    isAiStudioPreviewHost('ais-pre-5ihsy6jrqbty7mqbnphbbi-504376797662.europe-west1.run.app'),
+    true,
+  );
+  assert.equal(isAiStudioPreviewHost('username.github.io'), false);
+  assert.equal(isAiStudioPreviewHost('alnahda3d.example.com'), false);
+});
+
+test('shouldRegisterServiceWorker enables SW for production web hosts and blocks dev, preview, iframe, and native APK', () => {
+  assert.equal(
+    shouldRegisterServiceWorker({
+      isNativeCapacitorApp: false,
+      isProdBuild: true,
+      hostname: 'username.github.io',
+      isInIframe: false,
+    }),
+    true,
+  );
+
+  assert.equal(
+    shouldRegisterServiceWorker({
+      isNativeCapacitorApp: false,
+      isProdBuild: false,
+      hostname: 'localhost',
+      isInIframe: false,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldRegisterServiceWorker({
+      isNativeCapacitorApp: false,
+      isProdBuild: true,
+      hostname: 'ais-pre-5ihsy6jrqbty7mqbnphbbi-504376797662.europe-west1.run.app',
+      isInIframe: false,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldRegisterServiceWorker({
+      isNativeCapacitorApp: false,
+      isProdBuild: true,
+      hostname: 'username.github.io',
+      isInIframe: true,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldRegisterServiceWorker({
+      isNativeCapacitorApp: true,
+      isProdBuild: true,
+      hostname: 'localhost',
+      isInIframe: false,
+    }),
+    false,
+  );
+});
+

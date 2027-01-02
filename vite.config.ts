@@ -96,10 +96,54 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
+      // Dev-only cleanup worker: if a browser previously installed /dev-sw.js
+      // on the AI Studio preview origin, serving a self-unregistering JS worker
+      // (instead of SPA text/html) forces Chrome to immediately replace, clear
+      // stale Workbox caches, and unregister it so the preview recovers on load.
+      {
+        name: 'cleanup-stale-dev-sw',
+        apply: 'serve',
+        configureServer(server) {
+          const cleanupWorkerSource = `
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    } catch {}
+    try {
+      await self.registration.unregister();
+    } catch {}
+    try {
+      const clients = await self.clients.matchAll({ type: 'window' });
+      for (const client of clients) {
+        if ('navigate' in client) {
+          client.navigate(client.url);
+        }
+      }
+    } catch {}
+  })());
+});
+`.trim();
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url || '').split('?')[0];
+            if (urlPath === '/dev-sw.js' || urlPath === '/sw.js') {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+              res.end(cleanupWorkerSource);
+              return;
+            }
+            next();
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -125,6 +169,7 @@ export default defineConfig(() => {
       },
     },
     server: {
+      allowedHosts: true,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

@@ -31,6 +31,7 @@ interface EditorViewportToolbarProps {
   addRoadPointMode: boolean;
   onChangeGizmoMode: (mode: GizmoMode) => void;
   onQuickRotateObject: (deltaDeg: number | 'reset') => void;
+  onToggleDeleteObject: (id: string) => void;
   onToggleAddRoadPointMode: () => void;
   onSelectRoadNode: (nodeIndex: number) => void;
   onSetRoadNodeMode: (nodeIndex: number, mode: RoadNodeMode) => void;
@@ -56,6 +57,7 @@ export function EditorViewportToolbar({
   addRoadPointMode,
   onChangeGizmoMode,
   onQuickRotateObject,
+  onToggleDeleteObject,
   onToggleAddRoadPointMode,
   onSelectRoadNode,
   onSetRoadNodeMode,
@@ -67,6 +69,7 @@ export function EditorViewportToolbar({
 
   if (editorTab === 'objects') {
     const yawDeg = currentObjectTransform ? degFromRad(currentObjectTransform.rotationY) : 0;
+    const isDeleted = Boolean(currentObjectTransform?.deleted);
 
     return (
       <div
@@ -108,7 +111,11 @@ export function EditorViewportToolbar({
             <>
               <div className="h-5 w-px bg-white/12 hidden sm:block" />
               <div className="flex items-center gap-1.5 min-w-0 max-w-[190px]">
-                <span className="text-xs font-semibold text-white truncate">
+                <span
+                  className={`text-xs font-semibold truncate ${
+                    isDeleted ? 'text-rose-300 line-through' : 'text-white'
+                  }`}
+                >
                   {selectedDescriptor.name}
                 </span>
                 <span
@@ -121,38 +128,66 @@ export function EditorViewportToolbar({
 
               <div className="h-5 w-px bg-white/12 hidden sm:block" />
 
-              {/* Quick Angle Rotate Buttons */}
+              {/* Quick Angle Rotate Buttons + Delete/Restore */}
               <div
-                className="flex items-center gap-1"
+                className="flex items-center gap-1 flex-wrap"
                 role="group"
-                aria-label="Quick rotate object"
+                aria-label="Quick rotate and delete object"
               >
-                {QUICK_ROTATE_ANGLES.map((deg) => (
-                  <button
-                    key={deg}
-                    type="button"
-                    aria-label={`Rotate ${deg > 0 ? `+${deg}` : deg} degrees`}
-                    onClick={() => onQuickRotateObject(deg)}
-                    className="px-2 py-1 text-[11px] font-mono font-semibold rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 border border-white/10 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    {deg > 0 ? `+${deg}°` : `${deg}°`}
-                  </button>
-                ))}
+                {!isDeleted && (
+                  <>
+                    {QUICK_ROTATE_ANGLES.map((deg) => (
+                      <button
+                        key={deg}
+                        type="button"
+                        aria-label={`Rotate ${deg > 0 ? `+${deg}` : deg} degrees`}
+                        onClick={() => onQuickRotateObject(deg)}
+                        className="px-2 py-1 text-[11px] font-mono font-semibold rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 border border-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {deg > 0 ? `+${deg}°` : `${deg}°`}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      aria-label="Reset object rotation"
+                      onClick={() => onQuickRotateObject('reset')}
+                      title="Reset rotation to default"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset°</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
-                  aria-label="Reset object rotation"
-                  onClick={() => onQuickRotateObject('reset')}
-                  title="Reset rotation to default"
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                  data-testid={isDeleted ? 'toolbar-restore-object-btn' : 'toolbar-delete-object-btn'}
+                  aria-label={isDeleted ? `Restore ${selectedDescriptor.name}` : `Delete ${selectedDescriptor.name}`}
+                  onClick={() => onToggleDeleteObject(selectedDescriptor.id)}
+                  title={isDeleted ? 'Restore deleted object' : 'Delete / hide object (Del)'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                    isDeleted
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/50'
+                      : 'bg-rose-900/85 hover:bg-rose-800 text-rose-100 border-rose-500/40'
+                  }`}
                 >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset°</span>
+                  {isDeleted ? (
+                    <>
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Restore</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3 h-3" />
+                      <span>Delete</span>
+                    </>
+                  )}
                 </button>
               </div>
             </>
           ) : (
             <span className="text-xs text-slate-400 px-1">
-              Click any building, car, lamp, or prop to move or rotate
+              Click any building, car, lamp, or prop to move, rotate, or delete
             </span>
           )}
         </div>

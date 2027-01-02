@@ -58,13 +58,13 @@ export function CollapsedGpsPills({
         type="button"
         onClick={onCycleCompassLock}
         data-testid="collapsed-compass-lock-btn"
-        className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+        className={`pointer-events-auto inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
           liveGps.compassLock === 'free'
-            ? 'bg-slate-900/92 hover:bg-slate-800 border-white/20 text-slate-200'
-            : 'bg-sky-500/20 hover:bg-sky-500/30 border-sky-400/50 text-sky-200'
+            ? 'bg-slate-950/92 hover:bg-slate-900 border-white/20 text-slate-200'
+            : 'bg-slate-950/92 hover:bg-slate-900 border-sky-400/60 text-sky-200'
         }`}
       >
-        <Compass className="w-3.5 h-3.5" />
+        <Compass className="w-3.5 h-3.5 shrink-0" />
         <span>{formatCompassLabel(liveGps)}</span>
       </button>
       <button
@@ -72,18 +72,18 @@ export function CollapsedGpsPills({
         onClick={onToggleLiveGps}
         data-testid="collapsed-exit-gps-btn"
         title={gpsError || undefined}
-        className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+        className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-w-0 max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
           isError
-            ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/50 text-rose-200'
-            : 'bg-sky-500/20 hover:bg-sky-500/30 border-sky-400/50 text-sky-200'
+            ? 'bg-slate-950/92 hover:bg-slate-900 border-rose-400/60 text-rose-200'
+            : 'bg-slate-950/92 hover:bg-slate-900 border-sky-400/60 text-sky-200'
         }`}
       >
         {liveGps.transportMode === 'car' ? (
-          <Car className="w-3.5 h-3.5" />
+          <Car className="w-3.5 h-3.5 shrink-0" />
         ) : (
-          <Footprints className="w-3.5 h-3.5" />
+          <Footprints className="w-3.5 h-3.5 shrink-0" />
         )}
-        <span>Exit {formatGpsButtonLabel(liveGps, gpsStatus, gpsError)}</span>
+        <span className="truncate">Exit {formatGpsButtonLabel(liveGps, gpsStatus, gpsError)}</span>
       </button>
     </>
   );

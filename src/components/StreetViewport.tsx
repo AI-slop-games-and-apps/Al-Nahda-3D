@@ -717,13 +717,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       const isSoftwareGl = detectSoftwareGl();
 
+      const initialLightingCfg = LIGHTING_CONFIGS[lightingPresetRef.current];
+
       const renderer = new THREE.WebGLRenderer({
         antialias: antialias && !isSoftwareGl,
         powerPreference: 'high-performance',
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = LIGHTING_CONFIGS.noon.exposure;
+      renderer.toneMappingExposure = initialLightingCfg.exposure;
       renderer.setPixelRatio(computeTargetPixelRatio(graphicsQualityRef.current, isSoftwareGl));
       renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
       renderer.shadowMap.enabled = !isSoftwareGl;
@@ -743,9 +745,9 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(LIGHTING_CONFIGS.noon.skyHorizon);
-      let currentBaseFogDensity = LIGHTING_CONFIGS.noon.fogDensity;
-      scene.fog = new THREE.FogExp2(LIGHTING_CONFIGS.noon.fogColor, currentBaseFogDensity);
+      scene.background = new THREE.Color(initialLightingCfg.skyHorizon);
+      let currentBaseFogDensity = initialLightingCfg.fogDensity;
+      scene.fog = new THREE.FogExp2(initialLightingCfg.fogColor, currentBaseFogDensity);
 
       // Studio environment reflections via RoomEnvironment (baked in time-sliced preTask so mount doesn't stall at 8%)
       const buildRoomEnvironmentTarget = () => {
@@ -755,11 +757,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         return rt;
       };
       let envRT: THREE.WebGLRenderTarget | null = null;
-      scene.environmentIntensity = LIGHTING_CONFIGS.noon.environmentIntensity;
+      scene.environmentIntensity = initialLightingCfg.environmentIntensity;
 
       // Gradient sky dome centered on the camera every frame so it never clips far plane
       const skyGeo = new THREE.SphereGeometry(3400, 32, 20);
-      let skyTex = createSkyDomeTexture(LIGHTING_CONFIGS.noon);
+      let skyTex = createSkyDomeTexture(initialLightingCfg);
       const skyMat = new THREE.MeshBasicMaterial({
         map: skyTex,
         side: THREE.BackSide,
@@ -806,10 +808,10 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
 
       // Lighting rig: warm Dubai directional sun + cool sky/sand hemisphere fill + subtle rim
       const sunLight = new THREE.DirectionalLight(
-        LIGHTING_CONFIGS.noon.sunColor,
-        LIGHTING_CONFIGS.noon.sunIntensity,
+        initialLightingCfg.sunColor,
+        initialLightingCfg.sunIntensity,
       );
-      sunLight.position.set(...LIGHTING_CONFIGS.noon.sunPos);
+      sunLight.position.set(...initialLightingCfg.sunPos);
       sunLight.castShadow = !isSoftwareGl;
       sunLight.shadow.mapSize.set(2048, 2048);
       sunLight.shadow.camera.near = 20;
@@ -824,17 +826,17 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
       scene.add(sunLight);
 
       const hemiLight = new THREE.HemisphereLight(
-        LIGHTING_CONFIGS.noon.hemiSky,
-        LIGHTING_CONFIGS.noon.hemiGround,
-        LIGHTING_CONFIGS.noon.hemiIntensity,
+        initialLightingCfg.hemiSky,
+        initialLightingCfg.hemiGround,
+        initialLightingCfg.hemiIntensity,
       );
       scene.add(hemiLight);
 
       const rimLight = new THREE.DirectionalLight(
-        LIGHTING_CONFIGS.noon.rimColor,
-        LIGHTING_CONFIGS.noon.rimIntensity,
+        initialLightingCfg.rimColor,
+        initialLightingCfg.rimIntensity,
       );
-      rimLight.position.set(...LIGHTING_CONFIGS.noon.rimPos);
+      rimLight.position.set(...initialLightingCfg.rimPos);
       scene.add(rimLight);
 
       // Build lightweight deferred textures + material palette immediately (<1 ms), then hydrate
@@ -2882,20 +2884,26 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         // 0. Sync live 3D OpenStreetMap reference overlay (independent of Edit Mode so user can compare anytime)
         syncOsmOverlay(osmVisible, state.geoOrigin);
 
-        // 1. Apply object transform overrides to all editable objects (skip currently dragged object)
+        // 1. Apply object transform & deletion overrides to all editable objects (skip currently dragged object)
         let anyTransformChanged = false;
         const draggedObj = transformControls.dragging ? transformControls.object : null;
         for (const [id, entry] of built.editableObjects.entries()) {
           if (entry.object === draggedObj) continue;
           const target = state.objectTransforms[id] ?? entry.descriptor.defaultTransform;
+          const shouldBeDeleted = Boolean(target.deleted);
+          const wasDeleted = Boolean(entry.object.userData.editorDeleted);
           if (
             entry.object.position.x !== target.x ||
             entry.object.position.y !== target.y ||
             entry.object.position.z !== target.z ||
-            entry.object.rotation.y !== target.rotationY
+            entry.object.rotation.y !== target.rotationY ||
+            wasDeleted !== shouldBeDeleted ||
+            (shouldBeDeleted && entry.object.visible)
           ) {
             entry.object.position.set(target.x, target.y, target.z);
             entry.object.rotation.y = target.rotationY;
+            entry.object.userData.editorDeleted = shouldBeDeleted;
+            entry.object.visible = !shouldBeDeleted;
             anyTransformChanged = true;
           }
         }
@@ -2938,7 +2946,8 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         if (tab === 'objects') {
           roadHandlesGroup.visible = false;
           const entry = selObjId ? built.editableObjects.get(selObjId) : null;
-          if (entry) {
+          const isDeleted = Boolean(selObjId && state.objectTransforms[selObjId]?.deleted);
+          if (entry && !isDeleted) {
             transformControls.setMode(gMode);
             if (gMode === 'rotate') {
               transformControls.showX = false;
@@ -3165,12 +3174,15 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           _tmpBox.getCenter(_tmpCenter);
           _tmpBox.getSize(_tmpSize);
           const pos = entry.object.position;
-          const footprint = Math.max(_tmpSize.x, _tmpSize.z, 8);
-          const dist = Math.max(24, Math.min(98, footprint * 1.35 + _tmpSize.y * 0.85));
+          const isVehicle = entry.descriptor.kind === 'vehicle';
+          const footprint = Math.max(_tmpSize.x, _tmpSize.z, isVehicle ? 5 : 8);
+          const dist = isVehicle
+            ? Math.max(14, Math.min(26, footprint * 2.2 + _tmpSize.y * 1.4))
+            : Math.max(24, Math.min(98, footprint * 1.35 + _tmpSize.y * 0.85));
           _camGoalTarget.set(pos.x, pos.y + Math.min(14, _tmpSize.y * 0.34), pos.z);
           _camGoalPos.set(
             pos.x - dist * 0.54,
-            Math.max(16, pos.y + dist * 0.6),
+            Math.max(isVehicle ? 9 : 16, pos.y + dist * 0.6),
             pos.z + dist * 0.82,
           );
           isFlying = true;
@@ -3574,6 +3586,11 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         showOsmOverlayRef.current,
       );
 
+      // Sync initial night/sunset preset immediately on mount (e.g. when Auto Night Mode launches in Night)
+      if (lightingPresetRef.current !== 'noon') {
+        sceneApiRef.current.applyLighting(lightingPresetRef.current);
+      }
+
       // Pointer click-to-select buildings/props/road-handles (ignores orbit & gizmo drags)
       const raycaster = new THREE.Raycaster();
       const activePointers = new Set<number>();
@@ -3701,9 +3718,25 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
           // Edit Mode -> Objects tab: pick any building, modular asset, car, lamp, sign, or tree
           const editHits = raycastWithBoundsPrefilter(raycaster, built.editablePickTargets);
           if (editHits.length > 0) {
-            const editableId = editHits[0].object.userData.editableId as string | undefined;
-            if (editableId) {
-              onSelectEditableObjectRef.current(editableId);
+            // Prefer a clicked car if it is within 0.55m of the closest hit (prevents
+            // clicking a car parked on a forecourt/plaza from grabbing the building pad).
+            const firstDist = editHits[0].distance;
+            let chosenId: string | undefined;
+            for (let i = 0; i < editHits.length; i++) {
+              const hit = editHits[i];
+              if (hit.distance - firstDist > 0.55) break;
+              const candId = hit.object.userData.editableId as string | undefined;
+              if (!candId) continue;
+              const entry = built.editableObjects.get(candId);
+              if (entry?.object.userData.editorDeleted) continue;
+              if (entry?.descriptor.kind === 'vehicle') {
+                chosenId = candId;
+                break;
+              }
+              if (!chosenId) chosenId = candId;
+            }
+            if (chosenId) {
+              onSelectEditableObjectRef.current(chosenId);
               return;
             }
           }
@@ -3943,7 +3976,7 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
         onBatchComplete: (progress, addedEditableIds) => {
           if (disposed) return;
 
-          // Immediately apply saved localStorage transforms to newly streamed objects
+          // Immediately apply saved localStorage transforms & deletions to newly streamed objects
           const transforms = editorStateRef.current.objectTransforms;
           for (const id of addedEditableIds) {
             const override = transforms[id];
@@ -3951,7 +3984,13 @@ export const StreetViewport = forwardRef<StreetViewportHandle, StreetViewportPro
             if (override && entry) {
               entry.object.position.set(override.x, override.y, override.z);
               entry.object.rotation.y = override.rotationY;
+              const isDeleted = Boolean(override.deleted);
+              entry.object.userData.editorDeleted = isDeleted;
+              entry.object.visible = !isDeleted;
             }
+          }
+          if (isNightActive) {
+            built.setNightMode(true);
           }
 
           const now = performance.now();

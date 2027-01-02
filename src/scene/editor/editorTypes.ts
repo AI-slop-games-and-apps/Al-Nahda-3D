@@ -60,6 +60,8 @@ export interface ObjectTransformOverride {
   y: number;
   z: number;
   rotationY: number;
+  /** When true, the object (such as a misplaced parked car) is hidden/removed from the scene. */
+  deleted?: boolean;
 }
 
 export interface Point2D {
@@ -222,6 +224,10 @@ export interface EditableObjectDescriptor {
   kind: 'building' | 'vehicle' | 'prop' | 'foliage';
   isRegisteredAsset: boolean;
   defaultTransform: ObjectTransformOverride;
+  /** Parent building/complex asset ID when a nested vehicle was detached for individual editing. */
+  sourceAssetId?: string;
+  /** Vehicle model slot (sedan, suv, van, etc.) when `kind === 'vehicle'`. */
+  vehicleSlot?: string;
 }
 
 export type EditorTab = 'objects' | 'roads';
@@ -1174,6 +1180,7 @@ export function parseEditorState(rawJson: string): SceneEditorState | null {
             y: ov.y,
             z: ov.z,
             rotationY: ov.rotationY,
+            ...(ov.deleted === true ? { deleted: true } : {}),
           };
         }
       }

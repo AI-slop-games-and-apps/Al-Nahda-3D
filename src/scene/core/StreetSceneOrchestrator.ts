@@ -19,6 +19,7 @@ import type {
   EditableObjectDescriptor,
   RoadNetworkOverrides,
 } from '../editor/editorTypes';
+import { extractWorldYawRad } from '../editor/carEditsExport';
 import type { CarGlbLibrary, VehicleModelMode } from '../kits/CarGlbLibrary';
 
 export type { AssetStats };
@@ -122,6 +123,149 @@ function humanizeObjectName(raw: string, fallbackPrefix: string, idx: number): s
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+const _detachPos = new THREE.Vector3();
+const _detachScale = new THREE.Vector3();
+const _detachQuat = new THREE.Quaternion();
+const _detachFwd = new THREE.Vector3();
+
+function slugifyIdPart(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+/**
+ * Detaches all nested `VehicleFactory` wrappers (`userData.vehicleGlbSlot`) out of
+ * a building, complex, or road-network group directly into `vehiclesLayer` while
+ * preserving exact world-space position, scale, and gimbal-free Y yaw.
+ *
+ * Each detached car receives a deterministic ID (`car_<sourceSlug>_<slot>_<n>`)
+ * so Scene Editor moves, deletions, and JSON exports map 1:1 across reloads.
+ */
+export function detachNestedVehicles(
+  parentObj: THREE.Object3D,
+  sourceAssetId: string,
+  sourceDisplayName: string,
+  vehiclesLayer: THREE.Group,
+  seenIds: Set<string>,
+  editableObjects: Map<string, EditableSceneObjectEntry>,
+  editableDescriptors: EditableObjectDescriptor[],
+  editablePickTargets: THREE.Object3D[],
+  batchAddedEditableIds?: string[],
+): number {
+  parentObj.updateMatrixWorld(true);
+  const wrappers: THREE.Object3D[] = [];
+  parentObj.traverse((child) => {
+    if (child === parentObj) return;
+    if (child.userData?.vehicleGlbSlot) {
+      wrappers.push(child);
+    }
+  });
+  if (wrappers.length === 0) return 0;
+
+  const perSourceSlotCounter = new Map<string, number>();
+  let detachedCount = 0;
+
+  for (const wrapper of wrappers) {
+    // Skip if nested inside another already-collected vehicle wrapper
+    let ancestor = wrapper.parent;
+    let insideOtherVehicle = false;
+    while (ancestor && ancestor !== parentObj) {
+      if (ancestor.userData?.vehicleGlbSlot) {
+        insideOtherVehicle = true;
+        break;
+      }
+      ancestor = ancestor.parent;
+    }
+    if (insideOtherVehicle) continue;
+
+    // For road-network sub-complexes (LuLu, Sahara Centre, Bin Shabib Mall), use the
+    // nearest descriptive named ancestor group so car IDs and labels name the complex.
+    let effectiveSourceId = sourceAssetId;
+    let effectiveDisplayName = sourceDisplayName;
+    if (sourceAssetId === 'street_road_network') {
+      let cur = wrapper.parent;
+      while (cur && cur !== parentObj) {
+        const cleanName = cur.name?.trim();
+        if (cleanName && !/^group$/i.test(cleanName)) {
+          effectiveSourceId = slugifyIdPart(cleanName) || sourceAssetId;
+          effectiveDisplayName = humanizeObjectName(cleanName, sourceDisplayName, 1);
+          break;
+        }
+        cur = cur.parent;
+      }
+    }
+
+    const slot = String(wrapper.userData.vehicleGlbSlot || 'car');
+    const slotSlug = slugifyIdPart(slot) || 'car';
+    const sourceSlug = slugifyIdPart(effectiveSourceId) || 'scene';
+    const counterKey = `${sourceSlug}:${slotSlug}`;
+    const nextIdx = (perSourceSlotCounter.get(counterKey) ?? 0) + 1;
+    perSourceSlotCounter.set(counterKey, nextIdx);
+
+    let editableId = `car_${sourceSlug}_${slotSlug}_${nextIdx}`;
+    let dup = 2;
+    while (seenIds.has(editableId)) {
+      editableId = `car_${sourceSlug}_${slotSlug}_${nextIdx}_${dup}`;
+      dup += 1;
+    }
+    seenIds.add(editableId);
+
+    // Extract exact world transform without Euler('XYZ') gimbal flip
+    wrapper.updateMatrixWorld(true);
+    wrapper.matrixWorld.decompose(_detachPos, _detachQuat, _detachScale);
+    _detachFwd.set(0, 0, 1).transformDirection(wrapper.matrixWorld);
+    const worldYaw = extractWorldYawRad(_detachFwd.x, _detachFwd.z);
+
+    wrapper.parent?.remove(wrapper);
+    vehiclesLayer.add(wrapper);
+    wrapper.position.copy(_detachPos);
+    wrapper.rotation.set(0, worldYaw, 0);
+    wrapper.scale.copy(_detachScale);
+    wrapper.userData.sourceAssetId = effectiveSourceId;
+    wrapper.updateMatrixWorld(true);
+
+    tagSubtree(wrapper, null, editableId);
+
+    const slotLabel = humanizeObjectName(slot, 'Car', nextIdx);
+    const descriptor: EditableObjectDescriptor = {
+      id: editableId,
+      name: `${effectiveDisplayName} · ${slotLabel} #${nextIdx}`,
+      kind: 'vehicle',
+      isRegisteredAsset: false,
+      sourceAssetId: effectiveSourceId,
+      vehicleSlot: slot,
+      defaultTransform: {
+        x: wrapper.position.x,
+        y: wrapper.position.y,
+        z: wrapper.position.z,
+        rotationY: wrapper.rotation.y,
+      },
+    };
+    editableObjects.set(editableId, { descriptor, object: wrapper });
+    editableDescriptors.push(descriptor);
+    editablePickTargets.push(wrapper);
+    batchAddedEditableIds?.push(editableId);
+    detachedCount += 1;
+  }
+
+  return detachedCount;
+}
+
+export function stripNestedVehicleWrappers(parentObj: THREE.Object3D): number {
+  const toRemove: THREE.Object3D[] = [];
+  parentObj.traverse((child) => {
+    if (child !== parentObj && child.userData?.vehicleGlbSlot) {
+      toRemove.push(child);
+    }
+  });
+  for (const wrapper of toRemove) {
+    wrapper.parent?.remove(wrapper);
+  }
+  return toRemove.length;
+}
+
 /**
  * Creates the Al Nahda 2 3D scene skeleton (roads + walker mounted immediately for instant
  * frame-1 interactivity) and queues all landmark buildings, modular packs, and contextual
@@ -172,6 +316,8 @@ export function createProgressiveAlNahdaStreetScene(
 
   let isNightActive = false;
   let batchAddedEditableIds: string[] = [];
+  let roadNetworkVehiclesDetached = false;
+  const seenIds = new Set<string>();
 
   const registerAsset = (
     assetId: string,
@@ -184,6 +330,26 @@ export function createProgressiveAlNahdaStreetScene(
     obj.position.set(meta.position.x, meta.position.y, meta.position.z);
     obj.rotation.y = meta.rotationY;
     layers[layer].add(obj);
+    seenIds.add(assetId);
+
+    // Detach any nested parked cars out of buildings/complexes into layers.vehicles
+    // before static mesh merging & subtree tagging so every car is individually editable.
+    if (assetId !== 'street_walker_character' && meta.category !== 'vehicle') {
+      const detached = detachNestedVehicles(
+        obj,
+        assetId,
+        meta.name,
+        layers.vehicles,
+        seenIds,
+        editableObjects,
+        editableDescriptors,
+        editablePickTargets,
+        batchAddedEditableIds,
+      );
+      if (assetId === 'street_road_network' && detached > 0) {
+        roadNetworkVehiclesDetached = true;
+      }
+    }
 
     // Merge static meshes by material inside modular packs (skipping animated walker & already-merged buildings)
     if (assetId !== 'street_walker_character' && assetId !== 'street_road_network') {
@@ -215,6 +381,9 @@ export function createProgressiveAlNahdaStreetScene(
         name: meta.name,
         kind,
         isRegisteredAsset: true,
+        ...(obj.userData.vehicleGlbSlot
+          ? { vehicleSlot: String(obj.userData.vehicleGlbSlot) }
+          : {}),
         defaultTransform: {
           x: meta.position.x,
           y: meta.position.y,
@@ -250,7 +419,6 @@ export function createProgressiveAlNahdaStreetScene(
     [layers.props, 'prop', 'Street Prop'],
     [layers.foliage, 'foliage', 'Tree'],
   ];
-  const seenIds = new Set<string>(editableObjects.keys());
   let ctxCounter = 1;
 
   const indexNewContextualObjects = () => {
@@ -282,6 +450,9 @@ export function createProgressiveAlNahdaStreetScene(
           name: humanizeObjectName(child.name, fallbackLabel, ctxCounter),
           kind,
           isRegisteredAsset: false,
+          ...(child.userData.vehicleGlbSlot
+            ? { vehicleSlot: String(child.userData.vehicleGlbSlot) }
+            : {}),
           defaultTransform: {
             x: child.position.x,
             y: child.position.y,
@@ -316,6 +487,25 @@ export function createProgressiveAlNahdaStreetScene(
     nextRoad.position.set(meta.position.x, meta.position.y, meta.position.z);
     nextRoad.rotation.y = meta.rotationY;
     layers.infrastructure.add(nextRoad);
+    if (!roadNetworkVehiclesDetached) {
+      const detached = detachNestedVehicles(
+        nextRoad,
+        'street_road_network',
+        meta.name,
+        layers.vehicles,
+        seenIds,
+        editableObjects,
+        editableDescriptors,
+        editablePickTargets,
+        batchAddedEditableIds,
+      );
+      if (detached > 0) {
+        roadNetworkVehiclesDetached = true;
+      }
+    } else {
+      // Preserve previously detached/edited road-complex cars in layers.vehicles without duplicating them
+      stripNestedVehicleWrappers(nextRoad);
+    }
     assetObjects.set('street_road_network', nextRoad);
     if (isNightActive) {
       (nextRoad.userData.applyNightMode as ((n: boolean) => void) | undefined)?.(true);
@@ -557,6 +747,9 @@ export function buildAlNahdaStreetScene(
   const editablePickTargets: THREE.Object3D[] = [];
   const statsById: Record<string, AssetStats> = {};
 
+  const seenIds = new Set<string>();
+  let roadNetworkVehiclesDetached = false;
+
   const registerAsset = (
     assetId: string,
     obj: THREE.Group,
@@ -568,6 +761,23 @@ export function buildAlNahdaStreetScene(
     obj.position.set(meta.position.x, meta.position.y, meta.position.z);
     obj.rotation.y = meta.rotationY;
     layers[layer].add(obj);
+    seenIds.add(assetId);
+
+    if (assetId !== 'street_walker_character' && meta.category !== 'vehicle') {
+      const detached = detachNestedVehicles(
+        obj,
+        assetId,
+        meta.name,
+        layers.vehicles,
+        seenIds,
+        editableObjects,
+        editableDescriptors,
+        editablePickTargets,
+      );
+      if (assetId === 'street_road_network' && detached > 0) {
+        roadNetworkVehiclesDetached = true;
+      }
+    }
 
     if (assetId !== 'street_walker_character' && assetId !== 'street_road_network') {
       mergeStaticMeshesByMaterial(
@@ -595,6 +805,9 @@ export function buildAlNahdaStreetScene(
         name: meta.name,
         kind,
         isRegisteredAsset: true,
+        ...(obj.userData.vehicleGlbSlot
+          ? { vehicleSlot: String(obj.userData.vehicleGlbSlot) }
+          : {}),
         defaultTransform: {
           x: meta.position.x,
           y: meta.position.y,
@@ -626,11 +839,10 @@ export function buildAlNahdaStreetScene(
     [layers.props, 'prop', 'Street Prop'],
     [layers.foliage, 'foliage', 'Tree'],
   ];
-  const seenIds = new Set<string>(editableObjects.keys());
   let ctxCounter = 1;
   for (const [layerGroup, kind, fallbackLabel] of contextualLayerSpecs) {
     for (const child of layerGroup.children) {
-      if (child.userData.assetId) continue;
+      if (child.userData.assetId || child.userData.editableId) continue;
       const baseSlug = (child.name || `${kind}_${ctxCounter}`)
         .toLowerCase()
         .replace(/[^a-z0-9_]+/g, '_');
@@ -656,6 +868,9 @@ export function buildAlNahdaStreetScene(
         name: humanizeObjectName(child.name, fallbackLabel, ctxCounter),
         kind,
         isRegisteredAsset: false,
+        ...(child.userData.vehicleGlbSlot
+          ? { vehicleSlot: String(child.userData.vehicleGlbSlot) }
+          : {}),
         defaultTransform: {
           x: child.position.x,
           y: child.position.y,
@@ -685,6 +900,23 @@ export function buildAlNahdaStreetScene(
     nextRoad.position.set(meta.position.x, meta.position.y, meta.position.z);
     nextRoad.rotation.y = meta.rotationY;
     layers.infrastructure.add(nextRoad);
+    if (!roadNetworkVehiclesDetached) {
+      const detached = detachNestedVehicles(
+        nextRoad,
+        'street_road_network',
+        meta.name,
+        layers.vehicles,
+        seenIds,
+        editableObjects,
+        editableDescriptors,
+        editablePickTargets,
+      );
+      if (detached > 0) {
+        roadNetworkVehiclesDetached = true;
+      }
+    } else {
+      stripNestedVehicleWrappers(nextRoad);
+    }
     assetObjects.set('street_road_network', nextRoad);
   };
 

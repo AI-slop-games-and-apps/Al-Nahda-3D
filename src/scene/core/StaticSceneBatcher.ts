@@ -565,7 +565,8 @@ export class StaticSceneBatcher {
       this.batchedStaticMeshes[i].visible = true;
     }
     for (let i = 0; i < this.batchedVehicleBindings.length; i++) {
-      this.batchedVehicleBindings[i].wrapper.visible = true;
+      const wrapper = this.batchedVehicleBindings[i].wrapper;
+      wrapper.visible = !wrapper.userData?.editorDeleted;
     }
   }
 
@@ -586,7 +587,8 @@ export class StaticSceneBatcher {
     this.vehicleBatchGroup.visible = batchVehicles;
     this.vehicleLowPolyGroup.visible = batchVehicles;
     for (let i = 0; i < this.batchedVehicleBindings.length; i++) {
-      this.batchedVehicleBindings[i].wrapper.visible = !batchVehicles;
+      const wrapper = this.batchedVehicleBindings[i].wrapper;
+      wrapper.visible = !batchVehicles && !wrapper.userData?.editorDeleted;
     }
   }
 
@@ -723,7 +725,7 @@ export class StaticSceneBatcher {
 
           for (let i = 0; i < bindings.length; i++) {
             const b = bindings[i];
-            if (!b.wrapper.parent) continue;
+            if (!b.wrapper.parent || b.wrapper.userData?.editorDeleted) continue;
             b.wrapper.getWorldPosition(worldPos);
             const cellKey = this.cellKeyForWorldXZ(worldPos.x, worldPos.z, VEHICLE_CELL_METERS);
             this.batchedVehicleBindings.push(b);

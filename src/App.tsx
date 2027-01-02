@@ -12,6 +12,12 @@ import type {
   LightingPreset,
   StreetGroupId,
 } from './scene/core/types';
+import {
+  AUTO_NIGHT_MODE_STORAGE_KEY,
+  isLocalNightTime,
+  parseAutoNightModeSetting,
+  resolveAutoNightLighting,
+} from './scene/core/autoLighting';
 import { StreetViewport, type StreetViewportHandle } from './components/StreetViewport';
 import { ControlDock } from './components/ControlDock';
 import type { VehicleGlbStatus, VehicleModelMode } from './scene/kits/CarGlbLibrary';
@@ -72,6 +78,10 @@ import {
   type RoadNodeMode,
   type SceneEditorState,
 } from './scene/editor/editorTypes';
+import {
+  buildCarEditsJsonPayload,
+  isTransformEffectivelyChanged,
+} from './scene/editor/carEditsExport';
 import {
   addRoadMidpoint,
   addRoadPointAtWorld,
@@ -145,6 +155,14 @@ function loadInitialAntialias(): boolean {
     // Ignore restricted storage environments
   }
   return true;
+}
+
+function loadInitialAutoNightMode(): boolean {
+  try {
+    return parseAutoNightModeSetting(window.localStorage.getItem(AUTO_NIGHT_MODE_STORAGE_KEY));
+  } catch {
+    return true;
+  }
 }
 
 function loadInitialGraphicsQuality(): GraphicsQualityPreset {
@@ -259,7 +277,12 @@ export default function App() {
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
   const [activeStreet, setActiveStreet] = useState<StreetGroupId>(DEFAULT_LANDING_STREET_ID);
   const [activePreset, setActivePreset] = useState<CameraPresetId>(DEFAULT_LANDING_PRESET_ID);
-  const [lightingPreset, setLightingPreset] = useState<LightingPreset>('noon');
+  const [autoNightMode, setAutoNightMode] = useState<boolean>(loadInitialAutoNightMode);
+  const [lightingPreset, setLightingPreset] = useState<LightingPreset>(() =>
+    loadInitialAutoNightMode() && isLocalNightTime() ? 'night' : 'noon',
+  );
+  const preferredDayLightingRef = useRef<'noon' | 'sunset'>('noon');
+  const lastAutoNightPhaseRef = useRef<boolean>(isLocalNightTime());
   const [walkMode, setWalkMode] = useState(false);
   const [driveMode, setDriveMode] = useState(false);
   const [liveGps, setLiveGps] = useState<LiveGpsViewportState>(DEFAULT_LIVE_GPS_VIEWPORT_STATE);
@@ -545,6 +568,60 @@ export default function App() {
     }
   }, [antialias]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AUTO_NIGHT_MODE_STORAGE_KEY, autoNightMode ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [autoNightMode]);
+
+  const handleSelectLightingPreset = useCallback((next: LightingPreset) => {
+    if (next === 'noon' || next === 'sunset') {
+      preferredDayLightingRef.current = next;
+    }
+    setLightingPreset(next);
+  }, []);
+
+  const handleToggleAutoNightMode = useCallback((next: boolean) => {
+    setAutoNightMode(next);
+    if (next) {
+      const now = new Date();
+      lastAutoNightPhaseRef.current = isLocalNightTime(now);
+      setLightingPreset((prev) =>
+        resolveAutoNightLighting(prev, now, preferredDayLightingRef.current),
+      );
+    }
+  }, []);
+
+  // Automatically switch lighting at local day/night boundaries (7 PM <-> 6 AM) while Auto Night Mode is on
+  useEffect(() => {
+    if (!autoNightMode) return;
+    const syncIfBoundaryCrossed = () => {
+      const now = new Date();
+      const nightNow = isLocalNightTime(now);
+      if (nightNow !== lastAutoNightPhaseRef.current) {
+        lastAutoNightPhaseRef.current = nightNow;
+        setLightingPreset((prev) =>
+          resolveAutoNightLighting(prev, now, preferredDayLightingRef.current),
+        );
+      }
+    };
+    const intervalId = window.setInterval(syncIfBoundaryCrossed, 60_000);
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncIfBoundaryCrossed();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('focus', onVisibilityOrFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+    };
+  }, [autoNightMode]);
+
   const applyEditorMutation = useCallback(
     (updater: (prev: SceneEditorState) => SceneEditorState, commitHistory = true) => {
       setEditorState((prev) => {
@@ -587,7 +664,42 @@ export default function App() {
     });
   }, []);
 
-  // Keyboard shortcuts: 'H' toggles HUD; in Edit Mode G/R switch gizmo, Ctrl+Z/Y undo/redo, Esc clears selection
+  const handleToggleDeleteObject = useCallback(
+    (id: string) => {
+      const desc = editableDescriptors.find((d) => d.id === id);
+      applyEditorMutation((prev) => {
+        const existing = prev.objectTransforms[id];
+        const base = existing ?? desc?.defaultTransform;
+        if (!base) return prev;
+        const nextTransforms = { ...prev.objectTransforms };
+        if (existing?.deleted) {
+          const restored: ObjectTransformOverride = {
+            x: existing.x,
+            y: existing.y,
+            z: existing.z,
+            rotationY: existing.rotationY,
+          };
+          if (desc && !isTransformEffectivelyChanged(restored, desc.defaultTransform)) {
+            delete nextTransforms[id];
+          } else {
+            nextTransforms[id] = restored;
+          }
+        } else {
+          nextTransforms[id] = {
+            x: base.x,
+            y: base.y,
+            z: base.z,
+            rotationY: base.rotationY,
+            deleted: true,
+          };
+        }
+        return { ...prev, objectTransforms: nextTransforms };
+      }, true);
+    },
+    [applyEditorMutation, editableDescriptors],
+  );
+
+  // Keyboard shortcuts: 'H' toggles HUD; in Edit Mode G/R switch gizmo, Ctrl+Z/Y undo/redo, Delete toggles delete, Esc clears selection
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -617,13 +729,20 @@ export default function App() {
         setGizmoMode('translate');
       } else if (e.key === 'r' || e.key === 'R') {
         setGizmoMode('rotate');
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        editorTab === 'objects' &&
+        selectedObjectId
+      ) {
+        e.preventDefault();
+        handleToggleDeleteObject(selectedObjectId);
       } else if (e.key === 'Escape') {
         setSelectedObjectId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editMode, handleUndo, handleRedo]);
+  }, [editMode, editorTab, selectedObjectId, handleUndo, handleRedo, handleToggleDeleteObject]);
 
   const handleSceneReady = useCallback(
     (info: {
@@ -1682,10 +1801,17 @@ export default function App() {
     for (const [id, tf] of Object.entries(editorState.objectTransforms)) {
       editedObjectsGeo[id] = worldToGeo(tf, editorState.geoOrigin);
     }
+    const exportedAt = new Date().toISOString();
+    const carEdits = buildCarEditsJsonPayload(editorState, editableDescriptors, exportedAt);
     const payload = {
       ...editorState,
-      exportedAt: new Date().toISOString(),
+      exportedAt,
       editedObjectsGeo,
+      carEdits: {
+        summary: carEdits.summary,
+        repositionedCars: carEdits.repositionedCars,
+        deletedCars: carEdits.deletedCars,
+      },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1696,7 +1822,20 @@ export default function App() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [editorState]);
+  }, [editorState, editableDescriptors]);
+
+  const handleExportCarsJson = useCallback(() => {
+    const payload = buildCarEditsJsonPayload(editorState, editableDescriptors);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'al_nahda_car_edits.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [editorState, editableDescriptors]);
 
   const handleImportJson = useCallback(
     (raw: string) => {
@@ -1896,6 +2035,7 @@ export default function App() {
         open={settingsOpen}
         isUrbanWorld={activeWorld.engineKind === 'urban_street_builder'}
         developerMode={developerMode}
+        autoNightMode={autoNightMode}
         showFps={showFps}
         antialias={antialias}
         graphicsQuality={graphicsQuality}
@@ -1907,6 +2047,7 @@ export default function App() {
         onClearGeoCache={handleClearGeoCache}
         onClose={() => setSettingsOpen(false)}
         onToggleDeveloperMode={handleToggleDeveloperMode}
+        onToggleAutoNightMode={handleToggleAutoNightMode}
         onToggleShowFps={setShowFps}
         onToggleAntialias={setAntialias}
         onChangeGraphicsQuality={setGraphicsQuality}
@@ -2025,6 +2166,7 @@ export default function App() {
           addRoadPointMode={addRoadPointMode}
           onChangeGizmoMode={setGizmoMode}
           onQuickRotateObject={handleQuickRotateObject}
+          onToggleDeleteObject={handleToggleDeleteObject}
           onToggleAddRoadPointMode={() => setAddRoadPointMode((v) => !v)}
           onSelectRoadNode={handleSelectRoadNode}
           onSetRoadNodeMode={handleSetRoadNodeMode}
@@ -2268,7 +2410,7 @@ export default function App() {
           drawerOpen={activePanel !== 'none' || editMode}
           onSelectStreet={handleSelectStreet}
           onSelectPreset={handleSelectPreset}
-          onSelectLighting={setLightingPreset}
+          onSelectLighting={handleSelectLightingPreset}
           onToggleWalkMode={handleToggleWalkMode}
           onToggleDriveMode={handleToggleDriveMode}
           onToggleLiveGps={handleToggleLiveGps}
@@ -2290,7 +2432,7 @@ export default function App() {
           trafficEnabled={trafficEnabled}
           collapsed={dockCollapsed}
           onSelectPreset={handleSelectTerrainPreset}
-          onSelectLighting={setLightingPreset}
+          onSelectLighting={handleSelectLightingPreset}
           onChangeVerticalScale={setTerrainVerticalScale}
           onToggleRadiusRing={() => setShowRadiusRing((v) => !v)}
           onToggleDriveMode={handleToggleDriveMode}
@@ -2326,6 +2468,7 @@ export default function App() {
         onSelectObject={handleSelectEditableObject}
         onUpdateObjectTransform={handleUpdateObjectTransform}
         onResetObject={handleResetObject}
+        onToggleDeleteObject={handleToggleDeleteObject}
         onSelectRoadTarget={handleSelectRoadTarget}
         onUpdateCurvedRoad={handleUpdateCurvedRoad}
         onUpdateOsmCurvedRoad={handleUpdateOsmCurvedRoad}
@@ -2354,6 +2497,7 @@ export default function App() {
         onRedo={handleRedo}
         onResetAll={handleResetAll}
         onExportJson={handleExportJson}
+        onExportCarsJson={handleExportCarsJson}
         onImportJson={handleImportJson}
       />
 

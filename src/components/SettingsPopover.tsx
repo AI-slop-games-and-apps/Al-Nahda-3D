@@ -9,6 +9,7 @@ interface SettingsPopoverProps {
   open: boolean;
   isUrbanWorld: boolean;
   developerMode: boolean;
+  autoNightMode: boolean;
   showFps: boolean;
   antialias: boolean;
   graphicsQuality: GraphicsQualityPreset;
@@ -20,6 +21,7 @@ interface SettingsPopoverProps {
   onClearGeoCache?: () => Promise<void> | void;
   onClose: () => void;
   onToggleDeveloperMode: (next: boolean) => void;
+  onToggleAutoNightMode: (next: boolean) => void;
   onToggleShowFps: (next: boolean) => void;
   onToggleAntialias: (next: boolean) => void;
   onChangeGraphicsQuality: (quality: GraphicsQualityPreset) => void;
@@ -157,6 +159,7 @@ export function SettingsPopover({
   open,
   isUrbanWorld,
   developerMode,
+  autoNightMode,
   showFps,
   antialias,
   graphicsQuality,
@@ -168,6 +171,7 @@ export function SettingsPopover({
   onClearGeoCache,
   onClose,
   onToggleDeveloperMode,
+  onToggleAutoNightMode,
   onToggleShowFps,
   onToggleAntialias,
   onChangeGraphicsQuality,
@@ -304,6 +308,13 @@ export function SettingsPopover({
           }
           accentClass="accent-emerald-400"
           onChange={onChangeGraphicsQuality}
+        />
+        <ToggleRow
+          id="setting-auto-night-mode"
+          label="Auto Night Mode"
+          description="Switch to Night lighting automatically (7 PM – 6 AM)"
+          checked={autoNightMode}
+          onChange={onToggleAutoNightMode}
         />
         <ToggleRow
           id="setting-antialias"

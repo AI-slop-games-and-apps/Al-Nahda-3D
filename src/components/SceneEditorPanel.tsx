@@ -105,6 +105,7 @@ interface SceneEditorPanelProps {
   onSelectObject: (id: string | null, focus?: boolean) => void;
   onUpdateObjectTransform: (id: string, next: ObjectTransformOverride, commitHistory?: boolean) => void;
   onResetObject: (id: string) => void;
+  onToggleDeleteObject: (id: string) => void;
   onSelectRoadTarget: (target: SelectedRoadTarget, focus?: boolean) => void;
   onUpdateCurvedRoad: (id: EditableCurvedRoadId, next: EditableCurvedRoadSpec, commitHistory?: boolean) => void;
   onUpdateOsmCurvedRoad: (id: string, next: EditableOsmCurvedRoadSpec, commitHistory?: boolean) => void;
@@ -133,6 +134,7 @@ interface SceneEditorPanelProps {
   onRedo: () => void;
   onResetAll: () => void;
   onExportJson: () => void;
+  onExportCarsJson: () => void;
   onImportJson: (raw: string) => void;
 }
 
@@ -170,6 +172,7 @@ export function SceneEditorPanel({
   onSelectObject,
   onUpdateObjectTransform,
   onResetObject,
+  onToggleDeleteObject,
   onSelectRoadTarget,
   onUpdateCurvedRoad,
   onUpdateOsmCurvedRoad,
@@ -198,10 +201,14 @@ export function SceneEditorPanel({
   onRedo,
   onResetAll,
   onExportJson,
+  onExportCarsJson,
   onImportJson,
 }: SceneEditorPanelProps) {
   const [nudgeStep, setNudgeStep] = useState<number>(0.5);
   const [searchQuery, setSearchQuery] = useState('');
+  const [objectKindFilter, setObjectKindFilter] = useState<
+    'all' | 'vehicle' | 'building' | 'prop' | 'edited'
+  >('all');
   const [roadSearchQuery, setRoadSearchQuery] = useState('');
   const [roadCategory, setRoadCategory] = useState<RoadCategoryFilter>('all');
   const [geoCalibrationOpen, setGeoCalibrationOpen] = useState(false);
@@ -224,13 +231,46 @@ export function SceneEditorPanel({
     return worldToGeo(currentObjectTransform, editorState.geoOrigin);
   }, [currentObjectTransform, editorState.geoOrigin]);
 
+  const objectCounts = useMemo(() => {
+    let vehicles = 0;
+    let buildings = 0;
+    let props = 0;
+    let editedCars = 0;
+    for (const d of editableDescriptors) {
+      if (d.kind === 'vehicle') {
+        vehicles += 1;
+        if (editorState.objectTransforms[d.id]) editedCars += 1;
+      } else if (d.kind === 'building') {
+        buildings += 1;
+      } else {
+        props += 1;
+      }
+    }
+    return {
+      all: editableDescriptors.length,
+      vehicle: vehicles,
+      building: buildings,
+      prop: props,
+      edited: Object.keys(editorState.objectTransforms).length,
+      editedCars,
+    };
+  }, [editableDescriptors, editorState.objectTransforms]);
+
   const filteredDescriptors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return editableDescriptors;
-    return editableDescriptors.filter(
-      (d) => d.name.toLowerCase().includes(q) || d.kind.toLowerCase().includes(q),
-    );
-  }, [editableDescriptors, searchQuery]);
+    return editableDescriptors.filter((d) => {
+      if (objectKindFilter === 'vehicle' && d.kind !== 'vehicle') return false;
+      if (objectKindFilter === 'building' && d.kind !== 'building') return false;
+      if (objectKindFilter === 'prop' && d.kind !== 'prop' && d.kind !== 'foliage') return false;
+      if (objectKindFilter === 'edited' && !editorState.objectTransforms[d.id]) return false;
+      if (!q) return true;
+      return (
+        d.name.toLowerCase().includes(q) ||
+        d.kind.toLowerCase().includes(q) ||
+        d.id.toLowerCase().includes(q)
+      );
+    });
+  }, [editableDescriptors, objectKindFilter, editorState.objectTransforms, searchQuery]);
 
   const osmMetrics = useMemo(
     () => computeOsmAlignmentMetrics(editorState.roundabouts, editorState.geoOrigin),
@@ -713,22 +753,58 @@ export function SceneEditorPanel({
             {selectedDescriptor && currentObjectTransform && currentObjectGeo ? (
               <div className="rounded-lg bg-slate-900/90 border border-white/10 p-3 space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-white leading-tight">
+                  <div className="min-w-0">
+                    <p
+                      className={`text-xs font-semibold leading-tight truncate ${
+                        currentObjectTransform.deleted ? 'text-rose-300 line-through' : 'text-white'
+                      }`}
+                    >
                       {selectedDescriptor.name}
                     </p>
                     <p className="text-[11px] text-slate-400 capitalize mt-0.5">
-                      {selectedDescriptor.kind} · drag 3D arrows or nudge below
+                      {currentObjectTransform.deleted
+                        ? `${selectedDescriptor.kind} · deleted from scene`
+                        : `${selectedDescriptor.kind} · drag 3D arrows or nudge below`}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onResetObject(selectedDescriptor.id)}
-                    className="px-2 py-1 text-[11px] font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer shrink-0"
-                  >
-                    Reset
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="panel-delete-object-btn"
+                      onClick={() => onToggleDeleteObject(selectedDescriptor.id)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded cursor-pointer ${
+                        currentObjectTransform.deleted
+                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                          : 'bg-rose-900/80 hover:bg-rose-800 text-rose-100 border border-rose-500/35'
+                      }`}
+                    >
+                      {currentObjectTransform.deleted ? (
+                        <>
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Restore</span>
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 className="w-3 h-3" />
+                          <span>Delete</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onResetObject(selectedDescriptor.id)}
+                      className="px-2 py-1 text-[11px] font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
                 </div>
+
+                {currentObjectTransform.deleted && (
+                  <div className="rounded-md bg-rose-950/60 border border-rose-500/35 px-2.5 py-2 text-[11px] text-rose-200 leading-snug">
+                    This {selectedDescriptor.kind} is hidden from the map and marked as deleted in JSON exports. Click <strong>Restore</strong> or <strong>Undo</strong> to bring it back.
+                  </div>
+                )}
 
                 {/* Directional Quick-Nudge Controls */}
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1003,6 +1079,36 @@ export function SceneEditorPanel({
                   Scene Objects ({filteredDescriptors.length})
                 </span>
               </div>
+              <div
+                className="flex items-center gap-1 flex-wrap"
+                role="group"
+                aria-label="Filter scene objects"
+              >
+                {(
+                  [
+                    { id: 'all', label: `All (${objectCounts.all})` },
+                    { id: 'vehicle', label: `Cars (${objectCounts.vehicle})` },
+                    { id: 'building', label: `Buildings (${objectCounts.building})` },
+                    { id: 'prop', label: `Props (${objectCounts.prop})` },
+                    { id: 'edited', label: `Edited (${objectCounts.edited})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-testid={`object-filter-${tab.id}`}
+                    aria-pressed={objectKindFilter === tab.id}
+                    onClick={() => setObjectKindFilter(tab.id)}
+                    className={`px-2 py-1 text-[10px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                      objectKindFilter === tab.id
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-900 text-slate-300 border-white/10 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
               <input
                 type="text"
                 placeholder="Search buildings, cars, lamps..."
@@ -1011,9 +1117,11 @@ export function SceneEditorPanel({
                 className="w-full px-2.5 py-1.5 text-xs bg-slate-900 border border-white/12 rounded-md text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
               <div className="max-h-52 overflow-y-auto rounded-lg border border-white/10 bg-slate-900/60 divide-y divide-white/5">
-                {filteredDescriptors.slice(0, 60).map((desc) => {
+                {filteredDescriptors.slice(0, 200).map((desc) => {
                   const isSel = desc.id === selectedObjectId;
-                  const isEdited = Boolean(editorState.objectTransforms[desc.id]);
+                  const ov = editorState.objectTransforms[desc.id];
+                  const isDeleted = Boolean(ov?.deleted);
+                  const isEdited = Boolean(ov);
                   return (
                     <button
                       key={desc.id}
@@ -1025,9 +1133,19 @@ export function SceneEditorPanel({
                           : 'text-slate-300 hover:bg-white/5'
                       }`}
                     >
-                      <span className="truncate">{desc.name}</span>
-                      <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                        {isEdited ? 'edited' : desc.kind}
+                      <span className={`truncate ${isDeleted ? 'line-through text-rose-300/85' : ''}`}>
+                        {desc.name}
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono shrink-0 ${
+                          isDeleted
+                            ? 'text-rose-400 font-semibold'
+                            : isEdited
+                              ? 'text-amber-300 font-semibold'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {isDeleted ? 'deleted' : isEdited ? 'moved' : desc.kind}
                       </span>
                     </button>
                   );
@@ -3248,11 +3366,25 @@ export function SceneEditorPanel({
           </button>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="export-cars-json-btn"
+            onClick={onExportCarsJson}
+            title="Download a clean JSON file containing only repositioned and deleted cars"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-emerald-100 bg-emerald-700 hover:bg-emerald-600 rounded-lg cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>
+              {objectCounts.editedCars > 0
+                ? `Cars JSON (${objectCounts.editedCars})`
+                : 'Cars JSON'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={onExportJson}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Save JSON</span>
@@ -3260,7 +3392,7 @@ export function SceneEditorPanel({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg cursor-pointer whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Load</span>

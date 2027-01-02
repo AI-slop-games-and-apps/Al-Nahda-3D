@@ -55,16 +55,21 @@ export function TerrainControlDock({
       className="fixed bottom-4 pb-[env(safe-area-inset-bottom)] left-3 right-3 z-20 flex flex-col items-center pointer-events-none"
       data-testid="terrain-control-dock"
     >
-      <div className="mb-1.5 flex items-center gap-1.5">
+      <div className="mb-1.5 flex items-center justify-center gap-1.5 max-w-full">
         <button
           type="button"
           onClick={onToggleCollapsed}
+          data-testid="terrain-dock-collapse-toggle-btn"
           aria-expanded={!collapsed}
           aria-label={collapsed ? 'Show terrain and camera controls' : 'Hide terrain and camera controls'}
-          className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          className={`pointer-events-auto inline-flex items-center justify-center gap-1.5 ${
+            collapsed && liveGps.enabled ? 'px-2.5 sm:px-3' : 'px-3'
+          } py-1.5 rounded-md bg-slate-950/92 hover:bg-slate-900 border border-white/15 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400`}
         >
           {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          <span>{collapsed ? 'Show Controls' : 'Hide Controls'}</span>
+          <span className={collapsed && liveGps.enabled ? 'hidden sm:inline' : ''}>
+            {collapsed ? 'Show Controls' : 'Hide Controls'}
+          </span>
         </button>
         {collapsed && driveMode && (
           <button
