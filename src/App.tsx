@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Navigation, Package, Pencil, Settings, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Navigation, Package, Pencil, Settings, X } from 'lucide-react';
 import {
   DEFAULT_LANDING_PRESET_ID,
   DEFAULT_LANDING_STREET_ID,
@@ -287,6 +287,7 @@ export default function App() {
 
   // Scene GUI Editor state
   const [editMode, setEditMode] = useState(false);
+  const [mobileEditMenuOpen, setMobileEditMenuOpen] = useState(false);
   const [editorTab, setEditorTab] = useState<EditorTab>('objects');
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
   const [coordMode, setCoordMode] = useState<CoordDisplayMode>('meters');
@@ -655,9 +656,13 @@ export default function App() {
       if (next) {
         stopLiveGps();
         setActivePanel('none');
+        setSettingsOpen(false);
+        setMobileEditMenuOpen(false);
         setWalkMode(false);
         setDriveMode(false);
         setSelectedAssetId(null);
+      } else {
+        setMobileEditMenuOpen(false);
       }
       return next;
     });
@@ -1787,11 +1792,25 @@ export default function App() {
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {developerMode && activeWorld.capabilities.hasGodotExport && (
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={handleExportGodotZip}
+              data-testid="export-godot-btn"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span className="sm:hidden">{exportBusy ? '...' : 'Export'}</span>
+              <span className="hidden sm:inline">{exportBusy ? 'Exporting...' : 'Export Godot Pack'}</span>
+            </button>
+          )}
           {developerMode && activeWorld.capabilities.hasEditor && (
             <button
               type="button"
               aria-pressed={editMode}
               onClick={handleToggleEditMode}
+              data-testid="edit-mode-toggle-btn"
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
                 editMode
                   ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
@@ -1800,18 +1819,6 @@ export default function App() {
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>{editMode ? 'Done' : 'Edit'}</span>
-            </button>
-          )}
-          {developerMode && activeWorld.capabilities.hasGodotExport && (
-            <button
-              type="button"
-              disabled={exportBusy}
-              onClick={handleExportGodotZip}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              <Package className="w-3.5 h-3.5" />
-              <span className="sm:hidden">{exportBusy ? '...' : 'Export'}</span>
-              <span className="hidden sm:inline">{exportBusy ? 'Exporting...' : 'Export Godot Pack'}</span>
             </button>
           )}
           {activeWorld.engineKind === 'osm_terrain' && activeTerrainModule && (
@@ -1843,6 +1850,26 @@ export default function App() {
             </span>
           )}
           <PWAInstallButton />
+          {editMode && (
+            <button
+              type="button"
+              data-testid="mobile-edit-menu-toggle-btn"
+              aria-label={mobileEditMenuOpen ? 'Hide edit menu' : 'Show edit menu'}
+              aria-expanded={mobileEditMenuOpen}
+              onClick={() => setMobileEditMenuOpen((prev) => !prev)}
+              className={`inline-flex lg:hidden items-center justify-center w-9 h-9 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
+                mobileEditMenuOpen
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
+                  : 'bg-slate-800 text-slate-200 border-white/15 hover:bg-slate-700 hover:text-white'
+              }`}
+            >
+              {mobileEditMenuOpen ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             data-settings-trigger="true"
@@ -1850,7 +1877,7 @@ export default function App() {
             aria-label="Open viewport settings"
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen((prev) => !prev)}
-            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            className={`${editMode ? 'hidden lg:inline-flex' : 'inline-flex'} items-center justify-center w-9 h-9 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               settingsOpen
                 ? 'bg-amber-500 text-slate-950 border-amber-400'
                 : 'bg-slate-800 text-slate-200 border-white/15 hover:bg-slate-700 hover:text-white'
@@ -2277,6 +2304,7 @@ export default function App() {
       {/* Slide-Over Scene Layout & Road Editor Drawer */}
       <SceneEditorPanel
         open={editMode}
+        mobileOpen={mobileEditMenuOpen}
         editorTab={editorTab}
         gizmoMode={gizmoMode}
         coordMode={coordMode}
